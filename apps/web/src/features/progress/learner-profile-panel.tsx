@@ -73,6 +73,8 @@ export function LearnerProfilePanel({
   const [correctionKey, setCorrectionKey] = useState(createProfileCorrectionIdempotencyKey);
   const [isCorrectionPending, setIsCorrectionPending] = useState(false);
   const [correctionNotice, setCorrectionNotice] = useState<string | null>(null);
+  const levelHeadingRef = useRef<HTMLHeadingElement>(null);
+  const evidenceHeadingRef = useRef<HTMLHeadingElement>(null);
   const correctionStatusRef = useRef<HTMLParagraphElement>(null);
   const [hasRetriedHistory, setHasRetriedHistory] = useState(false);
   const completedTasks = historySummary.completedTasks;
@@ -85,12 +87,12 @@ export function LearnerProfilePanel({
       : historySummaryAvailable ? "可以开始阅读" : "暂未确认";
   const supportedTasks = historySummary.supportedTasks;
   const sessionCount = historySummary.completedSessions;
+  const independentTasks = completedTasks - supportedTasks;
   const independence =
-    completedTasks > 0 ? Math.round(((completedTasks - supportedTasks) / completedTasks) * 100) : null;
-  const evidenceLevel = completedTasks > 0 ? "已积累作答" : "证据不足";
+    completedTasks > 0 ? Math.round((independentTasks / completedTasks) * 100) : null;
   const levelLabel = currentLevel?.overall_level
     ? adaptationLevelLabel(currentLevel.overall_level)
-    : "待积累";
+    : currentLevel ? "证据不足" : levelLoadFailed ? "暂不可用" : "读取中";
   const vocabularyDirectlyMeasured =
     currentLevel?.status === "ready" &&
     !(currentLevel.reason_codes ?? []).includes("vocabulary:not_directly_measured");
@@ -177,221 +179,192 @@ export function LearnerProfilePanel({
   };
 
   return (
-    <main className="insight-shell">
+    <main className="insight-shell learning-progress">
       <header className="insight-heading profile-heading">
-        <div>
-          <h1>学习进度</h1>
-          <p>查看阅读记录、已积累的学习证据，以及接下来可以练习的内容。</p>
-        </div>
+        <h1 className="learning-page-title">学习进度</h1>
       </header>
 
-      {isLevelPending && !currentLevel ? (
-        <section className="profile-load-state" role="status" aria-live="polite">
-          <strong>正在整理最新学习画像…</strong>
-          <p>训练不受影响，画像会在证据读取完成后出现。</p>
+      <div className="progress-overview">
+        <section className="progress-level" aria-labelledby="progress-level-heading">
+          <h2 id="progress-level-heading" ref={levelHeadingRef} tabIndex={-1}>当前适配水平</h2>
+          <p className="progress-level-value" aria-live="polite">{levelLabel}</p>
+          {currentLevel?.status === "ready" ? (
+            <p>{confidenceLabel(currentLevel.confidence_band)} · {currentLevel.evidence_count} 条可评分证据</p>
+          ) : null}
+          {levelLoadFailed ? (
+            <div className="progress-level-status is-error">
+              <strong role="alert">{currentLevel ? "最新变化暂时没有读到" : "学习画像暂时无法读取"}</strong>
+              <p>{currentLevel ? "仍显示上次读取的水平。" : "训练记录已保存，可以重新读取。"}</p>
+              <button type="button" className="quiet-button" onClick={() => {
+                levelHeadingRef.current?.focus();
+                onRefreshLevel();
+              }}>重新读取画像</button>
+            </div>
+          ) : currentLevel ? (
+            <div className="progress-level-status" aria-live="polite">
+              <strong>{statusCopy.title}</strong>
+              <p>{statusCopy.description}</p>
+              {isLevelPending ? <small>正在检查是否有更新…</small> : null}
+            </div>
+          ) : <p role="status">正在读取最新评估。</p>}
         </section>
-      ) : null}
 
-      {levelLoadFailed ? (
-        <section className="profile-load-state is-error" role="alert">
-          <strong>{currentLevel ? "最新变化暂时没有读到" : "学习画像暂时无法读取"}</strong>
-          <p>
-            {currentLevel ? "下方仍显示上次读取的画像。" : "训练记录仍安全保存，你可以稍后重试。"}
-          </p>
-          <button type="button" className="secondary-button" disabled={isLevelPending} onClick={onRefreshLevel}>
-            重新读取画像
-          </button>
-        </section>
-      ) : null}
-
-      {currentLevel ? (
-        <section
-          className={`assessment-status-banner tone-${statusCopy.tone}`}
-          aria-label="画像更新状态"
-          aria-live="polite"
-        >
-          <div>
-            <span>画像更新状态</span>
-            <strong>{statusCopy.title}</strong>
-          </div>
-          <p>{statusCopy.description}</p>
-          {isLevelPending ? <small>正在检查是否有更新…</small> : null}
-        </section>
-      ) : null}
-
-      {trainingHistoryLoadFailed ? <div className="profile-section-notice" role="status">
-        <p>{historySummaryAvailable ? "暂时无法读取最新训练记录，下方显示上次读取的统计。" : "暂时无法读取训练记录。"}</p>
-        <button type="button" className="quiet-button" onClick={() => onRefreshTrainingHistory?.()}>重新读取训练记录</button>
-      </div> : null}
-
-      <section className="profile-overview profile-metrics" aria-label="近期阅读">
-        <article>
-          <span>当前阅读阶段</span>
-          <strong>{stageLabel}</strong>
-        </article>
-        <article>
-          <span>近 7 天已收尾的阅读</span>
-          <strong>{historySummaryAvailable ? `${historySummary.completedLast7Days} 轮` : "待读取"}</strong>
-        </article>
-        <article>
-          <span>未用提示完成的任务</span>
-          <strong>{historySummaryAvailable ? `${completedTasks - supportedTasks} 项` : "待读取"}</strong>
-        </article>
-      </section>
-
-      <section className="profile-overview profile-metrics" aria-label="画像概览">
-        <article>
-          <span>当前适配水平</span>
-          <strong>{levelLabel}</strong>
-          <p>
-            {currentLevel?.status === "ready"
-              ? `${confidenceLabel(currentLevel.confidence_band)} · ${currentLevel.evidence_count} 条可评分证据`
-              : currentLevel
-                ? "还没有足够证据形成当前档位"
-                : "画像读取后显示"}
-          </p>
-        </article>
-        <article>
-          <span>证据状态</span>
-          <strong>{historySummaryAvailable ? evidenceLevel : "待读取"}</strong>
-          {historySummaryAvailable ? <p>已收尾 {sessionCount} 轮，完成 {completedTasks} 项任务。</p> : null}
-        </article>
-        <article>
-          <span>独立完成比例</span>
-          <strong>{independence === null ? "待积累" : `${independence}%`}</strong>
-          <p>{independence === null ? "完成任务后会显示此项。" : "在已完成任务中，没有使用提示的比例。"}</p>
-        </article>
-        <article>
-          <span>临时迁移任务</span>
-          <strong>{temporaryTasksCompleted}</strong>
-          <p>用于检验刚学方法能否离开原题使用</p>
-        </article>
-      </section>
-
-      <section className="assessment-detail-grid" aria-label="评估依据与下一步">
-        <article className="profile-dimension-card">
-          <p className="step-label">证据摘要</p>
-          <h2>
-            {availableEvidence.length > 0
-              ? `本次画像参考了 ${availableEvidence.length} 条可用证据`
-              : evidenceRefs.length > 0 ? "暂无可用证据"
-                : isEvidencePending ? "正在读取证据摘要…" : evidenceLoadFailed ? "证据摘要暂时无法读取" : "还没有可展开的证据摘要"}
+        <article className="profile-dimension-card next-focus-card" aria-labelledby="progress-next-heading">
+          <p className="step-label">下一步最值得补充</p>
+          <h2 id="progress-next-heading">
+            {currentLevel ? nextEvidenceTitle(currentLevel.next_evidence_constraint, missingDimensions) : "继续阅读并积累作答"}
           </h2>
-          {countsByType.length > 0 ? (
-            <ul className="evidence-summary-list" role="list">
-              {countsByType.map((item) => (
-                <li key={item.type}>
-                  <strong>{evidenceTypeLabel(item.type)}</strong>
-                  <span>{item.count} 条</span>
-                </li>
+          {currentLevel ? (
+            <ul className="next-evidence-list">
+              {nextEvidenceSuggestions(currentLevel.next_evidence_constraint, missingDimensions).map((suggestion) => (
+                <li key={suggestion}>{suggestion}</li>
               ))}
             </ul>
-          ) : !evidenceRefs.length && !isEvidencePending && !evidenceLoadFailed ? (
-            <p className="profile-empty-copy">
-              完成有评分的训练后，这里会显示画像参考的作答记录。
-            </p>
-          ) : null}
-          {evidenceLoadFailed ? <div className="profile-section-notice" role="status">
-            {evidenceRefs.length ? <p>下方显示上次读取的证据。</p> : null}
-            <button type="button" className="quiet-button" onClick={onRefreshLevel}>重新读取证据</button>
-          </div> : null}
-          {unscoredReadingCount > 0 ? <p className="profile-empty-copy">
-            {unscoredReadingCount} 条阅读记录暂无可评分作答。
-          </p> : null}
-          {otherUnavailableCount > 0 ? <p className="profile-empty-copy">
-            {otherUnavailableCount} 条证据当前不可用。
-          </p> : null}
-          {availableEvidence.slice(0, 4).map((item) => (
-            <div className="evidence-summary-row" key={item.reference_id}>
-              <span>{evidenceTypeLabel(item.evidence_type)}</span>
-              <strong>{evidenceIndependenceLabel(item.independence)}</strong>
-              <small>
-                {item.seen_before === false ? "新材料 · " : ""}
-                {formatSessionDate(item.observed_at)}
-              </small>
-            </div>
-          ))}
-        </article>
-
-        <article className="profile-dimension-card next-focus-card">
-          <p className="step-label">下一步最值得补充</p>
-          <h2>{nextEvidenceTitle(currentLevel?.next_evidence_constraint, missingDimensions)}</h2>
-          <ul className="next-evidence-list">
-            {nextEvidenceSuggestions(currentLevel?.next_evidence_constraint, missingDimensions).map(
-              (suggestion) => (
-                <li key={suggestion}>{suggestion}</li>
-              ),
-            )}
-          </ul>
+          ) : <p>完成一篇阅读中的作答后，就能为下一次评估积累记录。</p>}
           {onLearn ? <button type="button" className="quiet-button profile-learn-action" onClick={onLearn}>返回学习首页</button> : null}
         </article>
-      </section>
+      </div>
 
-      <section
-        className="profile-dimension-card assessment-reasons"
-        aria-labelledby="change-heading"
-      >
-        <p className="step-label">变化与原因</p>
-        <h2 id="change-heading">这次画像为什么保持或变化</h2>
-        {currentLevel?.change_summary ? (
-          <div className="change-summary">
-            <p>
-              整体适配水平：
-              {optionalLevelLabel(currentLevel.change_summary.overall_before)} →{" "}
-              {optionalLevelLabel(currentLevel.change_summary.overall_after)}
-            </p>
-            {currentLevel.change_summary.dimension_changes.map((change) => (
-              <p key={change.dimension}>
-                {dimensionLabel(change.dimension)}：{optionalLevelLabel(change.before)} →{" "}
-                {optionalLevelLabel(change.after)}
-              </p>
-            ))}
+      <section className="progress-section" aria-labelledby="progress-reading-heading">
+        <header className="progress-section-heading">
+          <h2 id="progress-reading-heading">阅读统计</h2>
+          <p>当前阶段 · {stageLabel}</p>
+        </header>
+        {trainingHistoryLoadFailed ? <div className="profile-section-notice" role="status">
+          <p>{historySummaryAvailable ? "暂时无法读取最新训练记录，下方显示上次读取的统计。" : "暂时无法读取训练记录。"}</p>
+          <button type="button" className="quiet-button" onClick={() => onRefreshTrainingHistory?.()}>重新读取训练记录</button>
+        </div> : null}
+        <dl className="progress-metrics">
+          <div>
+            <dt>近 7 天已收尾的阅读</dt>
+            <dd><strong>{historySummaryAvailable ? `${historySummary.completedLast7Days} 轮` : "—"}</strong></dd>
           </div>
-        ) : null}
-        {(currentLevel?.reason_summary ?? []).length > 0 ? (
-          <ul>
-            {(currentLevel?.reason_summary ?? []).map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="profile-empty-copy">有新的可解释变化后，这里会用学习语言说明原因。</p>
-        )}
+          <div>
+            <dt>累计收尾的阅读</dt>
+            <dd>{historySummaryAvailable ? (
+              <><strong>{sessionCount} 轮</strong><span>完成 {completedTasks} 项任务</span></>
+            ) : "待读取"}</dd>
+          </div>
+          <div>
+            <dt>累计独立作答</dt>
+            <dd>{independence === null ? (historySummaryAvailable ? "暂无已完成的作答" : "待读取") : (
+              <><strong>{independence}%</strong><span>{independentTasks} / {completedTasks} 项未使用提示</span></>
+            )}</dd>
+          </div>
+          <div>
+            <dt>临时迁移任务</dt>
+            <dd><strong>{temporaryTasksCompleted} 项</strong><span>本浏览器记录</span></dd>
+          </div>
+        </dl>
       </section>
 
-      {currentLevel?.status === "ready" ? (
-        <section className="profile-dimension-card assessment-dimensions" aria-labelledby="assessment-dimensions-heading">
-          <h2 id="assessment-dimensions-heading">材料会按这些维度调整</h2>
-          <ul>
-            <li>
-              <strong>阅读理解：</strong>
-              {dimensionLevelLabel(currentLevel.dimensions.reading_comprehension)}
-            </li>
-            <li>
-              <strong>词汇：</strong>
-              {vocabularyDirectlyMeasured
-                ? dimensionLevelLabel(currentLevel.dimensions.vocabulary)
-                : "尚无直接练习证据"}
-            </li>
-            <li>
-              <strong>语法：</strong>
-              {dimensionLevelLabel(currentLevel.dimensions.grammar)}
-            </li>
-          </ul>
-        </section>
-      ) : null}
+      <section className="progress-section" aria-labelledby="progress-assessment-heading">
+        <header className="progress-section-heading">
+          <h2 id="progress-assessment-heading">评估依据</h2>
+        </header>
+        <div className="progress-assessment">
+          {currentLevel?.status === "ready" ? (
+            <section aria-labelledby="assessment-dimensions-heading">
+              <h3 id="assessment-dimensions-heading">分项表现</h3>
+              <dl className="progress-facts">
+                <div>
+                  <dt>阅读理解</dt>
+                  <dd>{dimensionLevelLabel(currentLevel.dimensions.reading_comprehension)}</dd>
+                </div>
+                <div>
+                  <dt>词汇</dt>
+                  <dd>{vocabularyDirectlyMeasured
+                    ? dimensionLevelLabel(currentLevel.dimensions.vocabulary)
+                    : "尚无直接练习证据"}</dd>
+                </div>
+                <div>
+                  <dt>语法</dt>
+                  <dd>{dimensionLevelLabel(currentLevel.dimensions.grammar)}</dd>
+                </div>
+              </dl>
+            </section>
+          ) : null}
+          <section aria-labelledby="progress-evidence-heading">
+            <h3 id="progress-evidence-heading" ref={evidenceHeadingRef} tabIndex={-1}>
+              {availableEvidence.length > 0
+                ? `本次画像参考了 ${availableEvidence.length} 条可用证据`
+                : evidenceRefs.length > 0 ? "暂无可用证据"
+                  : isEvidencePending || (!currentLevel && !levelLoadFailed) ? "正在读取作答证据…"
+                    : evidenceLoadFailed || (levelLoadFailed && !currentLevel) ? "作答证据暂时无法读取" : "暂无作答证据"}
+            </h3>
+            {countsByType.length > 0 ? (
+              <dl className="progress-facts progress-evidence-types">
+                {countsByType.map((item) => (
+                  <div key={item.type}>
+                    <dt>{evidenceTypeLabel(item.type)}</dt>
+                    <dd>{item.count} 条</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {evidenceLoadFailed ? <div className="profile-section-notice" role="status">
+              {evidenceRefs.length ? <p>此处显示上次读取的证据。</p> : null}
+              <button type="button" className="quiet-button" onClick={() => {
+                evidenceHeadingRef.current?.focus();
+                onRefreshLevel();
+              }}>重新读取证据</button>
+            </div> : null}
+            {unscoredReadingCount > 0 ? <p className="profile-empty-copy">
+              {unscoredReadingCount} 条阅读记录暂无可评分作答。
+            </p> : null}
+            {otherUnavailableCount > 0 ? <p className="profile-empty-copy">
+              {otherUnavailableCount} 条证据当前不可用。
+            </p> : null}
+            {availableEvidence.length > 0 ? (
+              <details className="progress-disclosure">
+                <summary>查看作答记录{availableEvidence.length > 4 ? "（最近 4 条）" : ""}</summary>
+                <ul className="progress-evidence-records" role="list">
+                  {availableEvidence.slice(0, 4).map((item) => (
+                    <li key={item.reference_id}>
+                      <span>{evidenceTypeLabel(item.evidence_type)}</span>
+                      <strong>{evidenceIndependenceLabel(item.independence)}</strong>
+                      <small>{item.seen_before === false ? "新材料 · " : ""}{formatSessionDate(item.observed_at)}</small>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </section>
+          {currentLevel?.change_summary || currentLevel?.reason_summary?.length ? (
+            <section aria-labelledby="change-heading">
+              <h3 id="change-heading">变化与原因</h3>
+              {currentLevel.change_summary ? (
+                <dl className="progress-facts">
+                  <div>
+                    <dt>整体适配水平</dt>
+                    <dd>{optionalLevelLabel(currentLevel.change_summary.overall_before)} → {optionalLevelLabel(currentLevel.change_summary.overall_after)}</dd>
+                  </div>
+                  {currentLevel.change_summary.dimension_changes.map((change) => (
+                    <div key={change.dimension}>
+                      <dt>{dimensionLabel(change.dimension)}</dt>
+                      <dd>{optionalLevelLabel(change.before)} → {optionalLevelLabel(change.after)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {currentLevel.reason_summary?.length ? (
+                <ul className="progress-reasons">
+                  {currentLevel.reason_summary.map((reason) => <li key={reason}>{reason}</li>)}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      </section>
 
       <section
-        className="profile-dimension-card assessment-history"
+        className="progress-section assessment-history"
         aria-labelledby="history-heading"
       >
-        <div className="assessment-section-heading">
-          <div>
-            <p className="step-label">历史变化</p>
-            <h2 id="history-heading">画像如何随新证据更新</h2>
-          </div>
-          {history?.total_items ? <span>共 {history.total_items} 次评估</span> : null}
-        </div>
+        <header className="progress-section-heading">
+          <h2 id="history-heading">评估历史</h2>
+          {history?.total_items ? <p>共 {history.total_items} 次评估</p> : null}
+        </header>
         {showHistoryRetry ? <div className="profile-section-notice">
           <p role="status">{isLevelHistoryPending ? "正在读取画像历史…" : failedLevelHistoryPage !== null
             ? historyItems.length ? `暂时无法读取第 ${failedLevelHistoryPage} 页，下方仍显示第 ${historyPage} 页。` : "暂时无法读取画像历史。"
@@ -403,7 +376,7 @@ export function LearnerProfilePanel({
           }}>{failedLevelHistoryPage !== null ? "重新读取画像历史" : "刷新当前历史页"}</button> : null}
         </div> : null}
         {historyItems.length > 0 ? (
-          <ol>
+          <ol role="list">
             {historyItems.map((item) => {
               const itemStatus = learnerAssessmentStatusCopy(
                 item.assessment_status,
@@ -411,22 +384,22 @@ export function LearnerProfilePanel({
               );
               return (
                 <li key={item.assessment_id}>
+                  <time dateTime={item.completed_at ?? item.updated_at}>{formatSessionDate(item.completed_at ?? item.updated_at)}</time>
                   <div>
                     <strong>{itemStatus.title}</strong>
-                    <span>{formatSessionDate(item.completed_at ?? item.updated_at)}</span>
+                    <p>
+                      {item.overall_level
+                        ? `${adaptationLevelLabel(item.overall_level)} · ${item.confidence_band ? confidenceLabel(item.confidence_band) : "置信度待确认"}`
+                        : itemStatus.description}
+                    </p>
+                    {item.change_summary ? (
+                      <small>
+                        整体：
+                        {optionalLevelLabel(item.change_summary.overall_before)} →{" "}
+                        {optionalLevelLabel(item.change_summary.overall_after)}
+                      </small>
+                    ) : null}
                   </div>
-                  <p>
-                    {item.overall_level
-                      ? `${adaptationLevelLabel(item.overall_level)} · ${item.confidence_band ? confidenceLabel(item.confidence_band) : "置信度待确认"}`
-                      : itemStatus.description}
-                  </p>
-                  {item.change_summary ? (
-                    <small>
-                      整体：
-                      {optionalLevelLabel(item.change_summary.overall_before)} →{" "}
-                      {optionalLevelLabel(item.change_summary.overall_after)}
-                    </small>
-                  ) : null}
                 </li>
               );
             })}
@@ -451,78 +424,76 @@ export function LearnerProfilePanel({
         ) : null}
       </section>
 
-      <section
-        className="profile-dimension-card correction-card"
-        aria-labelledby="correction-heading"
-      >
-        <p className="step-label">质疑或纠正</p>
-        <h2 id="correction-heading">有一项与你的实际情况不符？</h2>
-        <p>
-          你的说明会作为一条新事实追加记录，并进入同一画像核对流程；它不会覆盖历史，也不会立刻改档。
-        </p>
-        {correctionAvailable ? (
-          <form onSubmit={submitCorrection} aria-busy={correctionLocked}>
-            <label htmlFor="profile-correction-target">要核对的内容</label>
-            <Select
-              id="profile-correction-target"
-              disabled={correctionLocked}
-              value={correctionTarget}
-              onChange={(event) => updateCorrectionDraft(event.target.value, correctionRationale)}
-            >
-              <option value="projection">当前整体适配水平</option>
-              {evidenceTargetUnavailable ? <option value={correctionTarget} disabled>原证据已不可用，请重新选择</option> : null}
-              {(["reading_comprehension", "vocabulary", "grammar"] as const).map((dimension) => (
-                <option key={dimension} value={`dimension:${dimension}`}>
-                  {dimensionLabel(dimension)}维度
-                </option>
-              ))}
-              {evidenceRefs.map((item, index) => (
-                <option key={item.reference_id} value={`evidence:${item.reference_id}`}>
-                  证据 {index + 1}：{isUnscoredReading(item) ? "阅读记录 · 暂无可评分作答"
-                    : item.availability === "available" ? evidenceTypeLabel(item.evidence_type) : "当前不可用"}（
-                  {formatSessionDate(item.observed_at)}）
-                </option>
-              ))}
-            </Select>
-            <label htmlFor="profile-correction-rationale">请说明哪里不符合实际</label>
-            <textarea
-              id="profile-correction-rationale"
-              value={correctionRationale}
-              rows={4}
-              disabled={correctionLocked}
-              minLength={1}
-              maxLength={1000}
-              required
-              onChange={(event) => updateCorrectionDraft(correctionTarget, event.target.value)}
-            />
-            <div className="correction-actions">
-              <small>{correctionRationale.length} / 1000</small>
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={correctionLocked || evidenceTargetUnavailable || correctionRationale.trim().length === 0}
+      <details className="progress-section progress-disclosure">
+        <summary>{correctionAvailable ? "提交画像纠正" : "了解画像纠正"}</summary>
+        <div className="correction-card">
+          <p>
+            你的说明会作为一条新事实追加记录，并进入同一画像核对流程；它不会覆盖历史，也不会立刻改档。
+          </p>
+          {correctionAvailable ? (
+            <form onSubmit={submitCorrection} aria-busy={correctionLocked}>
+              <label htmlFor="profile-correction-target">要核对的内容</label>
+              <Select
+                id="profile-correction-target"
+                disabled={correctionLocked}
+                value={correctionTarget}
+                onChange={(event) => updateCorrectionDraft(event.target.value, correctionRationale)}
               >
-                {isCorrectionPending ? "正在记录…" : "提交说明并重新核对"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <p className="profile-empty-copy">
-            形成第一条可追溯画像后，就可以在这里针对具体判断提交说明。
-          </p>
-        )}
-        {correctionNotice ? (
-          <p
-            ref={correctionStatusRef}
-            className="correction-notice"
-            role="status"
-            aria-live="polite"
-            tabIndex={-1}
-          >
-            {correctionNotice}
-          </p>
-        ) : null}
-      </section>
+                <option value="projection">当前整体适配水平</option>
+                {evidenceTargetUnavailable ? <option value={correctionTarget} disabled>原证据已不可用，请重新选择</option> : null}
+                {(["reading_comprehension", "vocabulary", "grammar"] as const).map((dimension) => (
+                  <option key={dimension} value={`dimension:${dimension}`}>
+                    {dimensionLabel(dimension)}维度
+                  </option>
+                ))}
+                {evidenceRefs.map((item, index) => (
+                  <option key={item.reference_id} value={`evidence:${item.reference_id}`}>
+                    证据 {index + 1}：{isUnscoredReading(item) ? "阅读记录 · 暂无可评分作答"
+                      : item.availability === "available" ? evidenceTypeLabel(item.evidence_type) : "当前不可用"}（
+                    {formatSessionDate(item.observed_at)}）
+                  </option>
+                ))}
+              </Select>
+              <label htmlFor="profile-correction-rationale">请说明哪里不符合实际</label>
+              <textarea
+                id="profile-correction-rationale"
+                value={correctionRationale}
+                rows={4}
+                disabled={correctionLocked}
+                minLength={1}
+                maxLength={1000}
+                required
+                onChange={(event) => updateCorrectionDraft(correctionTarget, event.target.value)}
+              />
+              <div className="correction-actions">
+                <small>{correctionRationale.length} / 1000</small>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={correctionLocked || evidenceTargetUnavailable || correctionRationale.trim().length === 0}
+                >
+                  {isCorrectionPending ? "正在记录…" : "提交说明并重新核对"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="profile-empty-copy">
+              形成第一条可追溯画像后，就可以在这里针对具体判断提交说明。
+            </p>
+          )}
+          {correctionNotice ? (
+            <p
+              ref={correctionStatusRef}
+              className="correction-notice"
+              role="status"
+              aria-live="polite"
+              tabIndex={-1}
+            >
+              {correctionNotice}
+            </p>
+          ) : null}
+        </div>
+      </details>
 
     </main>
   );

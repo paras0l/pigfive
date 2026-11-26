@@ -406,3 +406,295 @@
 .reduced-motion .margin-trace-card {
   transition: none;
 }
+
+@media (min-width: 901px) {
+  .training-content > .workspace-shell.annotation-mode-active {
+    --annotation-side: clamp(12rem, 18vw, 18rem);
+    --annotation-copy: min(var(--article-text-width), calc(100vw - (2 * var(--annotation-side)) - 2rem));
+  }
+
+  .training-frame .annotation-mode-active .material-pane {
+    background: var(--theme-surface-soft);
+    box-shadow: none;
+    animation: none;
+  }
+
+  .training-frame .annotation-mode-active .task-grid.resizable-task-grid.reading-grid {
+    background: var(--theme-surface-soft);
+  }
+
+  .annotation-reading-flow {
+    gap: var(--ui-space-4);
+    line-height: var(--article-line-height);
+  }
+
+  .annotation-reading-row {
+    --trace-side-width: var(--annotation-side);
+    --trace-copy-width: var(--annotation-copy);
+  }
+
+  .annotation-reading-row > .reading-paragraph-group {
+    padding-block: 0;
+    padding-inline: 0;
+  }
+
+  .annotation-reading-row > .reading-paragraph-group > p,
+  .annotation-reading-row .pretext-optimal-line {
+    line-height: inherit;
+  }
+
+  .annotation-reading-row > .margin-trace-rail {
+    padding: 0 var(--ui-space-4) var(--ui-space-2);
+  }
+
+  .annotation-mode-active .reading-trace-summary {
+    border: 0;
+    border-radius: var(--theme-control-radius);
+    padding: var(--ui-space-2) var(--ui-space-3);
+    background: var(--theme-surface-soft);
+    box-shadow: none;
+    font-size: var(--ui-font-label);
+    backdrop-filter: none;
+  }
+
+  .annotation-mode-active .reading-margin-empty {
+    font-size: var(--ui-font-label);
+  }
+
+  .annotation-mode-active .margin-trace-card {
+    gap: var(--ui-space-2);
+    border: 0;
+    border-inline-start: 2px solid var(--theme-line-strong);
+    border-radius: 0;
+    padding: var(--ui-space-2) var(--ui-space-3);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .annotation-mode-active .margin-trace-card:is(:hover, :focus-visible, .is-active) {
+    border-inline-start-color: var(--theme-accent);
+    background: var(--theme-control-hover);
+    box-shadow: none;
+    transform: none;
+  }
+
+  .annotation-mode-active .margin-trace-quote {
+    font-family: var(--article-font);
+    font-size: var(--ui-font-control);
+    line-height: 1.55;
+  }
+
+  .annotation-mode-active .paragraph-trace-actions {
+    margin-top: 0;
+    font-family: var(--theme-font-ui);
+    line-height: 1.45;
+  }
+
+  .annotation-mode-active .paragraph-note-trigger {
+    min-height: var(--ui-control-compact);
+    padding: var(--ui-space-2) 0;
+    font-size: var(--ui-font-label);
+    font-weight: 600;
+  }
+
+  .annotation-mode-active .paragraph-sentence-picker :is(ul, li > button) {
+    margin: 0;
+  }
+
+  .annotation-mode-active .paragraph-sentence-picker li > button {
+    min-height: var(--ui-control-compact);
+    border: 0;
+    border-bottom: 1px solid var(--theme-line);
+    border-radius: 0;
+    padding: var(--ui-space-2) var(--ui-space-3);
+    background: transparent;
+    font-family: var(--article-font);
+    font-size: var(--ui-font-body);
+  }
+
+  .annotation-mode-active .paragraph-sentence-picker li > button:is(:hover, :focus-visible) {
+    background: var(--theme-control-hover);
+  }
+
+  .annotation-mode-active .annotation-mode-actions :is(button, .annotation-mode-action-menu) {
+    border-radius: var(--theme-control-radius);
+    box-shadow: none;
+  }
+
+  .annotation-mode-active .annotation-mode-actions button {
+    min-height: var(--ui-control-default);
+    font-size: var(--ui-font-control);
+    font-weight: 650;
+  }
+
+  .annotation-mode-active .annotation-mode-action-menu {
+    background: var(--theme-popover-background);
+    box-shadow: var(--theme-shadow-sm);
+  }
+
+  .training-frame .workspace-shell .selection-toolbar {
+    border-color: var(--theme-line-strong);
+    border-radius: var(--theme-control-radius);
+    padding: var(--ui-space-1);
+    background: var(--theme-popover-background);
+    box-shadow: var(--theme-shadow-md);
+    animation: none;
+  }
+
+  .training-frame .workspace-shell .selection-toolbar > button {
+    min-height: var(--ui-control-compact);
+    border: 0;
+    border-radius: var(--theme-control-radius);
+    padding: 0 var(--ui-space-2);
+    color: var(--theme-ink);
+    background: transparent;
+    font-size: var(--ui-font-control);
+  }
+
+  .training-frame .workspace-shell .selection-toolbar > .uncertain-action {
+    color: var(--theme-accent-strong);
+  }
+
+  .training-frame .workspace-shell .selection-toolbar > button:is(:hover, :focus-visible) {
+    background: var(--theme-control-hover);
+  }
+
+  .training-frame .workspace-shell .selection-toolbar > button:active {
+    background: var(--theme-control-active);
+  }
+
+  .training-frame .workspace-shell .annotation-composer {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .training-content > .workspace-shell.annotation-mode-composer-open {
+    --annotation-editor-width: clamp(17rem, 32vw, 22rem);
+    --annotation-editor-inset: var(--ui-usage-clearance, var(--ui-space-4));
+    --annotation-editor-top: clamp(4.125rem, 9vh, 5.875rem);
+    --annotation-passage-width: calc(100% - var(--annotation-editor-width) - var(--annotation-editor-inset) - var(--ui-space-6));
+  }
+
+  .training-frame .annotation-mode-composer-open .material-pane {
+    width: var(--annotation-passage-width);
+  }
+
+  .annotation-mode-composer-open .reading-trace-summary {
+    left: calc(var(--annotation-passage-width) / 2);
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row {
+    --trace-side-width: clamp(7.5rem, 11vw, 10rem);
+    --trace-copy-width: min(var(--article-text-width), calc(100% - 2 * var(--trace-side-width) - var(--ui-space-6)));
+  }
+
+  .training-frame .annotation-mode-active.annotation-mode-composer-open .response-pane {
+    inset: var(--annotation-editor-top) var(--annotation-editor-inset) auto auto;
+    width: var(--annotation-editor-width);
+    max-height: calc(100dvh - var(--annotation-editor-top) - 4.375rem);
+    padding: var(--ui-space-4);
+    border-color: var(--theme-line);
+    border-radius: var(--theme-card-radius);
+    background: var(--theme-popover-background);
+    box-shadow: var(--theme-shadow-md);
+  }
+
+  .training-frame .workspace-shell .annotation-current-quote {
+    margin-block: var(--ui-space-2) var(--ui-space-4);
+    color: var(--theme-ink);
+    font-family: var(--article-font);
+    font-size: var(--ui-font-section);
+  }
+
+  .training-frame .workspace-shell .annotation-composer .icon-button {
+    width: var(--ui-control-compact);
+    height: var(--ui-control-compact);
+  }
+
+  .training-frame .workspace-shell .annotation-types button {
+    min-height: var(--ui-control-compact);
+    border-radius: var(--theme-control-radius);
+    font-size: var(--ui-font-label);
+  }
+
+  .training-frame .workspace-shell .annotation-composer :is(label, textarea) {
+    color: var(--theme-ink);
+    font-size: var(--ui-font-body);
+  }
+
+  .annotation-composer .annotation-analysis-flow {
+    margin-bottom: var(--ui-space-1);
+  }
+
+  .annotation-composer .annotation-result-slot:has(> .action-feedback-status:empty:only-child) {
+    min-block-size: 0;
+  }
+
+  .training-frame .workspace-shell .annotation-save-row {
+    flex-wrap: wrap;
+    gap: var(--ui-space-2);
+    margin-top: var(--ui-space-3);
+  }
+
+  .training-frame .workspace-shell .annotation-save-row > span {
+    flex-basis: 100%;
+    font-size: var(--ui-font-label);
+  }
+
+  .training-frame .workspace-shell .annotation-save-row > button {
+    min-height: var(--ui-control-default);
+    font-size: var(--ui-font-control);
+    white-space: nowrap;
+  }
+
+  .training-frame .workspace-shell .annotation-undo-button[data-annotation-action="cancel"] {
+    border-color: var(--theme-line);
+    color: var(--theme-ink);
+    background: var(--theme-control-background);
+  }
+}
+
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .workspace-shell:not(.reduced-motion) .selection-toolbar {
+    animation: annotation-tools-reveal var(--ui-motion-reveal) var(--ui-motion-ease) both;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1279px) {
+  .training-frame .annotation-mode-composer-open .material-pane {
+    padding-inline: var(--ui-space-6) 0;
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row > :is(.reading-paragraph-group, .margin-trace-rail) {
+    grid-column: 1;
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row > .reading-paragraph-group {
+    grid-row: 1;
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row > .margin-trace-rail {
+    inset: auto;
+    display: block;
+    padding: var(--ui-space-2) 0 0;
+  }
+
+  .annotation-mode-composer-open .annotation-reading-row > .margin-trace-rail:not(:has(li)),
+  .annotation-mode-active.annotation-mode-composer-open .reading-margin-canvas,
+  .annotation-mode-composer-open .annotation-reading-row .margin-trace-card::after {
+    display: none;
+  }
+}
+
+@keyframes annotation-tools-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

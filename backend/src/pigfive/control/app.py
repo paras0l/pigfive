@@ -1,0 +1,51 @@
+import re
+from secrets import compare_digest
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
+
+from pigfive.control.agent import router as agent_router
+from pigfive.control.operations import router as operations_router
+from pigfive.settings import get_settings
+
+_CONTROL_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,128}")
+
+
+async def require_control_token(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+) -> None:
+    configured = get_settings().control_token
+    token = configured.get_secret_value() if configured else ""
+    if not _CONTROL_TOKEN_PATTERN.fullmatch(token):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "control_not_configured")
+    if credentials is None or not compare_digest(credentials.credentials.encode(), token.encode()):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "control_authentication_required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+def create_control_app() -> FastAPI:
+    app = FastAPI(
+        title="PigEnglish Control API",
+        dependencies=[Depends(require_control_token)],
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @app.middleware("http")
+    async def prevent_caching(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app.include_router(operations_router)
+    app.include_router(agent_router)
+    return app

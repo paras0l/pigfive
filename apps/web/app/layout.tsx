@@ -15,9 +15,11 @@ import "../src/shared/ui/motion.css";
 import "../src/shared/ui/learning-skill-guide.css";
 import "../src/shared/ui/action-feedback.css";
 import "../src/shared/theme/index.css";
+import "../src/shared/ui/input-focus-particles.css";
 
 import { THEME_REGISTRY, THEME_TIERS } from "../src/shared/theme/registry";
 import { ThemeEffects } from "../src/shared/theme/theme-effects";
+import { InputFocusParticles } from "../src/shared/ui/input-focus-particles";
 
 export const metadata: Metadata = {
   title: "PigFive 英语阅读",
@@ -117,6 +119,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body suppressHydrationWarning>
         {children}
         <ThemeEffects />
+        <InputFocusParticles />
       </body>
     </html>
   );

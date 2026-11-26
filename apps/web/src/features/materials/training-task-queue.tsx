@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
-import { BookOpenText, CheckCircle, Clock, GearSix, Plus, Sparkle } from "@phosphor-icons/react";
+import { BookOpenText, CaretRight, CheckCircle, Clock, GearSix, Plus, Sparkle } from "@phosphor-icons/react";
 
 import type {
   PersonalizedMaterialGenerationInput,
@@ -274,14 +274,14 @@ export function TrainingTaskQueue({
         <div className="training-queue-generate">
           <button
             type="button"
-            className="quiet-button"
+            className="quiet-button training-queue-icon-action"
             aria-disabled={generationPending}
             onClick={() => {
               if (!generationPending) actions.generate({ goal: goal.trim() || "巩固阅读理解", kinds });
             }}
           >
-            <Plus size={16} weight="bold" />
-            由 AI 生成阅读材料
+            <Plus size={16} weight="bold" aria-hidden="true" />
+            <span>由 AI 生成阅读材料</span>
           </button>
           <MaterialActionResult
             feedback={actions.feedback.generate}
@@ -293,7 +293,10 @@ export function TrainingTaskQueue({
       </header>
 
       <details className="personalized-generation-options">
-        <summary>定制本次材料</summary>
+        <summary className="training-queue-icon-action">
+          <CaretRight size={14} weight="bold" aria-hidden="true" />
+          <span>定制本次材料</span>
+        </summary>
         <label>
           <span>想练习的内容（可选）</span>
           <input
@@ -332,7 +335,10 @@ export function TrainingTaskQueue({
         open={importOpen}
         onToggle={(event) => setImportOpen(event.currentTarget.open)}
       >
-        <summary>导入已有文章</summary>
+        <summary className="training-queue-icon-action">
+          <CaretRight size={14} weight="bold" aria-hidden="true" />
+          <span>导入已有文章</span>
+        </summary>
         <p>用你的英文原文生成练习题和标注。材料通过质量审核后即可训练。</p>
         <label>
           <span>选择文本文件（可选）</span>
@@ -401,12 +407,12 @@ export function TrainingTaskQueue({
         </label>
         <button
           type="button"
-          className="quiet-button"
+          className="quiet-button training-queue-icon-action"
           aria-disabled={generationPending || isFilePending}
           onClick={() => void submitImportedArticle()}
         >
-          <Plus size={16} weight="bold" />
-          导入并加入训练队列
+          <Plus size={16} weight="bold" aria-hidden="true" />
+          <span>导入并加入训练队列</span>
         </button>
         <MaterialActionResult
           feedback={actions.feedback.import}
@@ -417,8 +423,13 @@ export function TrainingTaskQueue({
       </details>
 
       {obsidianConfigurationChecked && !obsidianConfigured ? (
-        <button type="button" className="quiet-button" onClick={onConfigureObsidian}>
-          <GearSix size={16} /> 去配置 Obsidian
+        <button
+          type="button"
+          className="quiet-button training-queue-icon-action training-queue-obsidian"
+          onClick={onConfigureObsidian}
+        >
+          <GearSix size={16} aria-hidden="true" />
+          <span>去配置 Obsidian</span>
         </button>
       ) : null}
 
@@ -454,7 +465,7 @@ export function TrainingTaskQueue({
               tabIndex={-1}
               data-feedback-highlight={highlightedMaterial === material.material_id || undefined}
             >
-              <div className="training-queue-icon">
+              <div className="training-queue-icon" aria-hidden="true">
                 {material.status === "completed" ? (
                   <CheckCircle size={22} weight="fill" />
                 ) : ["requested", "generating", "validating", "in_progress"].includes(

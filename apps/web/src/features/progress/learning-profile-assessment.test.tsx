@@ -300,8 +300,15 @@ describe("learner level assessment profile", () => {
     expect(screen.getByText(/至少间隔 24 小时/)).toBeVisible();
     expect(screen.getByText("这次变化正在人工核对")).toBeVisible();
     expect(screen.getByText("画像已根据新证据更新。")).toBeVisible();
+    const readingStats = within(screen.getByRole("region", { name: "阅读统计" }));
+    expect(readingStats.getByText("累计独立作答")).toBeVisible();
+    expect(readingStats.getByText("83%")).toBeVisible();
+    expect(readingStats.getByText("5 / 6 项未使用提示")).toBeVisible();
     expect(screen.queryByText(/checkpoint|Prompt|chain_of_thought|审计/)).not.toBeInTheDocument();
 
+    expect(screen.getByLabelText("请说明哪里不符合实际")).not.toBeVisible();
+    fireEvent.click(screen.getByText("提交画像纠正"));
+    expect(screen.getByLabelText("请说明哪里不符合实际")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "要核对的内容" }));
     fireEvent.click(screen.getByRole("option", { name: "词汇维度" }));
     fireEvent.change(screen.getByLabelText("请说明哪里不符合实际"), {
@@ -363,11 +370,12 @@ describe("learner level assessment profile", () => {
     render(<LearnerHomePage />);
     fireEvent.click(await screen.findByRole("button", { name: "学习进度" }));
 
-    expect(await screen.findByText("已收尾 1 轮，完成 0 项任务。")).toBeVisible();
-    expect(screen.getByText("证据不足")).toBeVisible();
-    const recentReading = screen.getByRole("region", { name: "近期阅读" });
-    expect(within(recentReading).getByText("近 7 天已收尾的阅读")).toBeVisible();
-    expect(within(recentReading).getByText("1 轮")).toBeVisible();
+    const readingStats = within(screen.getByRole("region", { name: "阅读统计" }));
+    expect(await readingStats.findByText("完成 0 项任务")).toBeVisible();
+    expect(readingStats.getByText("近 7 天已收尾的阅读")).toBeVisible();
+    expect(readingStats.getByText("累计收尾的阅读")).toBeVisible();
+    expect(readingStats.getAllByText("1 轮")).toHaveLength(2);
+    expect(readingStats.getByText("暂无已完成的作答")).toBeVisible();
   });
 
   it("groups unscored reading records without assigning them answers or support, and keeps them selectable for correction", async () => {
@@ -380,9 +388,11 @@ describe("learner level assessment profile", () => {
     fireEvent.click(await screen.findByRole("button", { name: "学习进度" }));
 
     expect(await screen.findByRole("heading", { name: "暂无可用证据" })).toBeVisible();
+    expect(screen.getByText("证据不足")).toBeVisible();
     expect(screen.getByText("3 条阅读记录暂无可评分作答。")).toBeVisible();
     expect(screen.queryByText("阅读作答")).not.toBeInTheDocument();
     expect(screen.queryByText("使用过帮助")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("提交画像纠正"));
     fireEvent.click(screen.getByRole("button", { name: "要核对的内容" }));
     expect(screen.getAllByRole("option", { name: /阅读记录 · 暂无可评分作答/ })).toHaveLength(3);
   });
@@ -397,7 +407,9 @@ describe("learner level assessment profile", () => {
     expect(await screen.findByRole("heading", { name: "本次画像参考了 1 条可用证据" })).toBeVisible();
     expect(screen.getByText("3 条阅读记录暂无可评分作答。")).toBeVisible();
     expect(screen.getByText("1 条证据当前不可用。")).toBeVisible();
-    expect(screen.getAllByText("使用过帮助")).toHaveLength(1);
+    expect(screen.getByText("使用过帮助")).not.toBeVisible();
+    fireEvent.click(screen.getByText(/^查看作答记录/));
+    expect(screen.getByText("使用过帮助")).toBeVisible();
   });
 
   it.each([
@@ -410,7 +422,9 @@ describe("learner level assessment profile", () => {
       render(<LearnerHomePage />);
       fireEvent.click(await screen.findByRole("button", { name: "学习进度" }));
       await screen.findByText("还需要更多表现来确认");
+      fireEvent.click(screen.getByText("提交画像纠正"));
       const rationale = screen.getByLabelText("请说明哪里不符合实际");
+      await waitFor(() => expect(rationale).toBeEnabled());
       fireEvent.change(rationale, {
         target: { value: "这条判断需要重新核对。" },
       });

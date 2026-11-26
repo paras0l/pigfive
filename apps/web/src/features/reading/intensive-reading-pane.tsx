@@ -249,6 +249,7 @@ export function IntensiveTemporaryTaskBody({
           disabled={!actionUnavailable && !inputReady}
           onClick={requestAnalysis}
         >
+          {isAnalyzing ? <span className={styles.recognitionSpinner} aria-hidden="true" /> : null}
           {actionLabel}
         </button>
       </div>

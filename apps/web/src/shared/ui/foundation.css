@@ -440,6 +440,26 @@ textarea:disabled {
   background: var(--theme-control-background);
 }
 
+@media (min-width: 901px) {
+  :is(.primary-button, .secondary-button, .quiet-button) {
+    min-height: var(--ui-control-default);
+    padding: var(--ui-space-2) 0.875rem;
+    font-size: var(--ui-font-control);
+    font-weight: 600;
+    line-height: 1.4;
+    transition-duration: var(--ui-motion-feedback);
+    transition-timing-function: var(--ui-motion-ease);
+  }
+
+  .primary-button.strong-action {
+    box-shadow: none;
+  }
+
+  .primary-button:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
 .global-error {
   position: fixed;
   z-index: 20;

@@ -78,6 +78,19 @@ audit_events = sa.Table(
     sa.Index("ix_audit_events_invocation_key", "invocation_key"),
 )
 
+control_audit_events = sa.Table(
+    "control_audit_events",
+    metadata,
+    sa.Column("audit_event_id", sa.String(128), primary_key=True),
+    sa.Column("actor", sa.String(64), nullable=False),
+    sa.Column("action", sa.String(64), nullable=False),
+    sa.Column("target_id", sa.String(160), nullable=False),
+    sa.Column("affected_count", sa.Integer(), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("affected_count >= 0", name="ck_control_audit_events_affected_count"),
+    sa.Index("ix_control_audit_events_created", "created_at", "audit_event_id"),
+)
+
 idempotency_records = sa.Table(
     "idempotency_records",
     metadata,
@@ -136,6 +149,7 @@ control_prompts = sa.Table(
 
 __all__ = [
     "audit_events",
+    "control_audit_events",
     "control_prompts",
     "control_tool_policies",
     "idempotency_records",

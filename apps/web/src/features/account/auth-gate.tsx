@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AuthApiError, getSession, logoutAccount, type LearnerIdentity } from "./auth-api";
 import { LearningExperience } from "../../shared/shell/learning-experience";
 import { LoginExperience } from "./login-experience";
+import "./account-desktop.css";
 
 export function AuthGate() {
   const [identity, setIdentity] = useState<LearnerIdentity | null>(null);

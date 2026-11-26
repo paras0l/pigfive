@@ -105,7 +105,7 @@ export function PreferencesPanel({
     <main className="insight-shell preferences-shell">
       <header className="insight-heading">
         <div>
-          <h1>偏好设置</h1>
+          <h1 className="learning-page-title">偏好设置</h1>
           <p>调整阅读界面与智能辅助，设置会随学习账号同步。</p>
         </div>
       </header>

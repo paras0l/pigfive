@@ -5,7 +5,10 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm --filter @pigfive/web dev",
+    "dev:control": "pnpm --filter @pigfive/control-cockpit dev",
     "build": "pnpm --filter @pigfive/web build",
+    "build:control": "pnpm --filter @pigfive/control-cockpit build",
+    "start:control": "pnpm --filter @pigfive/control-cockpit start",
     "lint": "pnpm --filter @pigfive/web lint",
     "typecheck": "pnpm --filter @pigfive/web typecheck",
     "test": "pnpm --filter @pigfive/web test",

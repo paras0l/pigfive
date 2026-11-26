@@ -76,9 +76,22 @@ export function LearningHome({
   const hasHistorySummary = !historyLoadFailed && !isHistoryPending;
   const independentSessions = trainingHistory.summary.independentSessions;
   const hasResumableTask = hasCachedWorkspace || Boolean(resumableWorkspace);
-  const resumableStage = resumableWorkspace
-    ? TRAINING_STAGE_LABELS[resumableWorkspace.run.stage]
+  const currentReading = hasCachedWorkspace ? null : resumableWorkspace;
+  const resumableStage = currentReading
+    ? TRAINING_STAGE_LABELS[currentReading.run.stage]
     : null;
+  const resumableTitle = currentReading?.material?.title.trim();
+  const resumeLocation = resumableTitle ? `《${resumableTitle}》` : (resumableStage ?? "当前阅读");
+  const savedAnnotations = currentReading?.task?.annotation_count ?? 0;
+  const recentReadings = trainingHistory.summary.completedLast7Days;
+  const heroDetails = hasResumableTask
+    ? [resumableStage, savedAnnotations > 0 ? `已保存 ${savedAnnotations} 条标注` : null]
+    : latest
+      ? [
+          latest.difficultyRating ? difficultyLabel(latest.difficultyRating) : null,
+          hasHistorySummary && recentReadings > 0 ? `近 7 天已收尾 ${recentReadings} 次` : null,
+        ]
+      : ["阅读文章", "标注原文", "回顾理解"];
   const openSystemTask = () =>
     hasResumableTask ? onResume() : latest ? onContinueSession(latest) : onStartReading();
 
@@ -86,7 +99,7 @@ export function LearningHome({
     <main className="home-shell">
       <header className="home-topbar" data-ui-anchor="workspace-header">
         <div>
-          <h1 className="learning-brand-title">语境实验室</h1>
+          <h1 className="learning-brand-title learning-page-title">语境实验室</h1>
         </div>
         <div className="home-topbar-actions">
           <CollectorModeSwitch mode={collectorMode} onChange={onCollectorModeChange} />
@@ -108,15 +121,28 @@ export function LearningHome({
                 ? "开始下一篇阅读"
                 : "从一篇英文文章开始"}
           </h2>
-          <p>
+          {resumableTitle ? <p className="home-hero-article-title" lang="en">{resumableTitle}</p> : null}
+          <p className="home-hero-description">
             {hasCachedWorkspace
               ? "阅读进度已保留，可以重新打开文章。"
               : resumableWorkspace
-                ? `上次停在${resumableWorkspace.material?.title ? `《${resumableWorkspace.material.title}》` : (resumableStage ?? "当前阅读")}，已提交的进度会随账号恢复。`
+                ? (
+                    <>
+                      <span className={resumableTitle || resumableStage ? "home-hero-inline-title" : undefined}>
+                        {`上次停在${resumeLocation}，`}
+                      </span>
+                      已提交的进度会随账号恢复。
+                    </>
+                  )
                 : latest
                   ? recommendationFor(latest.difficultyRating)
                   : "在文章语境中积累词汇、理解句子，并按需练习阅读理解。"}
           </p>
+          {heroDetails.some(Boolean) ? (
+            <ul className="home-hero-details" role="list">
+              {heroDetails.map((detail) => detail ? <li key={detail}>{detail}</li> : null)}
+            </ul>
+          ) : null}
           <button
             className="primary-button strong-action"
             type="button"

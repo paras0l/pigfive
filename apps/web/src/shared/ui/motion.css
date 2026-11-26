@@ -18,6 +18,26 @@
   animation: pane-arrive-right 520ms 110ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+@media (min-width: 901px) {
+  .task-grid,
+  .task-grid > :is(.material-pane, .response-pane),
+  .preferences-form fieldset:nth-child(n),
+  .home-grid article:nth-child(n) {
+    animation: none;
+  }
+
+  :is(.primary-button, .secondary-button, .quiet-button):active:not(:disabled) {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion="reduced"])
+      :is(.primary-button, .secondary-button, .quiet-button):active:not(:disabled, [aria-disabled="true"]) {
+      transform: scale(0.985);
+    }
+  }
+}
+
 .stage-progress span.current {
   animation: progress-confirm 760ms 180ms ease-out both;
 }
@@ -155,22 +175,17 @@
 }
 
 .attempt-versions article,
-.profile-overview article,
-.profile-evidence-grid article,
 .preferences-form fieldset,
 .home-grid article {
   animation: card-settle 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .attempt-versions article:nth-child(2),
-.profile-overview article:nth-child(2),
-.profile-evidence-grid article:nth-child(2),
 .preferences-form fieldset:nth-child(2),
 .home-grid article:nth-child(2) {
   animation-delay: 80ms;
 }
 
-.profile-overview article:nth-child(3),
 .home-grid article:nth-child(3) {
   animation-delay: 150ms;
 }

@@ -237,7 +237,9 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
       />
     ) : (
       <main className="insight-shell preferences-shell" aria-busy={preferencesLoadState === "loading"}>
-        <header className="insight-heading"><h1>偏好设置</h1></header>
+        <header className="insight-heading">
+          <h1 className="learning-page-title">偏好设置</h1>
+        </header>
         {preferencesLoadState === "error" ? (
           <section>
             <p role="alert">暂时无法读取账号偏好。重试后即可继续编辑。</p>

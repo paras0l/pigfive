@@ -104,12 +104,14 @@ describe("intensive reading teaching gates", () => {
     const control = pane.getByRole("button", { name: "查看识别内容" });
     const result = pane.getByRole("region", { name: "识别结果" });
 
+    expect(control.querySelector('[aria-hidden="true"]')).toBeNull();
     control.focus();
     fireEvent.click(control);
     rerender(<IntensiveTemporaryTaskBody {...props} session={{ ...ready, phase: "analyzing" }} />);
     expect(pane.getByRole("button", { name: "正在识别" })).toBe(control);
     expect(control).toHaveAttribute("aria-disabled", "true");
     expect(control).toHaveFocus();
+    expect(control.querySelector('[aria-hidden="true"]')).toBeVisible();
     const status = within(result).getByRole("status");
     expect(status).toHaveTextContent("正在核对翻译和标记");
     fireEvent.click(control);
@@ -120,12 +122,14 @@ describe("intensive reading teaching gates", () => {
     );
     expect(pane.getByRole("button", { name: "重试识别" })).toBe(control);
     expect(control).toHaveFocus();
+    expect(control.querySelector('[aria-hidden="true"]')).toBeNull();
     expect(within(result).getByRole("status")).toBe(status);
     expect(status).toHaveTextContent("你的翻译和标记仍保留。");
     fireEvent.click(control);
     expect(onAnalyze).toHaveBeenCalledTimes(2);
 
     rerender(<IntensiveTemporaryTaskBody {...props} session={{ ...ready, phase: "analyzing" }} />);
+    expect(control.querySelector('[aria-hidden="true"]')).toBeVisible();
     rerender(
       <IntensiveTemporaryTaskBody
         {...props}
@@ -134,6 +138,7 @@ describe("intensive reading teaching gates", () => {
     );
     expect(pane.getByRole("button", { name: "识别完成" })).toBe(control);
     expect(control).toHaveFocus();
+    expect(control.querySelector('[aria-hidden="true"]')).toBeNull();
     expect(pane.getByRole("region", { name: "识别结果" })).toBe(result);
     expect(status).toHaveTextContent("本句的翻译和标记已核对。");
     expect(within(result).getByRole("heading", { name: "翻译诊断" })).toBeVisible();

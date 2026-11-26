@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from pigfive.agent.runtime.observability import shutdown_observability
+from pigfive.control.app import create_control_app
 from pigfive.entrypoints.api.apps import create_learner_app
 from pigfive.entrypoints.runtime import configure_observability
 from pigfive.integrations.models.provider_admission import shutdown_provider_admission
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
         return JSONResponse({"service": "pigfive-api", "status": "ready"})
 
     root.mount("/learner", create_learner_app())
+    root.mount("/control", create_control_app())
     return root
 
 

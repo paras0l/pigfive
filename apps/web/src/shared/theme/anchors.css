@@ -3,6 +3,17 @@
   font-family: var(--theme-font-ui);
 }
 
+@media (min-width: 901px) {
+  [data-ui-anchor="app-shell"][data-surface] [data-ui-anchor="workspace"] .learning-page-title {
+    --collector-page-heading-font-size: clamp(2rem, 3vw, 2.625rem);
+    font-family: var(--theme-font-display);
+    font-size: var(--collector-page-heading-font-size);
+    font-weight: 700;
+    line-height: var(--ui-line-heading);
+    letter-spacing: normal;
+  }
+}
+
 .collector-particle-heading {
   position: relative;
   min-height: var(--collector-particle-heading-height, 1em);
@@ -172,8 +183,7 @@
     .assets-heading > div > p:last-child,
     .insight-actions p,
     .preferences-actions p,
-    .profile-overview p,
-    .profile-dimension-card ul,
+    .profile-dimension-card ul:not(.next-evidence-list),
     .setting-row small,
     .skin-boundary,
     .weekly-card > p:last-child,
@@ -195,7 +205,6 @@
   :is(
     .preferences-form legend,
     .setting-row strong,
-    .profile-overview strong,
     .assets-summary strong,
     .skin-choice strong,
     .account-bar-identity strong
@@ -206,7 +215,6 @@
 [data-ui-anchor="app-shell"]
   :is(
     .preferences-form fieldset,
-    .profile-overview article,
     .profile-dimension-card:not(.next-focus-card),
     .history-section,
     .skin-choice,
@@ -263,7 +271,7 @@
   color: var(--theme-feature-muted);
 }
 
-[data-ui-anchor="app-shell"] .next-focus-card h2 {
+[data-ui-anchor="app-shell"] .next-focus-card :is(h2, .next-evidence-list) {
   color: var(--theme-feature-ink);
 }
 
@@ -355,6 +363,13 @@
 [data-ui-anchor="app-shell"] :where(button, input, select, textarea):focus-visible {
   outline: 3px solid var(--theme-focus);
   outline-offset: 2px;
+}
+
+@media (min-width: 901px) {
+  [data-ui-anchor="app-shell"] :where(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--theme-accent-strong);
+    outline-offset: 2px;
+  }
 }
 
 [data-ui-anchor="app-shell"] :is(.asset-search, .context-locator):focus-within {

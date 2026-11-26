@@ -42,6 +42,7 @@ __all__ = [
     "revision_events",
     "domain_events",
     "audit_events",
+    "control_audit_events",
     "idempotency_records",
     "outbox_messages",
     "learning_asset_index",

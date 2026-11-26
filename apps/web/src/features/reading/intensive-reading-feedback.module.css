@@ -6,6 +6,14 @@
   line-height: 1.4;
 }
 
+.recognitionAction {
+  display: inline-flex;
+  min-inline-size: 8.75em;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+}
+
 .recognitionAction[aria-disabled="true"],
 .recognitionAction[aria-disabled="true"]:is(:hover, :active) {
   border-color: var(--theme-line);
@@ -13,4 +21,30 @@
   color: var(--theme-ink);
   cursor: default;
   transform: none;
+}
+
+.recognitionSpinner {
+  flex: none;
+  inline-size: 0.95em;
+  block-size: 0.95em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@keyframes recognition-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recognitionSpinner {
+    animation: recognition-spin 900ms linear infinite;
+  }
+
+  :global([data-motion="reduced"]) .recognitionSpinner,
+  :global(.reduced-motion) .recognitionSpinner {
+    animation: none;
+  }
 }

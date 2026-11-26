@@ -278,6 +278,7 @@ export function ActiveWorkspaceAnnotationPanel({ model }: { model: ActiveTaskWor
             </button>
             <button
               className="secondary-button annotation-undo-button"
+              data-annotation-action={savedAnnotationId ? "undo" : "cancel"}
               type="button"
               onClick={savedAnnotationId ? undoCurrentAnnotation : cancelAnnotation}
               disabled={isPending || isAnnotationAnalysisPending || isAnnotationPersistPending}

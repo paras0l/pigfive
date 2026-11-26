@@ -1,0 +1,362 @@
+@media (min-width: 901px) {
+  [data-ui-anchor="workspace"] .assets-shell {
+    width: min(var(--ui-content-max), calc(100% - var(--ui-space-6) * 2));
+    padding-block-start: var(--ui-space-8);
+  }
+
+  .assets-shell .assets-heading {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--ui-space-4);
+    margin-block-end: var(--ui-space-6);
+  }
+
+  .assets-shell .assets-heading h1 {
+    margin: 0 0 var(--ui-space-2);
+  }
+
+  .assets-shell .assets-heading p {
+    font-size: var(--ui-font-body);
+  }
+
+  .assets-shell :is(.assets-heading-actions, .assets-maintenance-actions) {
+    justify-content: start;
+    gap: var(--ui-space-2);
+  }
+
+  .assets-shell :is(
+    .quiet-button,
+    .primary-button,
+    .asset-search,
+    .asset-star-filter,
+    .asset-form-grid :is(input, select, .app-select-trigger),
+    .vault-setup-fields input
+  ) {
+    min-block-size: var(--ui-control-default);
+    font-size: var(--ui-font-control);
+  }
+
+  .training-frame:has(> .learner-usage-drawer--edge) [data-ui-anchor="workspace"] .assets-shell {
+    width: min(var(--ui-content-max), calc(100% - 2 * var(--ui-usage-clearance)));
+  }
+
+  .assets-shell .assets-summary {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    margin-block-end: var(--ui-space-6);
+    padding-block: var(--ui-space-3);
+    border-block: 1px solid var(--theme-line);
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell :is(
+    .assets-summary-metrics article,
+    .asset-sync-overview,
+    .assets-layout,
+    .asset-library,
+    .asset-categories,
+    .asset-empty
+  ) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .assets-shell .assets-summary-metrics {
+    gap: 0;
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .assets-summary-metrics article {
+    align-content: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--ui-space-1) var(--ui-space-2);
+    padding: var(--ui-space-2) var(--ui-space-3);
+    overflow: visible;
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .assets-summary-metrics article + article {
+    border-inline-start: 1px solid var(--theme-line);
+  }
+
+  .assets-shell .assets-summary-metrics article:first-child {
+    padding-inline-start: 0;
+  }
+
+  .assets-shell .assets-summary-metrics svg {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    padding: 0;
+    border-radius: 0;
+    color: var(--theme-accent-strong);
+    background: transparent;
+  }
+
+  .assets-shell .assets-summary-metrics strong {
+    font-family: var(--theme-font-ui);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .assets-shell :is(
+    .assets-summary-metrics :is(span, small),
+    .asset-kind-list :is(small, em),
+    .asset-sync-heading small,
+    .asset-mastery small
+  ) {
+    font-size: var(--ui-font-label);
+  }
+
+  .assets-shell .assets-summary-metrics small {
+    text-wrap: balance;
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-sync-overview {
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-1) 0 var(--ui-space-1) var(--ui-space-4);
+    border-inline-start: 1px solid var(--theme-line);
+    overflow: visible;
+  }
+
+  .assets-shell .asset-summary-theme-decor {
+    display: none;
+  }
+
+  .assets-shell .asset-sync-heading strong {
+    font-size: var(--ui-font-control);
+  }
+
+  .assets-shell .asset-sync-items > :is(article, button) {
+    flex: 1 1 0;
+    min-block-size: var(--ui-control-default);
+    padding: var(--ui-space-1) var(--ui-space-2);
+    border: 0;
+    background: transparent;
+  }
+
+  .assets-shell .asset-sync-items > button {
+    background: var(--theme-surface-muted);
+  }
+
+  .assets-shell .asset-sync-items > :is(article, button) > span {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+
+  .assets-shell .asset-sync-items > button:hover {
+    color: var(--theme-accent-strong);
+    background: var(--theme-accent-soft);
+  }
+
+  .assets-shell .asset-sync-items > button strong {
+    color: var(--theme-accent-strong);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .assets-shell .assets-layout {
+    grid-template-columns: clamp(11rem, 18vw, 13rem) minmax(0, 1fr);
+    gap: var(--ui-space-6);
+    min-height: 0;
+    overflow: visible;
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-categories {
+    padding: 0 var(--ui-space-3) 0 0;
+    border-inline-end: 1px solid var(--theme-line);
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-group-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ui-space-1);
+    margin-block-end: var(--ui-space-3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .assets-shell .asset-group-tabs button {
+    flex: 1 0 max-content;
+    min-block-size: var(--ui-control-compact);
+    padding-inline: var(--ui-space-1);
+    font-size: var(--ui-font-label);
+    font-weight: 600;
+  }
+
+  .assets-shell .asset-group-tabs button.selected {
+    box-shadow: none;
+  }
+
+  .assets-shell .asset-kind-list {
+    gap: var(--ui-space-1);
+  }
+
+  .assets-shell .asset-kind-list > button {
+    min-block-size: var(--ui-control-default);
+    padding: var(--ui-space-2);
+    border-radius: var(--theme-control-radius);
+  }
+
+  .assets-shell .asset-library {
+    padding: 0;
+  }
+
+  .assets-shell .asset-toolbar {
+    margin-block-end: var(--ui-space-4);
+  }
+
+  .assets-shell :is(.asset-search, .asset-form-grid, .vault-setup-fields) input::placeholder {
+    color: var(--theme-ink-muted);
+    opacity: 1;
+  }
+
+  .assets-shell :is(.asset-toolbar h2, .asset-add-form h3, .asset-comparison-dialog h2, .vault-setup-dialog h2) {
+    font-size: var(--ui-font-section);
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .assets-shell .asset-form-grid :is(input, select, .app-select-trigger) {
+    align-self: start;
+    padding-block: var(--ui-space-1);
+    line-height: 1.4;
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-add-form {
+    padding: var(--ui-space-4);
+    border-radius: var(--theme-control-radius);
+    box-shadow: none;
+  }
+
+  .assets-shell :is(.asset-add-form header > button, .asset-card header > button, .vault-setup-dialog > header button) {
+    inline-size: var(--ui-control-compact);
+    block-size: var(--ui-control-compact);
+    border-radius: var(--theme-control-radius);
+    color: var(--theme-ink-muted);
+  }
+
+  .assets-shell :is(.asset-add-form header > button, .asset-card header > button, .vault-setup-dialog > header button):hover {
+    color: var(--theme-accent-strong);
+    background: var(--theme-accent-soft);
+  }
+
+  .assets-shell .asset-add-form footer > span {
+    font-size: var(--ui-font-control);
+  }
+
+  .assets-shell .asset-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 0 var(--ui-space-5);
+  }
+
+  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-card {
+    padding: var(--ui-space-4) 0;
+    border: 0;
+    border-block-start: 1px solid var(--theme-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+
+  .assets-shell .asset-card header > span {
+    padding: 0;
+    color: var(--theme-ink-muted);
+    background: transparent;
+    font-size: var(--ui-font-label);
+  }
+
+  .assets-shell .asset-card header button[data-starred] {
+    color: var(--theme-warning);
+  }
+
+  .assets-shell .asset-card h3 {
+    margin: 0 0 var(--ui-space-1);
+    font-size: var(--ui-font-body);
+  }
+
+  .assets-shell .asset-mastery {
+    gap: var(--ui-space-1);
+    padding-block: var(--ui-space-2);
+  }
+
+  .assets-shell .asset-card footer {
+    padding: 0;
+    border-top: 0;
+  }
+
+  .assets-shell .asset-card footer button {
+    min-block-size: var(--ui-control-compact);
+    color: var(--theme-accent-strong);
+    font-size: var(--ui-font-control);
+  }
+
+  .assets-shell .asset-card footer button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .assets-shell .asset-card footer > span {
+    color: var(--theme-ink-muted);
+  }
+
+  .assets-shell .asset-empty {
+    align-items: start;
+    justify-items: start;
+    min-height: 0;
+    padding: var(--ui-space-5) 0;
+    text-align: start;
+  }
+
+  .assets-shell .asset-empty > svg {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    color: var(--theme-accent-strong);
+  }
+
+  .assets-shell .asset-empty[data-ui-anchor="empty-state"]::before {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    max-inline-size: 24%;
+    transform: none;
+  }
+
+  .assets-shell .asset-empty h3 {
+    font-size: var(--ui-font-body);
+  }
+
+  .assets-shell .asset-empty p {
+    font-size: var(--ui-font-body);
+  }
+
+  .assets-shell .vault-connection button {
+    min-block-size: var(--ui-control-compact);
+  }
+}
+
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .assets-shell button {
+    transition: scale var(--ui-motion-feedback) var(--ui-motion-ease);
+  }
+
+  :root:not([data-motion="reduced"]) .assets-shell button:enabled:not([aria-disabled="true"]):active {
+    scale: 0.98;
+  }
+
+  :root:not([data-motion="reduced"]) .assets-shell :is(.asset-add-form, dialog[open]) {
+    animation: asset-action-reveal var(--ui-motion-reveal) var(--ui-motion-ease);
+  }
+}
+
+@keyframes asset-action-reveal {
+  from {
+    opacity: 0.82;
+    translate: 0 -0.125rem;
+  }
+}

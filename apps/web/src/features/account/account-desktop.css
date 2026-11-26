@@ -1,0 +1,214 @@
+@media (min-width: 901px) {
+  :is(.login-shell, .preferences-shell) {
+    --account-control-default: var(--ui-control-default);
+    --account-control-compact: var(--ui-control-compact);
+  }
+
+  .login-shell[data-ui-anchor="auth-shell"] {
+    grid-template-columns: minmax(0, 28rem) minmax(0, 25rem);
+    gap: clamp(2rem, 6vw, 6rem);
+    padding: clamp(2rem, 5vw, 5rem);
+    background:
+      radial-gradient(ellipse at 18% 18%, var(--theme-accent-soft), transparent 52%),
+      var(--theme-canvas);
+  }
+
+  .login-shell .login-intro h1 {
+    margin-block: var(--ui-space-2) var(--ui-space-3);
+    font-size: var(--ui-font-page);
+    letter-spacing: -0.02em;
+    line-height: var(--ui-line-heading);
+  }
+
+  .insight-shell.preferences-shell > .insight-heading h1 {
+    margin-block: var(--ui-space-2) var(--ui-space-3);
+  }
+
+  .login-shell .login-intro > p:not(.eyebrow),
+  .preferences-shell > .insight-heading p:last-child {
+    color: var(--theme-ink-muted);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-line-body);
+  }
+
+  .login-shell .login-intro > p:not(.eyebrow) {
+    max-inline-size: 38ch;
+    text-wrap: pretty;
+  }
+
+  .login-shell .login-intro .eyebrow {
+    font-size: var(--ui-font-label);
+  }
+
+  .login-shell[data-ui-anchor="auth-shell"] .login-card {
+    padding: var(--ui-space-8);
+    border-radius: var(--theme-card-radius);
+    box-shadow: var(--theme-shadow-sm);
+  }
+
+  .login-shell .login-card h2 {
+    font-size: var(--ui-font-section);
+    line-height: 1.4;
+  }
+
+  .login-shell .login-card-description {
+    margin-block-end: var(--ui-space-5);
+    font-size: var(--ui-font-body);
+    text-wrap: balance;
+  }
+
+  .login-shell :is(.login-form, .register-form, .account-picker) {
+    gap: var(--ui-space-4);
+  }
+
+  .login-shell :is(.login-form, .register-form) label {
+    gap: var(--ui-space-2);
+    font-size: var(--ui-font-control);
+    font-weight: 600;
+  }
+
+  .login-shell[data-ui-anchor="auth-shell"] :is(.login-form, .register-form) input {
+    min-block-size: var(--ui-control-prominent);
+    border-color: color-mix(in srgb, var(--theme-ink-muted) 65%, var(--theme-line-strong));
+    font-size: max(1rem, 1em);
+    font-weight: 400;
+  }
+
+  .login-shell .login-alternatives {
+    gap: 0;
+    margin-block-start: var(--ui-space-4);
+    padding-block-start: var(--ui-space-4);
+  }
+
+  .login-shell[data-ui-anchor="auth-shell"] .text-button {
+    min-block-size: var(--account-control-compact);
+    color: var(--theme-accent-strong);
+    background: transparent;
+    font-size: var(--ui-font-control);
+  }
+
+  .login-shell[data-ui-anchor="auth-shell"] .text-button:disabled {
+    color: var(--theme-ink-muted);
+  }
+
+  .login-shell .login-alternatives > :is(.text-button, .experience-entry-status:not(:empty)) {
+    margin-block-start: var(--ui-space-2);
+  }
+
+  .insight-shell.preferences-shell {
+    inline-size: min(var(--ui-content-max), calc(100% - 4rem));
+    padding-block: clamp(1.5rem, 3vw, 2.5rem) var(--ui-space-8);
+  }
+
+  .preferences-shell > .insight-heading {
+    margin-block-end: var(--ui-space-6);
+  }
+
+  .preferences-shell .account-invite-card {
+    gap: var(--ui-space-4);
+    margin-block-end: var(--ui-space-4);
+    padding: var(--ui-space-5) var(--ui-space-6);
+  }
+
+  .preferences-shell :is(.account-invite-card h2, .preferences-form legend) {
+    font-size: var(--ui-font-section);
+    font-weight: 650;
+    letter-spacing: normal;
+    line-height: 1.4;
+  }
+
+  .preferences-shell .preferences-form {
+    gap: var(--ui-space-4);
+  }
+
+  .preferences-shell .preferences-actions {
+    margin: 0;
+    padding: var(--ui-space-2) var(--ui-space-4);
+    border-color: var(--theme-line);
+    background: var(--theme-surface-raised);
+    box-shadow: var(--theme-shadow-sm);
+    backdrop-filter: none;
+  }
+
+  .preferences-shell .preferences-actions p {
+    font-size: var(--ui-font-control);
+    line-height: 1.45;
+  }
+
+  .preferences-shell .preferences-form fieldset {
+    padding-inline: var(--ui-space-6);
+    animation: none;
+  }
+
+  .preferences-shell .preferences-form legend {
+    padding-block: var(--ui-space-4) var(--ui-space-3);
+  }
+
+  .preferences-shell .setting-row {
+    min-block-size: 4rem;
+    gap: var(--ui-space-6);
+    padding-block: var(--ui-space-2);
+  }
+
+  .preferences-shell .setting-row strong {
+    font-size: var(--ui-font-body);
+  }
+
+  .preferences-shell .setting-row small {
+    font-size: var(--ui-font-control);
+  }
+
+  .preferences-shell .preference-select-row select {
+    inline-size: min(16rem, 43%);
+    min-block-size: var(--account-control-default);
+    border-color: color-mix(in srgb, var(--theme-ink-muted) 65%, var(--theme-line-strong));
+    font-size: max(1rem, 1em);
+  }
+
+  .preferences-shell .setting-row > .preference-toggle-control {
+    block-size: var(--account-control-default);
+  }
+
+  .preferences-shell .preference-toggle-track {
+    inset-block: calc((var(--account-control-default) - 1.75rem) / 2);
+  }
+
+  .preferences-shell .preference-toggle-track i {
+    transition: transform var(--ui-motion-feedback) var(--ui-motion-ease);
+  }
+
+  .preferences-shell .preference-toggle-control input:focus-visible + .preference-toggle-track,
+  :is(.login-shell, .preferences-shell) :is(button, input, select):focus-visible {
+    outline: 2px solid var(--theme-accent-strong);
+    outline-offset: 3px;
+  }
+
+  .preferences-shell .skin-choice:has(input:focus-visible) {
+    outline: 2px solid var(--theme-accent-strong);
+    outline-offset: 2px;
+  }
+
+  .preferences-shell .skin-choice:has(input:focus-visible) input:focus-visible {
+    outline: 0;
+  }
+
+  :is(.login-shell, .preferences-shell) :is(.primary-button, .quiet-button) {
+    min-block-size: var(--account-control-default);
+    font-size: var(--ui-font-control);
+  }
+
+  .login-shell :is(.login-form, .register-form) .primary-button {
+    min-block-size: var(--ui-control-prominent);
+  }
+
+  :is(.login-shell, .preferences-shell) :is(.primary-button, .quiet-button):active {
+    transform: none;
+  }
+}
+
+@media (min-width: 901px) and (pointer: coarse) {
+  :is(.login-shell, .preferences-shell) {
+    --account-control-default: var(--ui-control-prominent);
+    --account-control-compact: var(--ui-control-prominent);
+  }
+}

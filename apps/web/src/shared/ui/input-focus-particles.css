@@ -1,0 +1,65 @@
+.input-focus-particles {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: none;
+  overflow: clip;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .input-focus-particles {
+    display: block;
+  }
+
+  .input-focus-particles > span {
+    position: absolute;
+    inline-size: 4px;
+    block-size: 4px;
+    border-radius: 50%;
+    background: var(--theme-accent-strong);
+    animation: input-focus-particle-out 480ms cubic-bezier(0.16, 0.72, 0.34, 1) both;
+  }
+
+  .input-focus-particles > span:nth-child(3n + 1) {
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 1px;
+    background: var(--theme-warning);
+  }
+
+  .input-focus-particles > span:nth-child(3n + 2) {
+    inline-size: 3px;
+    block-size: 3px;
+    background: var(--theme-accent);
+  }
+}
+
+@keyframes input-focus-particle-out {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(35deg) scale(0.6);
+  }
+
+  28% {
+    opacity: 0.85;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--particle-x)), calc(-50% + var(--particle-y)))
+      rotate(65deg) scale(0.45);
+  }
+}
+
+@media (forced-colors: active) {
+  .input-focus-particles {
+    visibility: hidden;
+  }
+
+  .app-select-trigger:focus-visible,
+  .preference-toggle-control input:focus-visible + .preference-toggle-track {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}

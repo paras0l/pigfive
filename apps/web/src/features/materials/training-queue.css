@@ -78,6 +78,10 @@
   font-weight: 700;
 }
 
+.personalized-generation-options summary > svg {
+  display: none;
+}
+
 .personalized-generation-options > label {
   display: grid;
   gap: 0.4rem;
@@ -234,4 +238,203 @@
   .training-queue-item > button {
     grid-column: 1 / -1;
   }
+}
+
+@media (min-width: 901px) {
+  .training-queue .training-queue-heading {
+    align-items: start;
+    gap: var(--ui-space-4);
+    margin-bottom: var(--ui-space-3);
+  }
+
+  .training-queue .training-queue-heading h2 {
+    display: flex;
+    min-block-size: var(--ui-control-default);
+    align-items: center;
+    margin: 0;
+    font-size: var(--ui-font-section);
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .training-queue .training-queue-generate {
+    min-width: 0;
+    justify-items: end;
+    text-align: end;
+  }
+
+  .training-queue .training-queue-icon-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+  }
+
+  .training-queue button.training-queue-icon-action {
+    justify-content: center;
+  }
+
+  .training-queue .training-queue-icon-action > svg {
+    flex: none;
+  }
+
+  .training-queue .training-queue-icon-action > span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .training-queue .training-queue-obsidian {
+    margin-block: var(--ui-space-1) var(--ui-space-3);
+  }
+
+  .training-queue .training-queue-generate .training-queue-action-result {
+    justify-content: end;
+  }
+
+  .training-queue :is(.quiet-button, .primary-button) {
+    min-block-size: var(--ui-control-default);
+    padding-block: 0.375rem;
+    font-size: var(--ui-font-control);
+  }
+
+  .training-queue .training-queue-action-result > button {
+    min-block-size: var(--ui-control-compact);
+  }
+
+  .training-queue .personalized-generation-options {
+    padding: 0;
+  }
+
+  .training-queue .personalized-generation-options summary {
+    display: flex;
+    min-block-size: var(--ui-control-default);
+    padding-inline: var(--ui-space-2);
+    border-radius: var(--theme-control-radius);
+    color: var(--theme-ink);
+    font-size: var(--ui-font-control);
+    font-weight: 600;
+    list-style: none;
+  }
+
+  .training-queue .personalized-generation-options summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .training-queue .personalized-generation-options summary > svg {
+    display: block;
+  }
+
+  .training-queue .personalized-generation-options[open] summary > svg {
+    rotate: 90deg;
+  }
+
+  .training-queue .personalized-generation-options:is([open], :hover) summary {
+    color: var(--theme-accent-strong);
+  }
+
+  .training-queue .personalized-generation-options summary:focus-visible {
+    outline: 2px solid var(--theme-accent-strong);
+    outline-offset: 2px;
+  }
+
+  .training-queue .personalized-generation-options[open] {
+    padding-block-end: var(--ui-space-4);
+  }
+
+  .training-queue .personalized-generation-options[open] > :not(summary) {
+    max-inline-size: 42rem;
+    margin-inline: var(--ui-space-2);
+  }
+
+  .training-queue .personalized-generation-options > label {
+    gap: var(--ui-space-1);
+    margin-block-start: var(--ui-space-3);
+    font-size: var(--ui-font-control);
+  }
+
+  .training-queue .personalized-generation-options > label > :is(input, textarea) {
+    min-block-size: var(--ui-control-default);
+    padding-block: 0.375rem;
+  }
+
+  .training-queue .personalized-generation-options > label > input[type="file"] {
+    padding-block: 0.1875rem;
+  }
+
+  .training-queue .personalized-generation-options > label > input[type="file"]::file-selector-button {
+    min-block-size: var(--ui-control-compact);
+    margin-inline-end: var(--ui-space-2);
+    padding-inline: var(--ui-space-2);
+    border: 1px solid var(--theme-line-strong);
+    border-radius: var(--theme-control-radius);
+    color: var(--theme-ink);
+    background: var(--theme-surface-muted);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .training-queue .personalized-generation-options p {
+    font-size: var(--ui-font-control);
+  }
+
+  .training-queue .training-queue-item {
+    --queue-title-line: 1.4;
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-3) var(--ui-space-2);
+  }
+
+  .training-queue .training-queue-item h3 {
+    margin: var(--ui-space-1) 0;
+    font-size: var(--ui-font-body);
+    line-height: var(--queue-title-line);
+  }
+
+  .training-queue .training-queue-item.status-completed {
+    opacity: 1;
+  }
+
+  .training-queue .training-queue-icon {
+    inline-size: var(--ui-control-compact);
+    block-size: var(--ui-control-compact);
+    background: transparent;
+  }
+
+  .training-queue .personalized-task .training-queue-icon {
+    align-self: start;
+    /* Line up with the first line of the title, below the status label. */
+    margin-block-start: calc(
+      var(--ui-font-label) * var(--ui-line-heading) + var(--ui-space-1) +
+      (var(--ui-font-body) * var(--queue-title-line) - var(--ui-control-compact)) / 2
+    );
+  }
+
+  .training-queue .training-task-status {
+    display: block;
+    font-size: var(--ui-font-label);
+    line-height: var(--ui-line-heading);
+    letter-spacing: 0;
+  }
+
+  .training-queue .training-queue-empty {
+    gap: var(--ui-space-2);
+    margin-block-start: var(--ui-space-2);
+    padding: var(--ui-space-3) var(--ui-space-2);
+    font-size: var(--ui-font-control);
+  }
+}
+
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .training-queue button {
+    transition: scale var(--ui-motion-feedback) var(--ui-motion-ease);
+  }
+
+  :root:not([data-motion="reduced"]) .training-queue button:enabled:not([aria-disabled="true"]):active {
+    scale: 0.98;
+  }
+
+  :root:not([data-motion="reduced"]) .training-queue .personalized-generation-options[open]::details-content {
+    animation: material-options-reveal var(--ui-motion-reveal) var(--ui-motion-ease);
+  }
+}
+
+@keyframes material-options-reveal {
+  from { opacity: 0.8; }
 }

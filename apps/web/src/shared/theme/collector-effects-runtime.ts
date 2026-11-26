@@ -84,6 +84,25 @@ function canvasFont(style: CSSStyleDeclaration, fontSize: number): string {
   return `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
 }
 
+function fitHeadingFontSize(
+  text: string,
+  style: CSSStyleDeclaration,
+  width: number,
+  originalFontSize: number,
+  letterSpacing: number,
+): number {
+  const referenceFont = canvasFont(style, REFERENCE_HEADING_FONT_SIZE);
+  const prepared = prepareWithSegments(text, referenceFont, { letterSpacing });
+  const [line] = layoutWithLines(prepared, Number.MAX_SAFE_INTEGER, REFERENCE_HEADING_FONT_SIZE).lines;
+  const fittedFontSize = line
+    ? Math.floor(REFERENCE_HEADING_FONT_SIZE * (width / line.width) * 0.95)
+    : originalFontSize;
+  return Math.max(
+    MIN_HEADING_FONT_SIZE,
+    Math.min(MAX_HEADING_FONT_SIZE, Math.max(originalFontSize, fittedFontSize)),
+  );
+}
+
 function headingText(heading: HTMLHeadingElement): string {
   return (heading.textContent ?? "").replace(/\s+/g, " ").trim();
 }
@@ -105,32 +124,20 @@ function setCanvasSize(
 function prepareHeadingScene(scene: HeadingScene) {
   const { heading, canvas, context } = scene;
   const text = headingText(heading);
-  const width = Math.max(1, heading.clientWidth);
-  if (!text || width <= 1) return;
+  if (!text || heading.clientWidth <= 1) return;
 
   const style = getComputedStyle(heading);
+  const usesPageTitleSize = style.getPropertyValue("--collector-page-heading-font-size").trim() !== "";
+  const width = usesPageTitleSize ? Math.ceil(heading.getBoundingClientRect().width) : heading.clientWidth;
   const hasComplexGlyphs = CJK_CHARACTER.test(text);
   const originalFontSize = numericStyle(style.fontSize, 40);
   const letterSpacing = numericStyle(style.letterSpacing, 0);
   const rootStyle = getComputedStyle(document.documentElement);
   const color = rootStyle.getPropertyValue("--theme-particle-heading-color").trim() || style.color;
-  const referenceFont = canvasFont(style, REFERENCE_HEADING_FONT_SIZE);
-  const referencePrepared = prepareWithSegments(text, referenceFont, {
-    letterSpacing,
-  });
-  const referenceLine = layoutWithLines(
-    referencePrepared,
-    Number.MAX_SAFE_INTEGER,
-    REFERENCE_HEADING_FONT_SIZE,
-  ).lines[0];
-  const fittedFontSize = referenceLine
-    ? Math.floor(REFERENCE_HEADING_FONT_SIZE * (width / referenceLine.width) * 0.95)
-    : originalFontSize;
-  const fontSize = Math.max(
-    MIN_HEADING_FONT_SIZE,
-    Math.min(MAX_HEADING_FONT_SIZE, Math.max(originalFontSize, fittedFontSize)),
-  );
-  const lineHeight = fontSize * 1.18;
+  const fontSize = usesPageTitleSize
+    ? originalFontSize
+    : fitHeadingFontSize(text, style, width, originalFontSize, letterSpacing);
+  const lineHeight = usesPageTitleSize ? numericStyle(style.lineHeight, fontSize * 1.25) : fontSize * 1.18;
   const font = canvasFont(style, fontSize);
   const preparedKey = `${text}\n${font}\n${letterSpacing}`;
   if (scene.preparedKey !== preparedKey || !scene.prepared) {
@@ -141,9 +148,13 @@ function prepareHeadingScene(scene: HeadingScene) {
     scene.preparedKey = preparedKey;
   }
 
-  const layoutWidth = style.whiteSpace.includes("nowrap") ? Number.MAX_SAFE_INTEGER : width;
+  // Follow the DOM when a subpixel difference in canvas metrics would wrap a one-line title.
+  const isSingleLine = usesPageTitleSize && heading.clientHeight <= Math.ceil(lineHeight);
+  const layoutWidth = isSingleLine || style.whiteSpace.includes("nowrap") ? Number.MAX_SAFE_INTEGER : width;
   const lines = layoutWithLines(scene.prepared, layoutWidth, lineHeight).lines;
-  const height = Math.max(scene.naturalHeight, Math.ceil(lines.length * lineHeight + 8));
+  const height = usesPageTitleSize
+    ? Math.max(heading.clientHeight, Math.ceil(lines.length * lineHeight))
+    : Math.max(scene.naturalHeight, Math.ceil(lines.length * lineHeight + 8));
   const source = document.createElement("canvas");
   source.width = Math.ceil(width);
   source.height = Math.ceil(height);
@@ -207,7 +218,8 @@ function prepareHeadingScene(scene: HeadingScene) {
   scene.startedAt = performance.now();
   scene.particleFontSize = window.innerWidth <= 600 || hasComplexGlyphs ? 3 : 6;
   scene.hasComplexGlyphs = hasComplexGlyphs;
-  heading.style.setProperty("--collector-particle-heading-height", `${height}px`);
+  if (usesPageTitleSize) heading.style.removeProperty("--collector-particle-heading-height");
+  else heading.style.setProperty("--collector-particle-heading-height", `${height}px`);
   setCanvasSize(canvas, context, width, height, scene.devicePixelRatio);
   heading.classList.add("collector-particle-heading");
   heading.classList.toggle("collector-particle-heading-cjk", CJK_CHARACTER.test(text));

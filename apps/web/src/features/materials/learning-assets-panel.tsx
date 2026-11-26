@@ -44,6 +44,7 @@ import { Select } from "../../shared/ui/select";
 import { copyTextToClipboard } from "../../shared/ui/clipboard";
 import type { useLearningAssetDraft } from "./use-material-drafts";
 import type { useAssetStarActions } from "./use-asset-star-actions";
+import "./learning-assets.css";
 
 const KIND_META: Record<
   LearningAssetKind,
@@ -621,7 +622,7 @@ export function LearningAssetsPanel({
     <main className="assets-shell">
       <header className="assets-heading" data-ui-anchor="workspace-header">
         <div>
-          <h1>学习资产</h1>
+          <h1 className="learning-page-title">学习资产</h1>
           <p>查找训练中积累的笔记索引和学习证据，并在 Obsidian 中整理正文。</p>
         </div>
         <div className="assets-heading-actions">
@@ -988,6 +989,7 @@ export function LearningAssetsPanel({
                         item.starred ? `取消重点：${item.title}` : `标记重点：${item.title}`
                       }
                       aria-disabled={starActions.status[item.assetId]?.pending === true}
+                      data-starred={item.starred || undefined}
                       onClick={() => void starActions.toggle(item)}
                     >
                       <Star size={18} weight={item.starred ? "fill" : "regular"} />

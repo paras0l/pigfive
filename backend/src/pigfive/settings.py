@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     provider_cooldown_seconds: int = Field(default=10, ge=1, le=300)
     provider_admission_fail_closed: bool = True
     learner_identity_adapter: Literal["synthetic", "session"] = "session"
+    control_token: SecretStr | None = None
 
     session_cookie_name: str = "pigfive_session"
     session_ttl_seconds: int = 60 * 60 * 24 * 30

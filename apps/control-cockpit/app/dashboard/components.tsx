@@ -1,0 +1,108 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { formatCount, formatTimestamp, href, statusLabel, statusTone } from "./format";
+import type { Page } from "./types";
+
+export function Badge({ status, children }: { status: string; children?: ReactNode }) {
+  return (
+    <span className="control-badge" data-tone={statusTone(status)}>
+      {children ?? statusLabel(status)}
+    </span>
+  );
+}
+
+export function Timestamp({ value }: { value: string | null }) {
+  return value ? <time dateTime={value} title={value}>{formatTimestamp(value)}</time> : <span aria-label="暂无">—</span>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="control-empty">{children}</p>;
+}
+
+export function DataTable({ label, headings, children }: {
+  label: string;
+  headings: string[];
+  children: ReactNode;
+}) {
+  return (
+    <div className="control-table-scroll" role="region" aria-label={label} tabIndex={0}>
+      <table className="control-table">
+        <caption className="control-visually-hidden">{label}</caption>
+        <thead>
+          <tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Subnav({ label, items }: {
+  label: string;
+  items: { label: string; href: string; current: boolean }[];
+}) {
+  return (
+    <nav aria-label={label} className="control-subnav">
+      {items.map((item) => (
+        <Link key={item.href} href={item.href} prefetch={false} aria-current={item.current ? "page" : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function Pagination({ page, query }: {
+  page: Page<unknown>;
+  query: Record<string, string>;
+}) {
+  const { items, limit, offset, total } = page;
+  if (total === 0 && offset === 0) return null;
+
+  const hasPrevious = offset > 0;
+  const hasNext = offset + limit < total;
+  const previousOffset = Math.min(Math.max(0, offset - limit), Math.floor(Math.max(0, total - 1) / limit) * limit);
+  return (
+    <nav className="control-pagination" aria-label="列表分页">
+      <span>{items.length ? `${formatCount(offset + 1)}–${formatCount(offset + items.length)} / ` : "共 "}{formatCount(total)} 条</span>
+      {hasPrevious || hasNext ? (
+        <div className="control-pagination-links">
+          {hasPrevious ? <Link className="control-button" prefetch={false} href={href({ ...query, offset: previousOffset })}>上一页</Link> : <span className="control-button" aria-disabled="true">上一页</span>}
+          {hasNext ? <Link className="control-button" prefetch={false} href={href({ ...query, offset: offset + limit })}>下一页</Link> : <span className="control-button" aria-disabled="true">下一页</span>}
+        </div>
+      ) : null}
+    </nav>
+  );
+}
+
+export function ConfirmAction({ label, description, submitLabel, action, fields, danger = false }: {
+  label: string;
+  description: string;
+  submitLabel: string;
+  action: (formData: FormData) => Promise<void>;
+  fields: Record<string, string | number>;
+  danger?: boolean;
+}) {
+  return (
+    <details className="control-confirm">
+      <summary>{label}</summary>
+      <form action={action} className="control-confirm-form">
+        {Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+        <p>{description}</p>
+        <button type="submit" className="control-button" data-danger={danger ? "true" : undefined}>
+          {submitLabel}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+export function CodeList({ items }: { items: readonly string[] }) {
+  if (items.length === 0) return <span aria-label="暂无">—</span>;
+  return (
+    <ul className="control-code-list">
+      {items.map((item) => <li key={item}><code>{item}</code></li>)}
+    </ul>
+  );
+}
