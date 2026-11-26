@@ -1,0 +1,21 @@
+name: pigfive
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: pigfive
+      POSTGRES_USER: pigfive
+      POSTGRES_PASSWORD: pigfive_local_dev
+    ports:
+      - "127.0.0.1:5545:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pigfive -d pigfive"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - pigfive_postgres:/var/lib/postgresql
+
+volumes:
+  pigfive_postgres:

@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-sentence-analysis-collocation-focus",
+    "description": "Resolve a contextual word meaning or collocation that blocks understanding after the sentence skeleton is sufficiently stable.",
+    "metadata": {
+      "skill-id": "reading.sentence_analysis.collocation_focus",
+      "version": "1.0.0",
+      "family-id": "reading.sentence_analysis",
+      "variant-id": "collocation_focus",
+      "display-name": "搭配与语境义优先",
+      "learner-facing-purpose": "在句子结构基本清楚时，解决最阻断理解的搭配或语境义。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 搭配与语境义优先\n\n## Trigger conditions\n\n- 学习者的核心结构判断基本可靠，但词义或搭配使局部译意中断\n\n## Prerequisites\n\n- 目标词或语块可逐字锚定，且有语境或冻结词典证据\n\n## Cognitive steps\n\n1. 先确定本句所需的词性、语境义和搭配边界。\n2. 说明该语块在句中承担的结构与语义作用。\n3. 将候选义放回原句检查连贯性。\n\n## Prohibited actions\n\n- 只展示支持本句理解的词义与例句\n\n## Scaffold ladder\n\n1. 只提示词性或搭配边界。\n2. 给出语境义和原句验证。\n3. 需要时给出一个最小对比。\n\n## Required learner artifacts\n\n- 用具体中文短语替换目标语块并放回原句验证\n\n## Success rubric\n\n- 语境义、搭配边界和整句逻辑同时成立\n\n## Fade policy\n\n- 下次先要求学习者独立根据搭配缩小义项\n\n## Transfer plan\n\n- 在新语境中识别同类搭配并排除不合语境的义项\n\n## Source lineage\n\n- 原句词汇/搭配锚点、冻结词典与学习者译文",
+  "references": {}
+}

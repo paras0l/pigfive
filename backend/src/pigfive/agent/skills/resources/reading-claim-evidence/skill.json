@@ -1,0 +1,27 @@
+{
+  "frontmatter": {
+    "name": "reading-claim-evidence",
+    "description": "Guide a learner to distinguish an author's claim from the minimum supporting source evidence during reading tasks.",
+    "metadata": {
+      "skill-id": "reading.claim_evidence",
+      "version": "1.0.0",
+      "display-name": "观点—证据定位",
+      "learner-facing-purpose": "先区分作者的判断与支持它的最小原文证据。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 观点—证据定位\n\n让学习者先留下自己的判断，再定位最小原文证据。只提供支架，不代替作答。\n\n## Trigger conditions\n\n- 阅读任务开始\n- 已有观点标注但缺少证据标注\n\n## Prerequisites\n\n- 当前材料版本可见\n- 学习者可以在原文中选择跨度\n\n## Cognitive steps\n\n1. 先用自己的话写出作者在当前段落要成立的一个判断。\n2. 回到原文，只选择足以支持该判断的最短连续跨度。\n3. 说明证据怎样支持判断，而不是只复述证据。\n\n## Prohibited actions\n\n- 首轮直接高亮标准答案证据\n- 把整段都当作最小证据\n\n## Scaffold ladder\n\n1. 提醒重新检查。\n2. 指出应检查的段落。\n3. 提出一个聚焦问题。\n\n## Required learner artifacts\n\n- 观点标注\n- 证据标注\n- 观点—证据关系解释\n\n## Success rubric\n\n- 证据跨度充分且不过宽\n- 关系解释包含支持机制\n\n## Fade policy\n\n- 下一篇同类任务只保留观点与证据两个空位。\n\n## Transfer plan\n\n- 换主题段落后在无提示条件下重复定位。\n\n## Source lineage\n\n- docs/05-训练系统与教学规范.md\n- 现有语义标记交互",
+  "references": {}
+}

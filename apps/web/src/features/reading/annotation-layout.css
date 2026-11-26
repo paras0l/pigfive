@@ -1,0 +1,408 @@
+/* Annotation mode v1.1: the text and its traces share one scrollable reading canvas. */
+.annotation-mode-active .task-grid.resizable-task-grid.reading-grid {
+  display: block;
+}
+
+.annotation-mode-active .material-pane {
+  width: 100%;
+  height: 100%;
+  padding: clamp(66px, 9vh, 94px) 0 96px;
+  border: 0;
+}
+
+.annotation-mode-active .response-pane {
+  display: none;
+}
+
+.annotation-mode-active.annotation-mode-composer-open .response-pane {
+  position: absolute;
+  z-index: 105;
+  inset: clamp(66px, 9vh, 94px) 16px 70px auto;
+  display: block;
+  width: min(480px, calc((100vw - var(--annotation-copy)) / 2 - 16px));
+  height: auto;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-control-radius);
+  background: var(--theme-surface-raised);
+}
+
+[data-annotation-draft]::highlight(pigfive-annotation-draft) {
+  color: var(--theme-ink);
+  background-color: color-mix(in srgb, var(--theme-accent) 25%, var(--theme-surface-raised));
+  text-decoration: underline 2px var(--theme-accent-strong);
+}
+
+@supports not selector(::highlight(pigfive-annotation-draft)) {
+  [data-annotation-draft] {
+    border-inline-start: 3px solid var(--theme-accent-strong);
+  }
+}
+
+.annotation-source-receipt {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 2px 8px;
+  border-inline-start: 2px solid var(--theme-accent-strong);
+  background: var(--theme-surface-soft);
+  line-height: 1.5;
+}
+
+.annotation-composer-heading .annotation-current-quote {
+  margin-top: 6px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--theme-accent-strong);
+}
+
+.annotation-assistance > summary {
+  width: fit-content;
+  color: var(--theme-ink-muted);
+  cursor: pointer;
+}
+
+.annotation-draft-notice {
+  margin: 6px 0;
+  color: var(--theme-ink-muted);
+  font-size: 12px;
+}
+
+.annotation-assistance[open] > summary {
+  margin-bottom: 8px;
+}
+
+.annotation-result-slot {
+  min-block-size: 1.5em;
+}
+
+.annotation-result-slot > .action-feedback-status {
+  line-height: 1.5;
+}
+
+.annotation-reading-flow {
+  display: grid;
+  gap: 26px;
+  width: 100%;
+  line-height: 2.15;
+}
+
+.annotation-mode-active .reading-margin-canvas {
+  display: none;
+}
+
+.annotation-reading-row {
+  --trace-side-width: clamp(230px, 19vw, 320px);
+  --trace-copy-width: min(760px, calc(100vw - (2 * var(--trace-side-width)) - 72px));
+
+  display: grid;
+  grid-template-columns: var(--trace-side-width) minmax(0, var(--trace-copy-width)) var(
+      --trace-side-width
+    );
+  align-items: start;
+  justify-content: center;
+  min-width: 0;
+}
+
+.annotation-reading-row > .reading-paragraph-group {
+  position: relative;
+  grid-column: 2;
+  min-width: 0;
+  padding: 4px clamp(22px, 3vw, 44px) 18px;
+}
+
+.annotation-reading-row > .reading-paragraph-group > p {
+  min-height: 0 !important;
+  margin: 0;
+  font-size: inherit;
+  line-height: 2.15;
+}
+
+.annotation-reading-row .pretext-optimal-line {
+  line-height: 2.15;
+}
+
+.annotation-reading-row > .margin-trace-rail {
+  position: relative;
+  min-width: 0;
+  max-height: none;
+  padding: 4px 18px 20px;
+  overflow: visible;
+}
+
+.annotation-reading-row > .margin-trace-rail-left {
+  grid-column: 1;
+}
+
+.annotation-reading-row > .margin-trace-rail-right {
+  grid-column: 3;
+}
+
+.annotation-reading-row .margin-trace-list {
+  align-content: start;
+}
+
+.paragraph-trace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+  opacity: 0;
+  transition: opacity var(--theme-transition-fast) var(--theme-motion-ease);
+}
+
+.paragraph-note-trigger {
+  border: 0;
+  padding: 3px 0;
+  color: var(--theme-ink-muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.reading-paragraph-group:is(:hover, :focus-within) .paragraph-trace-actions,
+.paragraph-trace-actions:has(details[open]) {
+  opacity: 1;
+}
+
+.paragraph-note-trigger:is(:hover, :focus-visible) {
+  color: var(--theme-accent-strong);
+}
+
+.paragraph-sentence-picker > summary {
+  cursor: pointer;
+}
+
+.paragraph-sentence-picker[open] {
+  flex-basis: 100%;
+}
+
+.paragraph-sentence-picker > ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paragraph-sentence-picker li > button {
+  width: 100%;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-control-radius);
+  padding: 6px 10px;
+  color: var(--theme-ink);
+  background: var(--theme-surface-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+@media (hover: none) {
+  .paragraph-trace-actions {
+    opacity: 1;
+  }
+
+  .paragraph-note-trigger {
+    min-height: 36px;
+    font-size: 12px;
+  }
+}
+
+.reading-micro-glosses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.reading-micro-glosses > button {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 1px 7px;
+  max-width: min(100%, 360px);
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 32%, var(--theme-line));
+  border-radius: var(--theme-control-radius);
+  padding: 7px 10px;
+  color: var(--theme-ink);
+  background: color-mix(in srgb, var(--theme-accent-soft) 58%, var(--theme-surface-raised));
+  text-align: left;
+}
+
+.reading-micro-glosses strong {
+  color: var(--theme-accent-strong);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.reading-micro-glosses span {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.reading-micro-glosses small {
+  grid-column: 1 / -1;
+  color: var(--theme-ink-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.margin-note-composer {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 8px;
+  width: 100%;
+}
+
+.margin-note-composer textarea {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-control-radius);
+  padding: 8px;
+  color: var(--theme-ink);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  line-height: 1.55;
+}
+
+.margin-note-composer > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.margin-note-composer button {
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-control-radius);
+  padding: 5px 8px;
+  color: var(--theme-accent-strong);
+  background: var(--theme-surface-soft);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.workspace-note-entries {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.workspace-note-entries > button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-control-radius);
+  padding: 9px 11px;
+  color: var(--theme-ink);
+  background: var(--theme-surface-raised);
+  text-align: left;
+}
+
+.workspace-note-entries > button.active {
+  border-color: var(--theme-accent);
+  box-shadow: inset 3px 0 0 var(--theme-accent);
+}
+
+.workspace-note-entries span {
+  color: var(--theme-accent-strong);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.workspace-note-entries small {
+  overflow: hidden;
+  color: var(--theme-ink-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-note-entries > button.workspace-note-new {
+  border-style: dashed;
+  color: var(--theme-accent-strong);
+  text-align: center;
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .annotation-reading-row {
+    --trace-side-width: clamp(184px, 20vw, 232px);
+  }
+}
+
+@media (max-width: 1023px) {
+  .annotation-mode-active.annotation-mode-composer-open .response-pane {
+    inset: auto 12px 70px;
+    width: auto;
+    max-height: min(45dvh, 440px);
+  }
+
+  .annotation-reading-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: clamp(20px, 7vw, 64px);
+  }
+
+  .annotation-reading-row > .reading-paragraph-group,
+  .annotation-reading-row > .margin-trace-rail-left,
+  .annotation-reading-row > .margin-trace-rail-right {
+    grid-column: 1;
+  }
+
+  .annotation-reading-row > .margin-trace-rail {
+    display: none;
+  }
+
+  .annotation-mode-active .reading-margin-canvas {
+    position: fixed;
+    z-index: 99;
+    inset: auto 12px 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-height: min(38vh, 320px);
+    padding: 12px;
+    border: 1px solid var(--theme-line-strong);
+    border-radius: var(--theme-card-radius);
+    background: color-mix(in srgb, var(--theme-surface-soft) 96%, transparent);
+    box-shadow: var(--theme-shadow-lg);
+    pointer-events: auto;
+    backdrop-filter: blur(14px);
+  }
+
+  .annotation-mode-active
+    .reading-margin-canvas
+    > :is(.reading-trace-summary, .reading-margin-empty) {
+    display: none;
+  }
+
+  .annotation-mode-active .reading-margin-canvas > .margin-trace-rail {
+    position: static;
+    display: block;
+    max-height: calc(min(38vh, 320px) - 24px);
+    padding: 0 6px;
+    overflow: auto;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .annotation-mode-active .reading-margin-canvas > .margin-trace-rail-left {
+    grid-column: 1;
+  }
+
+  .annotation-mode-active .reading-margin-canvas > .margin-trace-rail-right {
+    grid-column: 2;
+  }
+
+  .reading-margin-canvas .margin-trace-card::after {
+    display: none;
+  }
+}
+
+.reduced-motion .paragraph-trace-actions,
+.reduced-motion .margin-trace-card {
+  transition: none;
+}

@@ -1,0 +1,16 @@
+.resultHeading {
+  inline-size: fit-content;
+  margin: 0;
+  color: var(--theme-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.recognitionAction[aria-disabled="true"],
+.recognitionAction[aria-disabled="true"]:is(:hover, :active) {
+  border-color: var(--theme-line);
+  background: var(--theme-surface-muted);
+  color: var(--theme-ink);
+  cursor: default;
+  transform: none;
+}

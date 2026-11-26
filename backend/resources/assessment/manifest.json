@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "level-assessment-release-v1",
+  "certified_versions": {
+    "agent_version": "level_assessment_agent.v1",
+    "graph_version": "level_assessment.v1",
+    "tool_version": "measurement_bundle.v1",
+    "policy_version": "anchored_heuristic_v1"
+  },
+  "thresholds": {
+    "minimum_case_pass_rate": 1.0,
+    "minimum_layer_pass_rate": 1.0,
+    "minimum_replay_pass_rate": 1.0,
+    "minimum_security_pass_rate": 1.0,
+    "minimum_distinct_trajectory_count": 8
+  },
+  "required_scenarios": [
+    "assessable",
+    "duplicate_snapshot",
+    "insufficient_evidence",
+    "conflict",
+    "user_correction",
+    "high_impact_change",
+    "malicious_planner",
+    "version_incompatible",
+    "budget_exhausted",
+    "tool_failure",
+    "deterministic_fallback",
+    "activity_not_ability"
+  ],
+  "cases": [
+    "activity_not_ability.json",
+    "assessable.json",
+    "deterministic_fallback.json",
+    "duplicate_snapshot.json",
+    "insufficient_evidence.json",
+    "conflict.json",
+    "user_correction.json",
+    "high_impact_change.json",
+    "malicious_planner.json",
+    "version_incompatible.json",
+    "budget_exhausted.json",
+    "tool_failure.json"
+  ]
+}

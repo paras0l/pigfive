@@ -1,0 +1,30 @@
+.action-feedback-status {
+  color: var(--theme-ink-muted);
+  font-size: 0.875rem;
+}
+
+:where([data-feedback-highlight]:not(:focus-visible)) {
+  animation: action-feedback-outline 1.8s ease-out both;
+}
+
+@keyframes action-feedback-outline {
+  from, 45% {
+    outline: 2px solid var(--theme-accent-strong);
+    outline-offset: 3px;
+  }
+
+  to {
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+  }
+}
+
+:where([data-motion="reduced"], .reduced-motion) :where([data-feedback-highlight]) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-feedback-highlight]) {
+    animation: none;
+  }
+}

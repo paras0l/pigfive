@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-sentence-analysis-component-mapping",
+    "description": "Correct sentence skeleton, clause boundaries, and modifier attachment after a learner has attempted both translation and component marking.",
+    "metadata": {
+      "skill-id": "reading.sentence_analysis.component_mapping",
+      "version": "1.0.0",
+      "family-id": "reading.sentence_analysis",
+      "variant-id": "component_mapping",
+      "display-name": "成分与边界优先",
+      "learner-facing-purpose": "对照你的标记找出主干、从句边界和修饰归属中最影响句意的一处。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 成分与边界优先\n\n## Trigger conditions\n\n- 学习者的主干、从句边界或修饰归属存在会改变句意的缺口\n\n## Prerequisites\n\n- 存在可逐字锚定的原句、学习者译文和至少一处成分标记\n\n## Cognitive steps\n\n1. 先找有限谓语和它的核心论元。\n2. 根据连接词、谓语和依附对象划定从句与修饰边界。\n3. 只纠正最影响局部意义和整句译法的标记。\n\n## Prohibited actions\n\n- 不得把跨越两个句法功能的连续文本确认为单一成分\n\n## Scaffold ladder\n\n1. 指出需要重查的谓语或连接词。\n2. 展示一处边界对比。\n3. 仍未解决时展示可靠的主干与嵌套关系。\n\n## Required learner artifacts\n\n- 对一处关键成分的修订或自主复述\n\n## Success rubric\n\n- 学习者能说明该跨度依附谁以及它如何改变译意\n\n## Fade policy\n\n- 下一个同类句子先隐藏完整划分，只保留一个边界检查问题\n\n## Transfer plan\n\n- 在新句中独立标记同类从句或修饰关系\n\n## Source lineage\n\n- 精读原句、学习者标记、译文和可验证的成分候选",
+  "references": {}
+}

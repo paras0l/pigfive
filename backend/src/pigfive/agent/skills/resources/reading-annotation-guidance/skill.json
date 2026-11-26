@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-annotation-guidance",
+    "description": "Recommend one useful reading annotation and a learner-owned prompt when a learner explicitly says they do not know what, where, or how to annotate. Do not use for ordinary annotation analysis when the learner has already identified a specific vocabulary, grammar, argument, logic, or transfer goal.",
+    "metadata": {
+      "skill-id": "reading.annotation_guidance",
+      "version": "1.0.0",
+      "display-name": "标注推荐",
+      "learner-facing-purpose": "不替你标满文章，只推荐当前最值得留下的一种阅读痕迹和一个可继续写的提示。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 标注推荐\n\n只在学习者明确不知道标什么、选哪里或提示该怎么写时介入。目标是帮助学习者完成一次有目的的标注选择，而不是代替学习者生成一组“标准标注”。\n\n运行时使用 [提示内容矩阵](references/prompt-content-matrix.md)，把推荐落到现有标注类型和输出字段。\n\n## Trigger conditions\n\n- 学习者明确询问“怎么标”“标什么”“选哪种标注”或表达不会标注\n- 学习者已选中原文，但尚未形成明确的词义、句法、观点、证据、逻辑或迁移目标\n\n## Prerequisites\n\n- 存在可逐字引用的当前选区和段落上下文\n\n## Cognitive steps\n\n1. 判断学习者缺的是选区范围、标注类型还是自己的解释起点。\n2. 从原文中找到一个最小但足够支撑阅读动作的跨度，不把整段默认当作答案。\n3. 只推荐一种当前收益最高的标注类型，并用原文证据说明理由。\n4. 生成一个要求学习者判断、补全或验证的提示起点，不直接填好提示答案。\n5. 给出一个可观察的完成条件，让学习者自行决定是否保存或改换标注。\n\n## Prohibited actions\n\n- 一次罗列多种同等优先级的标注让学习者重新猜\n- 直接生成可保存的完整解释并冒充学习者判断\n- 因为句子长就必然推荐语法标注，或因为出现连接词就必然推荐逻辑标注\n- 脱离当前选区讲解整套标注分类或扩展成全文分析\n\n## Scaffold ladder\n\n1. 先问这处卡点更接近“词句没读懂”还是“论证没接上”。\n2. 仍无法选择时，指出一个候选最小跨度和一种标注类型。\n3. 再需要帮助时，提供半开放提示句，但保留关键判断空位。\n4. 最后才给出一组局部对比，让学习者选择并说明理由。\n\n## Required learner artifacts\n\n- 一条由学习者选择、补全或改写的标注说明\n\n## Success rubric\n\n- 推荐类型与选区实际承担的阅读动作一致\n- 推荐跨度可逐字锚定原文且没有不必要地扩大\n- 提示要求学习者留下判断，不把 Agent 内容直接当作学习证据\n\n## Fade policy\n\n- 同类场景下一次只提示判断维度，不再直接给出标注类型。\n\n## Transfer plan\n\n- 在新段落中让学习者先说标注目的，再独立选择类型和最小跨度。\n\n## Source lineage\n\n- 现有标注类型词表与标注帮助中心\n- reading.analyze_selection.v1 标准分析链路",
+  "references": {
+    "references/prompt-content-matrix.md": "# 标注推荐提示内容矩阵\n\n只生成一次当前最有帮助的推荐。把结论放进既有输出契约：`focus` 表示阅读动作，`diagnosis` 说明“推荐类型 + 原因”，`breakdown` 给出最小原文跨度和提示起点，`next_check` 要求学习者自行完成或验证。\n\n## 先判断学习者缺什么\n\n| 不确定点 | 应生成的内容 | 不应生成的内容 |\n| --- | --- | --- |\n| 不知道选哪里 | 一个可逐字定位的最小跨度，以及为何再短会丢失关系 | 默认框选整句或整段 |\n| 不知道选哪类 | 一种标注类型、它对应的阅读动作、一个排除其他类型的理由 | 七类标注的通用介绍 |\n| 不知道说明怎么写 | 一个带关键空位的提示句和完成标准 | 可直接保存的完整解释 |\n| 连卡点是什么都说不清 | 推荐“看不懂 / 不确定”，要求指出最小疑点 | 猜测具体语法或词义并当成事实 |\n\n## 类型与提示内容\n\n| 标注类型 | 只在什么证据下推荐 | 合适的提示起点 |\n| --- | --- | --- |\n| 生词 / 短语 `vocabulary` | 当前语境义、词性或搭配阻断理解 | “这里的 ___ 在本句更接近 ___，依据是它与 ___ 搭配。” |\n| 语法重点 `grammar` | 主干、从句边界或修饰范围决定句意 | “先去掉 ___，本句最短主干是 ___；___ 修饰 ___。” |\n| 作者观点 `claim` | 选区表达作者希望读者接受的判断 | “作者在这里主张 ___，而不是只陈述 ___。” |\n| 论证证据 `evidence` | 选区回答“作者凭什么这样说” | “这处用 ___ 支撑观点 ___，支撑关系是 ___。” |\n| 逻辑关系 `logic` | 前后命题的转折、因果、条件、递进或对比决定理解 | “___ 把前面的 ___ 与后面的 ___ 连接成 ___ 关系。” |\n| 看不懂 / 不确定 `uncertain` | 尚不能可靠归入更具体类型 | “我能确定 ___，但无法判断 ___；需要先核对 ___。” |\n| 可迁移表达 `reusable_expression` | 表达可跨主题复用，且学习者已理解当前句意 | “这个表达可用于 ___ 场景；替换 ___ 后可以表达 ___。” |\n\n## 选择优先级\n\n1. 优先解决会阻断当前理解的一个卡点。\n2. 没有理解障碍时，再考虑观点、证据和逻辑。\n3. 只有学习者已经读懂且表达确实可迁移时，才推荐可迁移表达。\n4. 证据不足时明确保留“不确定”，不要为了显得有帮助而虚构精确分类。\n\n同一回复只保留一个主推荐。若存在第二种合理解释，用一句“为什么暂不选它”说明边界即可。"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "@pigfive/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "next build --webpack",
+    "dev": "next dev --webpack --hostname 127.0.0.1 --port 3105",
+    "lint": "pnpm theme:check && eslint .",
+    "start": "next start --hostname 127.0.0.1 --port 3105",
+    "test": "vitest run",
+    "theme:check": "node scripts/check-theme-contract.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ag-ui/core": "1.0.5",
+    "@chenglou/pretext": "0.0.8",
+    "@phosphor-icons/react": "^2.1.10",
+    "eventsource-parser": "3.0.6",
+    "next": "16.2.10",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.2",
+    "@types/node": "24.10.13",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.3",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.2.10",
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.10"
+  }
+}

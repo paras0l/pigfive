@@ -1,0 +1,27 @@
+{
+  "frontmatter": {
+    "name": "reading-overreach-check",
+    "description": "Guide a learner to detect option overreach by comparing subject, scope, modality, quantity, and causality with source text.",
+    "metadata": {
+      "skill-id": "reading.overreach_check",
+      "version": "1.0.0",
+      "display-name": "越界推断排除",
+      "learner-facing-purpose": "比较主体、范围、情态和因果，找出选项超出原文的地方。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 越界推断排除\n\n要求学习者指出可核验的边界变化，不直接公布正确选项。\n\n## Trigger conditions\n\n- 阅读帮助已经触发\n- 学习者需要复核推断边界\n\n## Prerequisites\n\n- 学习者已经留下当前判断\n\n## Cognitive steps\n\n1. 分别圈出原文与选项的主体和判断范围。\n2. 比较 must/may、all/some 等情态与数量边界。\n3. 检查相关关系是否被扩大成因果关系。\n\n## Prohibited actions\n\n- 直接公布正确选项\n- 只说选项不符合原文而不指出机制\n\n## Scaffold ladder\n\n1. 提示比较维度。\n2. 指出一处边界变化。\n3. 要求学习者重新选择。\n\n## Required learner artifacts\n\n- 越界机制说明\n- 修正后的独立判断\n\n## Success rubric\n\n- 能指出至少一个可核验的边界变化\n\n## Fade policy\n\n- 下一次只显示主体、范围、情态、因果四个检查词。\n\n## Transfer plan\n\n- 在新文章中识别另一种越界机制。\n\n## Source lineage\n\n- 现有 H1–H4 阅读提示\n- 阅读证据门规范",
+  "references": {}
+}

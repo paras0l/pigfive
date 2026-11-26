@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pigfive"
+version = "0.1.0"
+description = "Reading workspace, learning agents, and progress services for pigfive"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "alembic>=1.16,<2",
+  "asyncpg>=0.30,<1",
+  "fastapi>=0.116,<1",
+  "httpx2>=2.7,<3",
+  "jsonschema>=4.24,<5",
+  "langfuse>=4,<5",
+  "langgraph>=1,<2",
+  "langgraph-checkpoint-postgres>=3,<4",
+  "opentelemetry-api>=1.35,<2",
+  "opentelemetry-sdk>=1.35,<2",
+  "pydantic-ai-slim[openai]>=1,<2",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.10,<3",
+  "pyyaml>=6,<7",
+  "redis>=6,<7",
+  "psycopg[binary,pool]>=3.3,<4",
+  "sqlalchemy[asyncio]>=2.0.41,<2.1",
+  "structlog>=25.4,<26",
+  "uvicorn[standard]>=0.35,<1",
+  "json-repair>=0.61.7",
+]
+
+[project.scripts]
+pigfive-api = "pigfive.entrypoints.api.main:run"
+pigfive-db = "pigfive.entrypoints.setup_database:run"
+pigfive-worker = "pigfive.entrypoints.worker:run"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.135,<7",
+  "mypy>=1.16,<2",
+  "pytest>=8.4,<9",
+  "pytest-asyncio>=1.0,<2",
+  "ruff>=0.12,<1",
+  "types-jsonschema>=4.24,<5",
+  "types-pyyaml>=6,<7",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/src/pigfive"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"backend/resources" = "pigfive/resources"
+"backend/alembic.ini" = "pigfive/database/alembic.ini"
+"backend/migrations" = "pigfive/database/migrations"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers -q"
+testpaths = ["backend/tests"]
+markers = [
+  "integration: requires the local PostgreSQL service and migrated schema",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

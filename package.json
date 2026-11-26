@@ -1,0 +1,19 @@
+{
+  "name": "pigfive",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "pnpm --filter @pigfive/web dev",
+    "build": "pnpm --filter @pigfive/web build",
+    "lint": "pnpm --filter @pigfive/web lint",
+    "typecheck": "pnpm --filter @pigfive/web typecheck",
+    "test": "pnpm --filter @pigfive/web test",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "24.10.13",
+    "typescript": "5.9.3"
+  }
+}

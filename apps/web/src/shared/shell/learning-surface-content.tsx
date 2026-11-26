@@ -1,0 +1,340 @@
+"use client";
+
+import { useState, type Dispatch, type SetStateAction } from "react";
+import {
+  openLearningAsset,
+  triggerObsidianInboxOrganization,
+  type AssessmentEvidence,
+  type CurrentLevel,
+  type KnowledgeVaultStatus,
+  type ObsidianPluginSyncStatus,
+  type PersonalizedTrainingMaterial,
+  type TrainingHistoryPage,
+} from "../api/api";
+import type { LearnerIdentity } from "../../features/account/auth-api";
+import type { LearnerTaskView, LearnerWorkspaceView } from "../api/contracts";
+import type {
+  CompletedSessionRecord,
+  LearnerPreferences,
+} from "../../features/account/experience-storage";
+import type {
+  LearningAsset,
+  LearningAssetInput,
+  LearningAssetsState,
+} from "../../features/materials/learning-assets-storage";
+import type { MaterialQueueActions, MaterialQueueLoadState } from "../../features/materials/use-training-material-queue";
+import type { useArticleImportDraft, useLearningAssetDraft } from "../../features/materials/use-material-drafts";
+import type { useAssetStarActions } from "../../features/materials/use-asset-star-actions";
+import type { useLevelAssessmentHistory } from "../../features/progress/use-level-assessment-history";
+import type { ThemeCollectorMode } from "../theme/contracts";
+import type { ThemeId } from "../theme/registry";
+import { CompletionPanel } from "./learning-experience-overlays";
+import { LearningAssetsPanel } from "../../features/materials/learning-assets-panel";
+import { LearningHome } from "./learning-home";
+import { LearnerProfilePanel } from "../../features/progress/learner-profile-panel";
+import { LearningWorkspace } from "../../features/reading/learning-workspace";
+import { PreferencesPanel, type PreferencesEditorState } from "../../features/account/preferences-panel";
+import type { PreferencesLoadState } from "../../features/account/use-account-preferences";
+import type { LearningSurface } from "./learning-experience-shell";
+
+interface LearningSurfaceContentProps {
+  surface: LearningSurface;
+  temporaryTasksCompleted: number;
+  learningAssets: LearningAssetsState;
+  assetDraft: ReturnType<typeof useLearningAssetDraft>;
+  assetStarActions: ReturnType<typeof useAssetStarActions>;
+  assetsPending: boolean;
+  assetsLoadFailed: boolean;
+  captureLearningAsset: (input: LearningAssetInput) => void;
+  saveLearningAsset: (input: LearningAssetInput) => Promise<LearningAsset>;
+  setError: (message: string | null) => void;
+  errorMessage: (reason: unknown) => string;
+  vaultStatus: KnowledgeVaultStatus | null;
+  refreshVaultStatus: () => Promise<boolean>;
+  refreshLearningAssets: () => void;
+  pluginSyncStatus: ObsidianPluginSyncStatus | null;
+  syncPending: boolean;
+  syncLoadFailed: boolean;
+  configureObsidianRequested: boolean;
+  setConfigureObsidianRequested: (value: boolean) => void;
+  currentLevel: CurrentLevel | null;
+  levelEvidence: AssessmentEvidence | null;
+  evidenceLoadFailed: boolean;
+  isEvidencePending: boolean;
+  levelHistory: ReturnType<typeof useLevelAssessmentHistory>;
+  trainingHistory: TrainingHistoryPage;
+  isLevelPending: boolean;
+  levelLoadFailed: boolean;
+  setSurface: (surface: LearningSurface) => void;
+  setLevelRefreshSequence: Dispatch<SetStateAction<number>>;
+  identity: LearnerIdentity;
+  savePreferences: (changes: Partial<LearnerPreferences>) => Promise<void>;
+  setPreviewTheme: (theme: ThemeId | null) => void;
+  isPending: boolean;
+  preferencesLoadState: PreferencesLoadState;
+  reloadPreferences: () => void;
+  collectorMode: ThemeCollectorMode;
+  workspace: LearnerWorkspaceView | null;
+  startedWorkspaceState?: "loading" | "error";
+  retryStartedWorkspace: () => void;
+  startNextReading: (previous: { workflowRunId: string; runVersion: number }) => void;
+  returnHome: () => void;
+  replaceWorkspace: (workspace: LearnerWorkspaceView) => void;
+  replaceTask: (task: LearnerTaskView) => void;
+  reportError: (message: string | null) => void;
+  completeTemporaryTask: () => void;
+  latestCompletedSession: CompletedSessionRecord | null;
+  isHistoryPending: boolean;
+  historyLoadFailed: boolean;
+  refreshTrainingHistory: (page?: number) => void;
+  resumeTraining: () => void;
+  startRecommendedReading: () => void;
+  trainingMaterials: PersonalizedTrainingMaterial[];
+  articleImportDraft: ReturnType<typeof useArticleImportDraft>;
+  materialQueueLoadState: MaterialQueueLoadState;
+  isMaterialQueueRefreshing: boolean;
+  refreshTrainingMaterials: () => void;
+  materialQueueActions: MaterialQueueActions;
+  startPersonalizedMaterial: (material: PersonalizedTrainingMaterial) => void;
+  changeCollectorMode: (mode: ThemeCollectorMode) => void;
+  savedPreferences: LearnerPreferences;
+}
+
+export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
+  const {
+    surface,
+    temporaryTasksCompleted,
+    learningAssets,
+    assetDraft,
+    assetStarActions,
+    assetsPending,
+    assetsLoadFailed,
+    captureLearningAsset,
+    saveLearningAsset,
+    setError,
+    errorMessage,
+    vaultStatus,
+    refreshVaultStatus,
+    refreshLearningAssets,
+    pluginSyncStatus,
+    syncPending,
+    syncLoadFailed,
+    configureObsidianRequested,
+    setConfigureObsidianRequested,
+    currentLevel,
+    levelEvidence,
+    evidenceLoadFailed,
+    isEvidencePending,
+    levelHistory,
+    trainingHistory,
+    isLevelPending,
+    levelLoadFailed,
+    setSurface,
+    setLevelRefreshSequence,
+    identity,
+    savePreferences,
+    setPreviewTheme,
+    isPending,
+    preferencesLoadState,
+    reloadPreferences,
+    collectorMode,
+    workspace,
+    startedWorkspaceState,
+    retryStartedWorkspace,
+    startNextReading,
+    returnHome,
+    replaceWorkspace,
+    replaceTask,
+    reportError,
+    completeTemporaryTask,
+    latestCompletedSession,
+    isHistoryPending,
+    historyLoadFailed,
+    refreshTrainingHistory,
+    resumeTraining,
+    startRecommendedReading,
+    trainingMaterials,
+    articleImportDraft,
+    materialQueueLoadState,
+    isMaterialQueueRefreshing,
+    refreshTrainingMaterials,
+    materialQueueActions,
+    startPersonalizedMaterial,
+    changeCollectorMode,
+    savedPreferences,
+  } = props;
+  const [preferencesEditor, setPreferencesEditor] = useState<PreferencesEditorState>({
+    changes: {},
+    saveStatus: "idle",
+  });
+  let content;
+  if (surface === "assets") {
+    content = (
+      <LearningAssetsPanel
+        state={learningAssets}
+        assetDraft={assetDraft}
+        onAdd={saveLearningAsset}
+        starActions={assetStarActions}
+        onOpen={(asset) => {
+          setError(null);
+          if (asset.documentUri) {
+            window.open(asset.documentUri, "_blank", "noopener,noreferrer");
+            return;
+          }
+          void openLearningAsset(asset.assetId).catch((reason: unknown) =>
+            setError(errorMessage(reason)),
+          );
+        }}
+        vaultStatus={vaultStatus}
+        onRefreshVaultStatus={refreshVaultStatus}
+        onRefreshAssets={refreshLearningAssets}
+        assetsPending={assetsPending}
+        assetsLoadFailed={assetsLoadFailed}
+        onOrganizeInbox={async () => {
+          setError(null);
+          await triggerObsidianInboxOrganization();
+        }}
+        pluginSyncStatus={pluginSyncStatus}
+        syncPending={syncPending}
+        syncLoadFailed={syncLoadFailed}
+        openVaultSetupInitially={configureObsidianRequested}
+        onVaultSetupClose={() => setConfigureObsidianRequested(false)}
+      />
+    );
+  } else if (surface === "progress") {
+    content = (
+      <LearnerProfilePanel
+        temporaryTasksCompleted={temporaryTasksCompleted}
+        workspace={workspace}
+        currentLevel={currentLevel}
+        evidence={levelEvidence}
+        evidenceLoadFailed={evidenceLoadFailed}
+        isEvidencePending={isEvidencePending}
+        history={levelHistory.history}
+        isLevelHistoryPending={levelHistory.pending}
+        failedLevelHistoryPage={levelHistory.failedPage}
+        onLevelHistoryPageChange={levelHistory.showPage}
+        historySummary={trainingHistory.summary}
+        trainingHistoryPending={isHistoryPending}
+        trainingHistoryLoadFailed={historyLoadFailed}
+        onRefreshTrainingHistory={refreshTrainingHistory}
+        isLevelPending={isLevelPending}
+        levelLoadFailed={levelLoadFailed}
+        onLearn={() => setSurface("home")}
+        onRefreshLevel={() => setLevelRefreshSequence((sequence) => sequence + 1)}
+      />
+    );
+  } else if (surface === "preferences") {
+    content = preferencesLoadState === "ready" ? (
+      <PreferencesPanel
+        preferences={savedPreferences}
+        inviteCode={identity.invite_code}
+        invitedCount={identity.invited_count ?? 0}
+        onSave={savePreferences}
+        onThemePreview={setPreviewTheme}
+        editor={preferencesEditor}
+        setEditor={setPreferencesEditor}
+      />
+    ) : (
+      <main className="insight-shell preferences-shell" aria-busy={preferencesLoadState === "loading"}>
+        <header className="insight-heading"><h1>偏好设置</h1></header>
+        {preferencesLoadState === "error" ? (
+          <section>
+            <p role="alert">暂时无法读取账号偏好。重试后即可继续编辑。</p>
+            <button type="button" className="quiet-button" onClick={reloadPreferences}>
+              重新读取偏好
+            </button>
+          </section>
+        ) : <p role="status">正在读取账号偏好…</p>}
+      </main>
+    );
+  } else if (startedWorkspaceState && surface === "training") {
+    content = (
+      <main className="completion-shell" aria-busy={startedWorkspaceState === "loading"}>
+        <h1>{startedWorkspaceState === "loading" ? "正在打开阅读" : "阅读已准备好"}</h1>
+        {startedWorkspaceState === "error" ? (
+          <>
+            <p role="alert">暂时无法打开文章。你的阅读位置已保留。</p>
+            <div className="completion-actions">
+              <button className="quiet-button" type="button" onClick={returnHome}>返回学习首页</button>
+              <button className="primary-button strong-action" type="button" onClick={retryStartedWorkspace}>
+                重试打开文章
+              </button>
+            </div>
+          </>
+        ) : <p role="status">正在加载文章…</p>}
+      </main>
+    );
+  } else if (workspace?.run.lifecycle === "completed" && surface === "training") {
+    content = (
+      <CompletionPanel
+        workspace={workspace}
+        isPending={isPending}
+        onContinue={() => startNextReading({
+          workflowRunId: workspace.run.workflow_run_id,
+          runVersion: workspace.run.version,
+        })}
+        onHome={returnHome}
+      />
+    );
+  } else if (workspace && surface === "training") {
+    content = (
+      <LearningWorkspace
+        key={
+          workspace.task
+            ? `${workspace.task.task_id}:${workspace.task.current_content_version_id}`
+            : workspace.run.stage
+        }
+        workspace={workspace}
+        onWorkspaceChange={replaceWorkspace}
+        onTaskChange={replaceTask}
+        onError={reportError}
+        preferences={savedPreferences}
+        onTemporaryTaskComplete={completeTemporaryTask}
+        onLearningAssetCapture={captureLearningAsset}
+        onSaveReflection={saveLearningAsset}
+      />
+    );
+  } else {
+    content = (
+      <LearningHome
+        temporaryTasksCompleted={temporaryTasksCompleted}
+        trainingHistory={trainingHistory}
+        latestCompletedSession={latestCompletedSession}
+        isHistoryPending={isHistoryPending}
+        historyLoadFailed={historyLoadFailed}
+        onHistoryPageChange={refreshTrainingHistory}
+        isPending={isPending}
+        resumableWorkspace={workspace?.run.lifecycle === "completed" ? null : workspace}
+        hasCachedWorkspace={Boolean(startedWorkspaceState)}
+        onResume={resumeTraining}
+        onContinueSession={startNextReading}
+        onStartReading={startRecommendedReading}
+        trainingMaterials={trainingMaterials}
+        articleImportDraft={articleImportDraft}
+        materialQueueLoadState={materialQueueLoadState}
+        isMaterialQueueRefreshing={isMaterialQueueRefreshing}
+        refreshTrainingMaterials={refreshTrainingMaterials}
+        syncedContextCount={pluginSyncStatus?.synced_context_count ?? 0}
+        obsidianConfigurationChecked={pluginSyncStatus !== null}
+        obsidianConfigured={Boolean(
+          pluginSyncStatus?.connection_state === "active" ||
+          (!pluginSyncStatus?.connection_state && pluginSyncStatus?.last_synced_at),
+        )}
+        materialQueueActions={materialQueueActions}
+        onConfigureObsidian={() => {
+          setConfigureObsidianRequested(true);
+          setSurface("assets");
+        }}
+        onOpenTrainingMaterial={startPersonalizedMaterial}
+        onOpenProfile={() => {
+          setSurface("progress");
+        }}
+        collectorMode={collectorMode}
+        onCollectorModeChange={changeCollectorMode}
+      />
+    );
+  }
+
+  return content;
+}

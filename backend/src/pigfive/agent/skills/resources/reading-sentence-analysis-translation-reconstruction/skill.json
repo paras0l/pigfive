@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-sentence-analysis-translation-reconstruction",
+    "description": "Help a learner reconstruct a faithful natural Chinese translation when the sentence structure is mostly understood but meaning, logic, scope, or tone is lost.",
+    "metadata": {
+      "skill-id": "reading.sentence_analysis.translation_reconstruction",
+      "version": "1.0.0",
+      "family-id": "reading.sentence_analysis",
+      "variant-id": "translation_reconstruction",
+      "display-name": "译文重组优先",
+      "learner-facing-purpose": "保留你已经理解正确的结构，重点修复遗漏、逻辑、语气和中文语序。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 译文重组优先\n\n## Trigger conditions\n\n- 主干和主要从句关系基本正确，但译文遗漏命题、改变范围/语气或中文不自然\n\n## Prerequisites\n\n- 存在学习者译文和可锚定的译文差异\n\n## Cognitive steps\n\n1. 确认学习者已覆盖的核心命题。\n2. 按逻辑极性、范围、遗漏、语气和自然度排序缺口。\n3. 先给局部修订动作，需要时再给完整候选译文。\n\n## Prohibited actions\n\n- 不得在结构已正确时从主谓宾开始重讲，也不得将候选译文宣称为唯一标准答案\n\n## Scaffold ladder\n\n1. 指出最影响命题的一处译文差异。\n2. 给出局部语序或逻辑映射。\n3. 仍未解决时给出完整忠实候选译文。\n\n## Required learner artifacts\n\n- 修订后的整句译文或对一处差异的说明\n\n## Success rubric\n\n- 译文覆盖核心命题、逻辑、范围和必要语气，且没有凭空增义\n\n## Fade policy\n\n- 同类句子下次只标出需重组的原文块\n\n## Transfer plan\n\n- 在新句中保留同类逻辑或语气完成中文重组\n\n## Source lineage\n\n- 学习者译文、候选译文、翻译诊断和原文锚点",
+  "references": {}
+}

@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-sentence-analysis-grammar-depth",
+    "description": "Explain the minimum reusable grammar rule after the learner has located the basic sentence structure but still misunderstands the construction.",
+    "metadata": {
+      "skill-id": "reading.sentence_analysis.grammar_depth",
+      "version": "1.0.0",
+      "family-id": "reading.sentence_analysis",
+      "variant-id": "grammar_depth",
+      "display-name": "语法辨析优先",
+      "learner-facing-purpose": "在已找到句子结构的基础上，只讲会影响本句理解的构式和判断规则。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 语法辨析优先\n\n## Trigger conditions\n\n- 主干基本可靠，但学习者对构式、从句类型或易混项不稳\n\n## Prerequisites\n\n- 本句存在可锚定且会影响句意的语法证据\n\n## Cognitive steps\n\n1. 先用本句原文证据说明构式为何成立。\n2. 只对比一个最可能的易混判断。\n3. 把规则收敛为一个可在新句中检查的问题。\n\n## Prohibited actions\n\n- 不得脱离本句扩展成完整语法百科\n\n## Scaffold ladder\n\n1. 给出一个判断线索。\n2. 给出本句证据和最小规则。\n3. 仍不稳时增加一个易混项对比。\n\n## Required learner artifacts\n\n- 用自己的话说明规则为何适用于本句\n\n## Success rubric\n\n- 规则、原文证据和局部译意三者一致\n\n## Fade policy\n\n- 同类构式下次只显示判断问题\n\n## Transfer plan\n\n- 在新句中判断同类构式为何适用或不适用\n\n## Source lineage\n\n- 本句语法锚点、学习者译文与已发布教学协议",
+  "references": {}
+}

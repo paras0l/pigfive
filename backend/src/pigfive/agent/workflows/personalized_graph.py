@@ -1,0 +1,617 @@
+import asyncio
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import sqlalchemy as sa
+from langgraph.types import Command
+
+from pigfive.agent.agents.content_reviewer import (
+    CONTENT_REVIEW_PROMPT_VERSION,
+    ContentReviewRequest,
+    ContentReviewResult,
+)
+from pigfive.agent.agents.grammar_curriculum import (
+    build_objective_bundle,
+    imported_article_target_plan,
+)
+from pigfive.agent.runtime.model_errors import provider_balance_error_from
+from pigfive.agent.workflows import (
+    GRAPH_VERSION,
+    build_personalized_content_graph,
+    open_postgres_checkpointer,
+)
+from pigfive.agent.workflows.personalized_content_graph import (
+    PersonalizedContentState,
+    RepairInstruction,
+)
+from pigfive.agent.workflows.personalized_generation import (
+    _cached_personalized_assessment,
+    _cached_personalized_reading,
+    _handle_langgraph_generation_failure,
+    _revision_from_key,
+)
+from pigfive.agent.workflows.personalized_package import (
+    build_article,
+    build_grammar_artifacts,
+    build_imported_article,
+    build_question_artifacts,
+    structural_quality_reports,
+)
+from pigfive.agent.workflows.personalized_runtime import MaterialLeaseLostError
+from pigfive.identity.learner_usage import (
+    ensure_model_usage_available,
+    provider_token_usage,
+    record_model_usage,
+)
+from pigfive.integrations.models.content_review import build_content_reviewer_adapter
+from pigfive.materials.content_quality import (
+    ContentArtifact,
+    GrammarAnalysisArtifact,
+    LearningObjectiveBundle,
+    QualityIssueCode,
+    QualityReport,
+    QualityResult,
+    QualitySeverity,
+    ReadingQuestionArtifact,
+)
+from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
+from pigfive.materials.personalized_operations import (
+    _graph_config,
+    _record_event,
+    run_with_material_lease,
+)
+from pigfive.materials.personalized_review_persistence import (
+    _claim_personalized_review,
+    _persist_objective,
+    _persist_review_candidate,
+    _persisted_reading_components,
+    _personalized_graph_context,
+    _publish_reviewed_material,
+    _reject_reviewed_material,
+    _release_personalized_review_claim,
+)
+from pigfive.persistence import tables
+from pigfive.persistence.database import get_engine
+from pigfive.settings import get_settings
+
+
+async def _generate_langgraph_with_claim(
+    row: dict[str, Any],
+    *,
+    contexts: tuple[dict[str, Any], ...],
+    context_rows: list[dict[str, Any]],
+    adaptation_profile: dict[str, Any],
+) -> str:
+    material_id = str(row["material_id"])
+    if row.get("source_kind") == "imported":
+        target_plan, _, _, _ = imported_article_target_plan(
+            [str(value) for value in row["paragraphs"]]
+        )
+    else:
+        async with get_engine().connect() as connection:
+            target_plan = await plan_next_grammar_target(
+                connection,
+                learner_id=str(row["learner_id"]),
+                goal=str(row["requested_goal"]),
+                adaptation_level=str(adaptation_profile.get("overall_level", "developing")),
+            )
+    objective = build_objective_bundle(
+        material_id=material_id,
+        learner_id=str(row["learner_id"]),
+        source_asset_ids=[str(value["asset_id"]) for value in context_rows]
+        or [f"{material_id}_article"],
+        goal=str(row["requested_goal"]),
+        adaptation_profile=adaptation_profile,
+        plan=target_plan,
+    )
+    await _persist_objective(row, objective)
+    try:
+        database_url = get_settings().database_url.get_secret_value()
+        async with open_postgres_checkpointer(database_url) as saver:
+            graph = _build_personalized_material_graph(
+                row=row,
+                contexts=contexts,
+                adaptation_profile=adaptation_profile,
+                checkpointer=saver,
+            )
+            config = _graph_config(row)
+            snapshot = await graph.aget_state(config)
+            resume_from_checkpoint = bool(snapshot.values and snapshot.next)
+            failed_node = str(snapshot.next[0]) if snapshot.next else None
+            if resume_from_checkpoint:
+                await _record_event(
+                    material_id,
+                    event_type="checkpoint_resume_started",
+                    stage="generating",
+                    message="已从保留的失败节点检查点继续执行",
+                    detail={
+                        "failed_node": failed_node,
+                        "recovery_mode": "checkpoint_resume",
+                    },
+                )
+            try:
+                result = await graph.ainvoke(
+                    (
+                        None
+                        if resume_from_checkpoint
+                        else {
+                            "objective_bundle": objective.model_dump(mode="json"),
+                            "repair_attempts": 0,
+                            "workflow_status": "queued",
+                            "graph_version": GRAPH_VERSION,
+                        }
+                    ),
+                    config,
+                )
+            except MaterialLeaseLostError:
+                raise
+            except Exception as exc:
+                failed_snapshot = await graph.aget_state(config)
+                failed_node = str(failed_snapshot.next[0]) if failed_snapshot.next else failed_node
+                return await _handle_langgraph_generation_failure(
+                    row,
+                    exc,
+                    failed_node=failed_node,
+                )
+        workflow_status = str(result.get("workflow_status", ""))
+        if workflow_status == "completed":
+            return "ready"
+        if workflow_status == "rejected":
+            decision = dict(result.get("review_decision", {}))
+            await _reject_reviewed_material(
+                material_id=material_id,
+                claimed_by=str(row["claimed_by"]),
+                reviewer_id=str(decision.get("reviewer_id", "personalized_content_review_agent")),
+                reason=str(decision.get("reason", "automated_quality_review_rejected")),
+                repair_attempts=int(result.get("repair_attempts", 0)),
+                repair_history=list(result.get("repair_history", [])),
+                graph_thread_id=str(row["graph_thread_id"]),
+            )
+            return "rejected"
+        if result.get("__interrupt__"):
+            await _persist_review_candidate(row, dict(result))
+            return "awaiting_review"
+        raise RuntimeError("personalized_graph_terminal_state_missing")
+    except MaterialLeaseLostError:
+        raise
+    except Exception as exc:
+        return await _handle_langgraph_generation_failure(row, exc, failed_node=None)
+
+
+def _build_personalized_material_graph(
+    *,
+    row: dict[str, Any],
+    contexts: tuple[dict[str, Any], ...],
+    adaptation_profile: dict[str, Any],
+    checkpointer: Any,
+) -> Any:
+    material_id = str(row["material_id"])
+    reviewer = build_content_reviewer_adapter(get_settings())
+
+    async def generate_article(
+        objective: LearningObjectiveBundle,
+        key: str,
+        repair_instruction: RepairInstruction | None = None,
+    ) -> dict[str, Any]:
+        if row.get("source_kind") == "imported":
+            return build_imported_article(
+                material_id=material_id,
+                objective=objective,
+                title=str(row["title"]),
+                paragraphs=[str(value) for value in row["paragraphs"]],
+                focus_points=[str(value) for value in row["focus_points"]],
+            )
+        revision = _revision_from_key(key)
+        output = await _cached_personalized_reading(
+            material_id=material_id,
+            revision=revision,
+            contexts=contexts,
+            goal=str(row["requested_goal"]),
+            adaptation_profile=adaptation_profile,
+            objective=objective,
+            repair_instruction=repair_instruction,
+        )
+        article = build_article(material_id=material_id, objective=objective, output=output)
+        cited_titles = set(output.source_titles)
+        sources_by_title: dict[str, set[str]] = {}
+        for context in contexts:
+            title = str(context["title"])
+            if title in cited_titles:
+                sources_by_title.setdefault(title, set()).add(str(context["asset_id"]))
+        article["source_asset_ids"] = sorted(
+            {
+                next(iter(asset_ids))
+                for asset_ids in sources_by_title.values()
+                if len(asset_ids) == 1
+            }
+        )
+        return article
+
+    async def generate_questions(
+        objective: LearningObjectiveBundle,
+        article: dict[str, Any],
+        key: str,
+        repair_instruction: RepairInstruction | None = None,
+    ) -> tuple[ReadingQuestionArtifact, ...]:
+        assessment = await _cached_personalized_assessment(
+            material_id=material_id,
+            revision=_revision_from_key(key),
+            objective=objective,
+            article=article,
+            repair_instruction=repair_instruction,
+        )
+        return build_question_artifacts(
+            material_id=material_id,
+            objective=objective,
+            article=article,
+            assessment=assessment,
+        )
+
+    async def generate_language(
+        objective: LearningObjectiveBundle,
+        article: dict[str, Any],
+        key: str,
+        repair_instruction: RepairInstruction | None = None,
+    ) -> tuple[GrammarAnalysisArtifact, ...]:
+        assessment = await _cached_personalized_assessment(
+            material_id=material_id,
+            revision=_revision_from_key(key),
+            objective=objective,
+            article=article,
+            repair_instruction=repair_instruction,
+        )
+        return build_grammar_artifacts(
+            material_id=material_id,
+            objective=objective,
+            article=article,
+            assessment=assessment,
+        )
+
+    async def publish(state: PersonalizedContentState, key: str) -> str:
+        return await _publish_reviewed_material(
+            material_id=material_id,
+            claimed_by=str(row["claimed_by"]),
+            state=dict(state),
+            publish_key=key,
+            graph_thread_id=str(row["graph_thread_id"]),
+        )
+
+    async def validate_package(
+        state: PersonalizedContentState,
+    ) -> tuple[QualityReport, ...] | dict[str, Any]:
+        structural_report = structural_quality_reports(dict(state))[0]
+        article = dict(state["article"])
+        article_artifact = ContentArtifact.model_validate(article["artifact"])
+        if reviewer is None:
+            return (
+                structural_report,
+                QualityReport(
+                    report_id=f"{article_artifact.artifact_id}_review_agent_fixture_v1",
+                    artifact_id=article_artifact.artifact_id,
+                    validator_id="personalized_content_review_agent_fixture",
+                    validator_version="v1",
+                    result=QualityResult.PASS,
+                    severity=QualitySeverity.INFO,
+                    confidence=1.0,
+                ),
+            )
+        objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
+        questions, grammar = await _persisted_reading_components(
+            material_id, dict(state), objective, article_artifact.artifact_id
+        )
+        candidate = {
+            "title": article["title"],
+            "paragraphs": [
+                {"paragraph_id": f"personalized_p_{index:02d}", "text": paragraph}
+                for index, paragraph in enumerate(article["paragraphs"], start=1)
+            ],
+            "focus_points": article.get("focus_points", []),
+            "question_bank": [
+                {
+                    "question_type": question["question_type"],
+                    "difficulty_tier": question["difficulty_tier"],
+                    "prompt": question["prompt"],
+                    "options": question["options"],
+                    "correct_answer": question["correct_answer"],
+                    "evidence_quote": question["minimum_evidence"]["text_quote"],
+                    "evidence_paragraph": question["minimum_evidence"]["paragraph_id"],
+                    "hints": question["hints"],
+                    "public_explanation": question["public_explanation"],
+                }
+                for question in questions
+            ],
+            "grammar_annotations": [
+                {
+                    "construction_id": annotation["construction_id"],
+                    "tested_facet": annotation["tested_facet"],
+                    "paragraph": annotation["paragraph_id"],
+                    "example_sentence": annotation["analysis"]["span"]["text_quote"],
+                    "explanation": annotation["analysis"]["explanation"],
+                    "task_kind": annotation["task_kind"],
+                    "prompt": annotation["prompt"],
+                    "hint": annotation["hint"],
+                    "options": annotation["options"],
+                    "expected_answer": annotation["expected_answer"],
+                    "correct_text": annotation["correct_text"],
+                    "incorrect_text": annotation["incorrect_text"],
+                }
+                for annotation in grammar
+            ],
+        }
+        await ensure_model_usage_available()
+        try:
+            result = await asyncio.to_thread(
+                reviewer.review,
+                ContentReviewRequest(
+                    content_type="matched_reading",
+                    source_item={
+                        "title": "learner-supplied reading"
+                        if row["source_kind"] == "imported"
+                        else "learning goal",
+                        "difficulty": adaptation_profile,
+                        "generation_boundary": (
+                            "The article is supplied by the learner and is kept verbatim. "
+                            "Review the text, questions and grammar activities. "
+                            "Any proposed repairs must preserve the supplied text."
+                            if row["source_kind"] == "imported"
+                            else "Review the generated article and exercises as a single package."
+                        ),
+                    },
+                    candidate_item=candidate,
+                ),
+            )
+        except Exception as exc:
+            balance_error = provider_balance_error_from(
+                exc,
+                provider=str(getattr(reviewer, "name", get_settings().model_adapter)),
+            )
+            if balance_error is not None:
+                raise balance_error from exc
+            raise
+        input_tokens, output_tokens, counting_method = provider_token_usage(
+            {},
+            request_payload=candidate,
+            output=result.model_dump_json(),
+        )
+        settings = get_settings()
+        reviewer_provider = str(getattr(reviewer, "name", settings.model_adapter))
+        await record_model_usage(
+            provider=reviewer_provider,
+            model=(
+                settings.ollama_chat_model
+                if reviewer_provider == "ollama"
+                else settings.deepseek_chat_model
+                if reviewer_provider == "deepseek"
+                else settings.longcat_chat_model
+            ),
+            operation="personalized_content_review",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=Decimal(
+                str(getattr(reviewer, "estimated_cost_usd", settings.model_estimated_cost_usd))
+            ),
+            counting_method=counting_method,
+        )
+        return build_personalized_review_validation(
+            state=state,
+            structural_report=structural_report,
+            result=result,
+        )
+
+    async def decide_review(
+        state: PersonalizedContentState,
+        reports: tuple[QualityReport, ...],
+    ) -> dict[str, Any]:
+        return decide_personalized_review(state, reports)
+
+    return build_personalized_content_graph(
+        article_generator=generate_article,
+        question_generator=generate_questions,
+        quality_validator=lambda _objective, _article, _questions: (),
+        language_generator=generate_language,
+        package_quality_validator=validate_package,
+        review_decider=decide_review,
+        publisher=publish,
+        checkpointer=checkpointer,
+        graph_version=str(row["graph_version"] or GRAPH_VERSION),
+    )
+
+
+def build_personalized_review_validation(
+    *,
+    state: PersonalizedContentState,
+    structural_report: QualityReport,
+    result: ContentReviewResult,
+) -> dict[str, Any]:
+    """Map a reviewer result to the production quality-report contract."""
+
+    article = dict(state["article"])
+    article_artifact = ContentArtifact.model_validate(article["artifact"])
+    revision = int(state.get("repair_attempts", 0))
+    if result.passes_release_gate(minimum_score=4):
+        review_report = QualityReport(
+            report_id=f"{article_artifact.artifact_id}_review_agent_r{revision}_v1",
+            artifact_id=article_artifact.artifact_id,
+            validator_id="personalized_content_review_agent",
+            validator_version=CONTENT_REVIEW_PROMPT_VERSION,
+            result=QualityResult.PASS,
+            severity=QualitySeverity.INFO,
+            confidence=0.9,
+        )
+    else:
+        review_report = QualityReport(
+            report_id=f"{article_artifact.artifact_id}_review_agent_r{revision}_v1",
+            artifact_id=article_artifact.artifact_id,
+            validator_id="personalized_content_review_agent",
+            validator_version=CONTENT_REVIEW_PROMPT_VERSION,
+            result=(QualityResult.REJECT if result.verdict == "reject" else QualityResult.REVISE),
+            issue_code=_review_issue_code(result),
+            severity=(
+                QualitySeverity.BLOCKER if result.verdict == "reject" else QualitySeverity.ERROR
+            ),
+            repair_scope=(_review_repair_scope(result),),
+            confidence=0.9,
+        )
+    return {
+        "reports": [
+            structural_report.model_dump(mode="json"),
+            review_report.model_dump(mode="json"),
+        ],
+        "review_evidence": result.model_dump(mode="json"),
+    }
+
+
+def decide_personalized_review(
+    state: PersonalizedContentState,
+    reports: tuple[QualityReport, ...],
+) -> dict[str, Any]:
+    """Apply the production repair policy to persisted reviewer evidence."""
+
+    revision = int(state.get("repair_attempts", 0))
+    raw_result = state.get("review_evidence")
+    if not isinstance(raw_result, dict):
+        legacy_report = next(
+            (item for item in reports if item.result is not QualityResult.PASS),
+            reports[-1],
+        )
+        legacy_scope = legacy_report.repair_scope[0] if legacy_report.repair_scope else "article"
+        return {
+            "action": "reject" if revision >= 2 else "revise",
+            "reviewer_id": "personalized_content_review_agent",
+            "reason": "legacy_checkpoint_review_feedback_unavailable",
+            "reviewer_verdict": legacy_report.result.value,
+            "repairable": True,
+            "repair_scope": legacy_scope,
+            "required_fixes": [
+                "Regenerate the scoped candidate and satisfy the independent quality report."
+            ],
+            "issue_code": (
+                legacy_report.issue_code.value
+                if legacy_report.issue_code is not None
+                else QualityIssueCode.SEMANTIC_REVIEW_NOT_RUN.value
+            ),
+            "source_report_id": legacy_report.report_id,
+        }
+    result = ContentReviewResult.model_validate(raw_result)
+    scope = _review_repair_scope(result)
+    action = "reject" if revision >= 2 else "revise"
+    report = next(
+        (item for item in reports if item.validator_id == "personalized_content_review_agent"),
+        reports[-1],
+    )
+    return {
+        "action": action,
+        "reviewer_id": "personalized_content_review_agent",
+        "reason": result.summary,
+        "reviewer_verdict": result.verdict,
+        "repairable": True,
+        "repair_scope": scope,
+        "required_fixes": list(result.revision_feedback()),
+        "issue_code": _review_issue_code(result).value,
+        "source_report_id": report.report_id,
+    }
+
+
+def _review_repair_scope(result: ContentReviewResult) -> str:
+    paths = " ".join(issue.field_path.lower() for issue in result.issues)
+    if "question" in paths:
+        return "question_bank"
+    if "grammar" in paths:
+        return "grammar_annotations"
+    if not any(field in paths for field in ("article", "paragraph", "title")) and (
+        "answer" in paths
+        or "evidence" in paths
+        or min(
+            result.scores.answerability,
+            result.scores.evidence_grounding,
+            result.scores.question_diversity,
+            result.scores.hint_progression,
+        )
+        < 4
+    ):
+        return "question_bank"
+    return "article"
+
+
+def _review_issue_code(result: ContentReviewResult) -> QualityIssueCode:
+    scope = _review_repair_scope(result)
+    return {
+        "article": QualityIssueCode.ARTICLE_COHERENCE_FAILED,
+        "question_bank": QualityIssueCode.QUESTION_NOT_ANSWERABLE,
+        "grammar_annotations": QualityIssueCode.GRAMMAR_PARSE_LOW_CONFIDENCE,
+    }[scope]
+
+
+async def review_personalized_material(
+    *,
+    material_id: str,
+    reviewer_id: str,
+    action: str,
+    reason: str,
+    repair_scope: str | None = None,
+) -> dict[str, Any]:
+    row, contexts, adaptation_profile = await _personalized_graph_context(material_id)
+    if row["status"] not in {"awaiting_review", "ready", "rejected"}:
+        raise ValueError("personalized_material_not_reviewable")
+    if row["status"] == "ready" and row["quality_status"] == "semantic_reviewed":
+        return dict(row)
+    if row["status"] == "rejected":
+        raise ValueError("personalized_material_already_rejected")
+    review_claim = f"review:{reviewer_id}:{uuid4().hex}"
+    claimed_row = await _claim_personalized_review(
+        row=dict(row),
+        review_claim=review_claim,
+    )
+    database_url = get_settings().database_url.get_secret_value()
+
+    async def resume_review() -> None:
+        async with open_postgres_checkpointer(database_url) as saver:
+            graph = _build_personalized_material_graph(
+                row=claimed_row,
+                contexts=contexts,
+                adaptation_profile=adaptation_profile,
+                checkpointer=saver,
+            )
+            result = await graph.ainvoke(
+                Command(
+                    resume={
+                        "action": action,
+                        "reviewer_id": reviewer_id,
+                        "reason": reason,
+                        "repair_scope": repair_scope,
+                    }
+                ),
+                _graph_config(claimed_row),
+            )
+        if result.get("__interrupt__"):
+            await _persist_review_candidate(claimed_row, dict(result))
+        elif result.get("workflow_status") == "rejected":
+            await _reject_reviewed_material(
+                material_id=material_id,
+                claimed_by=review_claim,
+                reviewer_id=reviewer_id,
+                reason=reason,
+                graph_thread_id=str(claimed_row["graph_thread_id"]),
+            )
+
+    try:
+        await run_with_material_lease(material_id, review_claim, resume_review())
+    finally:
+        await _release_personalized_review_claim(
+            material_id=material_id,
+            review_claim=review_claim,
+        )
+    async with get_engine().connect() as connection:
+        updated = (
+            (
+                await connection.execute(
+                    sa.select(tables.personalized_training_materials).where(
+                        tables.personalized_training_materials.c.material_id == material_id
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+    return dict(updated)
