@@ -1,9 +1,19 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AnnotationAnalysisView } from "../../shared/api/contracts";
-import { DEFAULT_COMPONENT_STYLES, type IntensiveReadingSession } from "./intensive-reading";
+import type { AnnotationAnalysisView, LearnerTaskView } from "../../shared/api/contracts";
+import { runAnnotationAnalysis } from "../../shared/api/task-api";
+import {
+  DEFAULT_COMPONENT_STYLES,
+  invalidateIntensiveReadingProgress,
+  type IntensiveReadingSession,
+} from "./intensive-reading";
 import { IntensiveReadingPane, IntensiveTemporaryTaskBody } from "./intensive-reading-pane";
+import { useIntensiveReadingAgentActions } from "./intensive-reading-agent-actions";
+
+vi.mock("../../shared/api/task-api", () => ({ runAnnotationAnalysis: vi.fn() }));
+
+afterEach(cleanup);
 
 function session(overrides: Partial<IntensiveReadingSession> = {}): IntensiveReadingSession {
   return {
@@ -56,6 +66,53 @@ function analysis(): AnnotationAnalysisView {
 }
 
 describe("intensive reading teaching gates", () => {
+  it("fetches only the expanded detail and reuses the result after closing it", async () => {
+    const result = analysis();
+    let rejectFirst: (reason: Error) => void = () => { throw new Error("detail did not start"); };
+    const onOpenDetail = vi.fn().mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectFirst = reject;
+    })).mockResolvedValue(result);
+    const initial: AnnotationAnalysisView = {
+      ...result,
+      grammar_points: [],
+      intensive_details: { knowledge_cards: "deferred", grammar_points: "deferred" },
+    };
+    render(
+      <IntensiveReadingPane
+        session={session({ phase: "review", analysis: initial })}
+        reducedMotion={false}
+        onExit={vi.fn()}
+        onMarksChange={vi.fn()}
+        onStylesChange={vi.fn()}
+        onFollowUp={vi.fn()}
+        onOpenDetail={onOpenDetail}
+      />,
+    );
+    const grammar = screen.getByText("句法详解");
+    const disclosure = grammar.closest("details")!;
+    expect(onOpenDetail).not.toHaveBeenCalled();
+    expect(screen.getByText("知识卡片").closest("details")).not.toHaveAttribute("open");
+    await act(async () => {
+      disclosure.open = true;
+      fireEvent(disclosure, new Event("toggle"));
+    });
+    expect(onOpenDetail).toHaveBeenCalledWith("analysis_1", "grammar_points", expect.any(AbortSignal));
+    await act(async () => rejectFirst(new Error("unavailable")));
+    const retry = screen.getByRole("button", { name: "重试句法详解" });
+    retry.focus();
+    await act(async () => fireEvent.click(retry));
+    expect(disclosure.querySelector("summary")).toHaveFocus();
+    expect(screen.getByText("本句的谓语动词。")).toBeVisible();
+    disclosure.open = false;
+    await waitFor(() => expect(disclosure).not.toHaveAttribute("open"));
+    await act(async () => {
+      disclosure.open = true;
+      fireEvent(disclosure, new Event("toggle"));
+    });
+    expect(screen.getByText("本句的谓语动词。")).toBeVisible();
+    expect(onOpenDetail).toHaveBeenCalledTimes(2);
+  });
+
   it("lets translation and marking progress independently while gating recognition on both", () => {
     const { rerender } = render(
       <IntensiveTemporaryTaskBody
@@ -148,6 +205,133 @@ describe("intensive reading teaching gates", () => {
     );
   });
 
+  it("shows ready modules before completion and preserves them when another module fails", () => {
+    const learner = session({
+      translation: "读者审查证据。",
+      marks: [{ id: "m1", role: "subject", start: 0, end: 7, textQuote: "Readers" }],
+    });
+    const onAnalyze = vi.fn();
+    const body = (current: IntensiveReadingSession) => (
+      <>
+        <IntensiveReadingPane
+          session={current}
+          reducedMotion={false}
+          onExit={vi.fn()}
+          onMarksChange={vi.fn()}
+          onStylesChange={vi.fn()}
+          onFollowUp={vi.fn()}
+        />
+        <IntensiveTemporaryTaskBody
+          session={current}
+          onTranslationChange={vi.fn()}
+          onAnalyze={onAnalyze}
+          onFollowUp={vi.fn()}
+        />
+      </>
+    );
+    const partial = {
+      ...learner,
+      phase: "analyzing",
+      analysisProgress: {
+        taskVersion: 1,
+        runId: "run-1",
+        modules: {
+          translation: {
+            run_id: "run-1",
+            module: "translation",
+            status: "ready",
+            result: { translation: "读者仔细审查证据。" },
+          },
+        },
+      },
+    } satisfies IntensiveReadingSession;
+    const { container, rerender } = render(body(learner));
+    const pane = within(container);
+    const control = pane.getByRole("button", { name: "查看识别内容" });
+    control.focus();
+    rerender(body(partial));
+    expect(pane.getByText("读者仔细审查证据。")).toBeVisible();
+    const result = pane.getByRole("region", { name: "识别结果" });
+    expect(within(result).getByRole("status")).toHaveTextContent("翻译诊断已就绪");
+    expect(pane.queryByRole("button", { name: "追问参考译文" })).toBeNull();
+    expect(control).toHaveFocus();
+
+    rerender(body({
+      ...partial,
+      phase: "attempt",
+      analysisError: "本轮精读未全部完成。",
+      analysisProgress: {
+        ...partial.analysisProgress,
+        modules: {
+          ...partial.analysisProgress.modules,
+          components: { run_id: "run-1", module: "components", status: "failed" },
+        },
+      },
+    }));
+    expect(pane.getByText("读者仔细审查证据。")).toBeVisible();
+    expect(pane.getByRole("group", { name: "成分划分判断" }))
+      .toHaveTextContent("暂未完成，可以重试。");
+    expect(pane.getByRole("button", { name: "重试未完成项" })).toBe(control);
+    expect(control).toHaveFocus();
+    fireEvent.click(control);
+    expect(onAnalyze).toHaveBeenCalledOnce();
+
+    expect(invalidateIntensiveReadingProgress(partial, 1)).toBe(partial);
+    rerender(body(invalidateIntensiveReadingProgress(partial, 2)));
+    expect(pane.queryByText("读者仔细审查证据。")).toBeNull();
+    expect(pane.getByRole("textbox", { name: "我的整句翻译" })).toHaveValue("读者审查证据。");
+    expect(within(result).getByRole("status")).toHaveTextContent("任务已更新，请重新核对这句。");
+
+    rerender(body({ ...learner, phase: "review", analysis: analysis() }));
+    expect(pane.getByRole("button", { name: "识别完成" })).toBe(control);
+    expect(pane.getByRole("button", { name: "追问参考译文" })).toBeVisible();
+  });
+
+  it("aborts an analysis after the same task version changes and discards its late result", async () => {
+    let resolveAnalysis!: (value: { result: AnnotationAnalysisView }) => void;
+    const settled = new Promise<{ result: AnnotationAnalysisView }>((resolve) => {
+      resolveAnalysis = resolve;
+    });
+    const analyze = vi.mocked(runAnnotationAnalysis);
+    analyze.mockReturnValueOnce(settled);
+    const attempt = session({
+      translation: "读者审查证据。",
+      marks: [{ id: "m1", role: "subject", start: 0, end: 7, textQuote: "Readers" }],
+    });
+    const updateIntensiveSession = vi.fn();
+    const completeIntensiveTask = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ version }) => useIntensiveReadingAgentActions({
+        task: { task_id: "task-1", current_content_version_id: "content-1", version } as LearnerTaskView,
+        intensiveSessions: { [attempt.id]: attempt },
+        updateIntensiveSession,
+        completeIntensiveTask,
+      }),
+      { initialProps: { version: 1 } },
+    );
+
+    const pending = result.current.analyzeIntensiveReading(attempt.id);
+    const signal = analyze.mock.lastCall?.[4];
+    const receiveModule = analyze.mock.lastCall?.[5];
+    expect(signal?.aborted).toBe(false);
+
+    rerender({ version: 2 });
+    expect(signal?.aborted).toBe(true);
+    updateIntensiveSession.mockClear();
+    await act(async () => {
+      receiveModule?.({
+        run_id: "previous-attempt",
+        module: "translation",
+        status: "ready",
+        result: { translation: "旧反馈" },
+      });
+      resolveAnalysis({ result: analysis() });
+      await pending;
+    });
+    expect(updateIntensiveSession).not.toHaveBeenCalled();
+    expect(completeIntensiveTask).not.toHaveBeenCalled();
+  });
+
   it("renders only non-empty relevant recognition categories in review", () => {
     render(
       <IntensiveReadingPane
@@ -169,13 +353,25 @@ describe("intensive reading teaching gates", () => {
     expect(screen.queryByRole("heading", { name: "熟词生义" })).toBeNull();
   });
 
-  it("never renders a component reference when the backend omits an incomplete map", () => {
+  it.each(["analyzing", "review"] as const)("explains omitted references during %s", (phase) => {
     render(
       <IntensiveReadingPane
         session={session({
-          phase: "review",
+          phase,
           translation: "读者仔细审查证据。",
-          analysis: {
+          analysisProgress: phase === "analyzing" ? {
+            taskVersion: 1,
+            runId: "run-1",
+            modules: {
+              components: {
+                run_id: "run-1",
+                module: "components",
+                status: "omitted",
+                result: { sentence_components: [], component_map_status: "omitted" },
+              },
+            },
+          } : undefined,
+          analysis: phase === "review" ? {
             ...analysis(),
             sentence_components: [
               {
@@ -188,7 +384,7 @@ describe("intensive reading teaching gates", () => {
             ],
             component_map_status: "omitted",
             component_map_reason_codes: ["clause_predicate_missing:0"],
-          },
+          } : null,
         })}
         reducedMotion={false}
         onExit={vi.fn()}
@@ -199,10 +395,11 @@ describe("intensive reading teaching gates", () => {
     );
 
     expect(screen.queryByRole("group", { name: "句子成分参考划分" })).toBeNull();
-    expect(screen.getByText(/参考划分未通过完整性校验/)).toBeVisible();
+    const omission = screen.getByRole("group", { name: "成分划分判断" });
+    expect(within(omission).getByText("本轮暂无可靠的参考划分。你的标记仍可查看。")).toBeVisible();
   });
 
-  it("renders the selected teaching skill and only the planned component families", () => {
+  it("shows the grammar point and its knowledge card together for grammar depth", () => {
     const onFollowUp = vi.fn();
     const { container } = render(
       <IntensiveReadingPane
@@ -211,6 +408,20 @@ describe("intensive reading teaching gates", () => {
           translation: "读者仔细审查证据。",
           analysis: {
             ...analysis(),
+            grammar_points: [
+              { text_quote: "Readers examine", explanation: "复数主语 Readers 搭配动词原形 examine。" },
+            ],
+            knowledge_cards: [
+              {
+                category: "grammar",
+                title: "一般现在时的主谓一致",
+                source_quote: "Readers examine",
+                rule: "一般现在时中，复数主语搭配动词原形。",
+                explanation: "Readers 指多位读者，所以谓语用 examine。",
+                check_question: "如果只写一位读者，谓语应该怎样变化？",
+              },
+            ],
+            collocations: [{ text_quote: "examine evidence", explanation: "指仔细审查证据。" }],
             agent_plan: {
               protocol_version: "1.0.0",
               status: "resolved",
@@ -223,13 +434,19 @@ describe("intensive reading teaching gates", () => {
               ui_components: [
                 {
                   component: "compatible_insights",
-                  priority: 1,
-                  reason_code: "compatible_insights_selected",
+                  priority: 3,
+                  reason_code: "grammar_rule_gap_detected",
                   artifact_refs: ["grammar_points"],
                 },
                 {
+                  component: "knowledge_cards",
+                  priority: 3,
+                  reason_code: "knowledge_cards_selected",
+                  artifact_refs: ["knowledge_cards"],
+                },
+                {
                   component: "self_check",
-                  priority: 2,
+                  priority: 4,
                   reason_code: "scaffold_fades_to_self_check",
                   artifact_refs: ["next_check"],
                 },
@@ -248,8 +465,11 @@ describe("intensive reading teaching gates", () => {
     const pane = within(container);
     expect(pane.getByText("语法辨析优先")).toBeVisible();
     expect(pane.getByRole("heading", { name: "相关语法" })).toBeVisible();
+    expect(pane.getByText("复数主语 Readers 搭配动词原形 examine。")).toBeVisible();
+    expect(pane.getByRole("heading", { name: "知识卡片" })).toBeVisible();
+    expect(pane.getByText("一般现在时的主谓一致")).toBeVisible();
     expect(pane.getByRole("heading", { name: "下一步自检" })).toBeVisible();
-    expect(pane.queryByRole("heading", { name: "知识卡片" })).toBeNull();
+    expect(pane.queryByRole("heading", { name: "固定 / 常用搭配" })).toBeNull();
 
     const selfCheckButton = pane.getByRole("button", {
       name: "开始下一步自检",
@@ -388,11 +608,73 @@ describe("intensive reading teaching gates", () => {
     expect(body.queryByRole("button", { name: "重新核对" })).toBeNull();
   });
 
+  it("can recheck an older omitted component map while keeping the existing translation", () => {
+    const recheck = vi.fn();
+    const result = {
+      ...analysis(),
+      component_map_status: "omitted" as const,
+      component_map_reason_codes: ["clause_predicate_missing:0"],
+    };
+    const review = session({
+      phase: "review",
+      translation: "读者仔细审查证据。",
+      marks: [{ id: "m1", role: "subject", start: 0, end: 7, textQuote: "Readers" }],
+      analysis: result,
+    });
+    const props = { onAnalyze: recheck, onTranslationChange: vi.fn(), onFollowUp: vi.fn() };
+    const { rerender } = render(<IntensiveTemporaryTaskBody session={review} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "重新核对成分" }));
+    expect(recheck).toHaveBeenCalledOnce();
+    expect(screen.getByRole("region", { name: "翻译诊断" })).toHaveTextContent(result.translation!);
+
+    rerender(<IntensiveTemporaryTaskBody {...props} session={{
+      ...review,
+      analysis: { ...result, component_retry_available: false },
+    }} />);
+    expect(screen.queryByRole("button", { name: "重新核对成分" })).toBeNull();
+  });
+
+  it("offers a translation-only retry for a saved contradiction and shows the reference before the diagnosis", () => {
+    const recheck = vi.fn();
+    const learner = "非常复古";
+    const reference = "因此，一个学生团队为每次小组展示制作了一份核对清单。";
+    const attempted = session({
+      phase: "review", translation: learner,
+      marks: [{ id: "m1", role: "subject", start: 0, end: 7, textQuote: "Readers" }],
+      analysis: {
+        ...analysis(), translation: learner, translation_review: {
+          summary: "译文的意思与原句无关。", strengths: [], issues: [{
+            kind: "logic", source_quote: "created a checklist", learner_excerpt: null,
+            explanation: "遗漏了做清单的动作。", suggestion: "先写出原句的动作。",
+          }],
+        },
+      },
+    });
+    const props = { onAnalyze: recheck, onTranslationChange: vi.fn(), onFollowUp: vi.fn() };
+    const { rerender } = render(<IntensiveTemporaryTaskBody session={attempted} {...props} />);
+    expect(screen.getByDisplayValue(learner)).toBeVisible();
+    expect(screen.queryByText("参考译文")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重新核对译文" }));
+    expect(recheck).toHaveBeenCalledOnce();
+
+    rerender(<IntensiveTemporaryTaskBody {...props} session={{
+      ...attempted, phase: "analyzing", analysisProgress: {
+        runId: "run", taskVersion: 1, modules: { reference: {
+          run_id: "run", module: "reference", status: "ready", result: { translation: reference },
+        } },
+      },
+    }} />);
+    const region = screen.getByRole("region", { name: "翻译诊断" });
+    expect(within(region).getByText(reference)).toBeVisible();
+    expect(region.querySelector(".ai-skeleton")).toBeVisible();
+    expect(region).not.toHaveTextContent(learner);
+  });
+
   it("shows translation review, knowledge cards and component comparison as follow-up entries", () => {
     const onFollowUp = vi.fn();
     const enrichedSession = session({
       phase: "review",
-      translation: "读者仔细审查证据。",
+      translation: "读者审查证据。",
       marks: [{ id: "m1", role: "subject", start: 0, end: 7, textQuote: "Readers" }],
       analysis: {
         ...analysis(),
@@ -465,7 +747,7 @@ describe("intensive reading teaching gates", () => {
     const right = within(getByTestId("right-temporary-task"));
     expect(right.getByRole("heading", { name: "翻译诊断" })).toBeVisible();
     expect(right.queryByText("你的翻译")).toBeNull();
-    expect(right.getByText("候选译法")).toBeVisible();
+    expect(right.getByText("参考译文")).toBeVisible();
     expect(right.queryByRole("heading", { name: "知识卡片" })).toBeNull();
     expect(right.queryByRole("group", { name: "句子成分参考划分" })).toBeNull();
     expect(left.getByRole("heading", { name: "知识卡片" })).toBeVisible();

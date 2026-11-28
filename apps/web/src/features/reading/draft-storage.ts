@@ -1,5 +1,7 @@
 import type { LearnerWorkspaceView } from "../../shared/api/contracts";
-import type { IntensiveReadingSession } from "./intensive-reading";
+import { readIntensiveModuleUpdate } from "../../shared/api/intensive-module-update";
+import { INTENSIVE_MODULE_DELIVERY_ENABLED } from "../../shared/api/learner-agent-protocol";
+import { sameTranslation, type IntensiveAnalysisProgress, type IntensiveReadingSession } from "./intensive-reading";
 
 const RESUME_PREFIX = "pigfive:learner-resume:v1:";
 const DRAFT_PREFIX = "pigfive:learner-draft:v1:";
@@ -264,6 +266,7 @@ export function saveWorkspaceNote(note: WorkspaceNoteInput): boolean {
 export function loadTemporaryTaskWorkspace(
   taskId: string,
   contentVersionId: string,
+  taskVersion?: number,
 ): TemporaryTaskWorkspaceSnapshot | null {
   try {
     const raw = sessionStorage.getItem(`${TEMPORARY_TASK_PREFIX}${taskId}`);
@@ -288,6 +291,7 @@ export function loadTemporaryTaskWorkspace(
         sessionId,
         {
           ...session,
+          analysisProgress: restoreIntensiveProgress(session.analysisProgress, session.translation, taskVersion),
           followUps: Array.isArray(session.followUps)
             ? session.followUps.map((thread) =>
                 thread.status === "asking"
@@ -318,6 +322,30 @@ export function loadTemporaryTaskWorkspace(
   } catch {
     return null;
   }
+}
+
+function restoreIntensiveProgress(
+  progress: IntensiveAnalysisProgress | undefined,
+  learnerTranslation: string,
+  taskVersion?: number,
+): IntensiveAnalysisProgress | undefined {
+  if (
+    !INTENSIVE_MODULE_DELIVERY_ENABLED || !progress?.runId || !progress.modules ||
+    (taskVersion !== undefined && progress.taskVersion !== taskVersion)
+  ) return undefined;
+  const modules: IntensiveAnalysisProgress["modules"] = {};
+  for (const event of Object.values(progress.modules)) {
+    const update = readIntensiveModuleUpdate(event);
+    if (update?.run_id !== progress.runId) continue;
+    Object.assign(modules, { [update.module]: update });
+  }
+  // An interrupted older run could already have published the learner's answer as its reference.
+  const translated = modules.translation?.result;
+  if (!modules.reference && learnerTranslation && translated?.translation_review && translated.translation &&
+      sameTranslation(translated.translation, learnerTranslation)) {
+    delete modules.translation;
+  }
+  return { ...progress, modules };
 }
 
 export function saveTemporaryTaskWorkspace(snapshot: TemporaryTaskWorkspaceSnapshot): boolean {

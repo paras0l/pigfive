@@ -151,7 +151,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
 
     if (task.task_type === "matched_reading" && task.annotation_count === 0) {
       setProgressMessage("请先选中一处原文，保存一条带说明的标注。");
-      const instructions = materialRef.current?.querySelector<HTMLElement>(".reading-instruction-text");
+      const instructions = materialRef.current?.querySelector<HTMLElement>("#enter-annotation-mode");
       (instructions?.getClientRects().length ? instructions : materialRef.current)?.focus();
       return false;
     }

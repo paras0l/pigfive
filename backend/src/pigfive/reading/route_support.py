@@ -33,6 +33,7 @@ from pigfive.reading.grammar_challenges import (
 from pigfive.reading.models import ActorType, TaskType
 from pigfive.reading.route_runtime import content_catalog, repository
 from pigfive.reading.schemas import (
+    AnnotationAnalysisRequest,
     AnnotationAnalysisView,
     AnnotationSpanView,
     AnnotationView,
@@ -59,6 +60,7 @@ def _model_tool_context(
     idempotency_key: str | None = None,
     annotation_guidance_requested: bool = False,
     intensive_reading_requested: bool = False,
+    word_analysis_requested: bool = False,
 ) -> ToolContext:
     task_type = task.task_type.learner_type.value
     run_stage = task_type
@@ -73,6 +75,7 @@ def _model_tool_context(
             highest_hint_level=task.highest_hint_level,
             annotation_guidance_requested=annotation_guidance_requested,
             intensive_reading_requested=intensive_reading_requested,
+            word_analysis_requested=word_analysis_requested,
         ),
         tool_name,
     )
@@ -312,11 +315,12 @@ def _request_hash(body: Any) -> str:
     # Excluding the newly optional field preserves hashes written by legacy
     # clients before the structured option contract existed.  A supplied option
     # remains part of the hash and therefore of idempotency conflict detection.
-    payload = (
-        body.model_dump(mode="json", exclude_none=True)
-        if isinstance(body, AttemptRequest)
-        else body.model_dump(mode="json")
-    )
+    if isinstance(body, AttemptRequest):
+        payload = body.model_dump(mode="json", exclude_none=True)
+    elif isinstance(body, AnnotationAnalysisRequest) and body.intensive_detail is None:
+        payload = body.model_dump(mode="json", exclude={"intensive_detail"})
+    else:
+        payload = body.model_dump(mode="json")
     value = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return sha256(value.encode("utf-8")).hexdigest()
 

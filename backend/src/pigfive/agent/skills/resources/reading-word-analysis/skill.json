@@ -1,0 +1,29 @@
+{
+  "frontmatter": {
+    "name": "reading-word-analysis",
+    "description": "Look up a selected English word in the frozen bilingual dictionary, then explain its meaning in this occurrence using the original wording, grammatical role and collocations.",
+    "metadata": {
+      "skill-id": "reading.word_analysis",
+      "version": "1.0.0",
+      "display-name": "单词解析",
+      "learner-facing-purpose": "查到词条后，结合你选中的这一次用法，解释单词在原句中是什么意思，以及哪些词能支持这个判断。",
+      "applicable-stages": [
+        "calibration_a",
+        "calibration_b",
+        "matched_reading"
+      ],
+      "task-kinds": [
+        "calibration_reading",
+        "matched_reading"
+      ],
+      "allowed-tools": [
+        "reading.analyze_selection.v1"
+      ],
+      "evidence-status": "human_effect_unverified"
+    }
+  },
+  "instructions": "# 单词解析\n\n## Trigger conditions\n\n- 学习者在阅读材料中选中一个英语单词，查询词义或用法。\n\n## Prerequisites\n\n- 查词需要原词形。判断本句词义还需要该词在原文中的位置与上下文。\n\n## Cognitive steps\n\n1. 用随 skill 提供的 scripts/lookup_dictionary.py 查询本地英汉词典，保留原词形、命中词头、来源编号和候选义项。阅读页会自动完成这一步。\n2. 找到选区对应的那一次出现，判断词性及其主语、宾语、修饰语或固定搭配。逐字引用能区分义项的最短原文。\n3. 把候选义项分别放回原句，给出贴合本句的中文释义。如果证据来自固定搭配，说明整个搭配如何翻译。\n4. 在 vocabulary_note 中先回答本句词义，再说明词性和相关搭配。在 diagnosis 或 breakdown 中交代原文依据和容易混淆的义项。明确标识基于上下文的推测。\n5. 词典未收录时说明查词结果。上下文支持多个解释时保留候选，指出还需要哪条线索。\n\n## Prohibited actions\n\n- 禁止把词典例句、同段另一次出现或猜测当成当前选区的证据。\n- 禁止把首个词典义项直接当成本句义，或将整条搭配的译文套给其中的一个词。\n\n## Scaffold ladder\n\n1. 先请学习者圈出决定词义的搭配词或句法线索。\n2. 给出最相关的候选义项，让学习者代回原句比较。\n3. 展示有原文依据的解释，并请学习者用自己的话验证。\n\n## Required learner artifacts\n\n- 一条结合原文线索的中文释义或改写。\n\n## Success rubric\n\n- 候选义可追溯到词条，语境解释可定位到选中的那一次出现。\n- 学习者能解释哪处原文支持这个义项，并能说出不确定的地方。\n\n## Fade policy\n\n- 下次遇到同类搭配时先只呈现原文线索，让学习者自行查证。\n\n## Transfer plan\n\n- 在另一句中比较同一词的两种用法，指出哪个搭配或语法关系改变了词义。\n\n## Source lineage\n\n- 本项目随附的 NETEM 5530 英汉词典及其版本化词条。\n- 阅读材料中带有字符位置的原词和上下文。",
+  "references": {
+    "references/dictionary-lookup.md": "脚本位于本 skill 的 scripts/lookup_dictionary.py。在项目 Python 环境中运行 `python scripts/lookup_dictionary.py bank --context \"They sat on the river bank.\"`。同一词出现多次时，用 `--start` 指定从零开始的字符位置。脚本返回 JSON，其中 dictionary.fields 提供候选义、词性、搭配和词典例句，contextual_sense.quote 引用原文，contextual_sense.meaning 给出原文搭配的整体译法或经核对的熟词义。词条中某一义项能单独对应到该搭配时，word_gloss 和 part_of_speech 给出单词本身的释义和词性。status 为 needs_context 时继续根据原文辨析，为 not_found 时仅可给出注明依据的推测。"
+  }
+}

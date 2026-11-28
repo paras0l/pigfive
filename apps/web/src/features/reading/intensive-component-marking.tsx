@@ -152,7 +152,7 @@ export function IntensiveComponentMarking({
             选中句中范围，再选择成分；标错时可移除单项或全部重新标记。
           </p>
         ) : null}
-        {session.phase === "review" && session.analysis ? answer : null}
+        {answer}
       </div>
 
       {markDraft ? (

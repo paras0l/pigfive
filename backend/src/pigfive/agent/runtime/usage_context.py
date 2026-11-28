@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -39,6 +40,34 @@ def model_usage_scope(
         yield
     finally:
         _model_usage_context.reset(token)
+
+
+_input_guard: ContextVar[tuple[asyncio.AbstractEventLoop, Callable[[], Awaitable[None]]] | None] = (
+    ContextVar("model_input_guard", default=None)
+)
+
+
+@contextmanager
+def model_input_guard(check: Callable[[], Awaitable[None]]) -> Iterator[None]:
+    token = _input_guard.set((asyncio.get_running_loop(), check))
+    try:
+        yield
+    finally:
+        _input_guard.reset(token)
+
+
+async def check_model_input() -> None:
+    guard = _input_guard.get()
+    if guard is not None:
+        await guard[1]()
+
+
+def check_model_input_in_worker_thread() -> None:
+    # The synchronous reviewer runs in asyncio.to_thread. Use the owning DB event loop.
+    guard = _input_guard.get()
+    if guard is not None:
+        loop, _ = guard
+        asyncio.run_coroutine_threadsafe(check_model_input(), loop).result()
 
 
 __all__ = ["ModelUsageContext", "current_model_usage_context", "model_usage_scope"]

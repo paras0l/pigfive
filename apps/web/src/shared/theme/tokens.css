@@ -14,6 +14,10 @@
   --theme-surface-soft: #f7f5ef;
   --theme-ink: #24352c;
   --theme-ink-muted: #59645e;
+  --floating-ink: var(--theme-ink-muted);
+  --floating-accent: var(--theme-accent-strong);
+  --floating-line: var(--theme-line-strong);
+  --floating-error: var(--theme-danger);
   --theme-accent: #376e53;
   --theme-accent-strong: #28563f;
   --theme-accent-soft: #e5eee9;
@@ -28,6 +32,7 @@
   --theme-warning-soft: #fff7df;
   --theme-info: #456d78;
   --theme-info-soft: #eaf4f6;
+  --theme-water: #39afd0;
   --theme-disabled-ink: #8b938e;
   --theme-disabled-surface: #eef0ed;
   --theme-control-background: #fff;

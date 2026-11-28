@@ -15,6 +15,9 @@
 }
 
 .workspace-tabs {
+  --tab-underline-inset: 6px;
+  --tab-underline-size: 3px;
+  anchor-scope: --selected-workspace-tab;
   position: sticky;
   z-index: 14;
   top: 0;
@@ -32,6 +35,7 @@
 }
 
 .workspace-tabs button {
+  position: relative;
   display: inline-flex;
   min-height: 36px;
   flex: 1 0 max-content;
@@ -41,18 +45,74 @@
   border: 0;
   border-radius: 8px;
   padding: 7px 10px;
-  color: #59655e;
+  color: var(--theme-ink-muted);
   background: transparent;
   font-size: 12px;
   font-weight: 720;
 }
 
 .workspace-tabs button[aria-selected="true"] {
-  color: #244b38;
-  background: #fffefa;
-  box-shadow:
-    0 2px 9px rgb(42 61 51 / 9%),
-    inset 0 -2px #71927f;
+  color: var(--theme-accent-strong);
+}
+
+.workspace-tabs > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.workspace-tabs::after,
+.workspace-tabs > button[aria-selected="true"]::after {
+  position: absolute;
+  z-index: 1;
+  border-block-end: var(--tab-underline-size) solid var(--theme-accent-strong);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.workspace-tabs > button[aria-selected="true"]::after {
+  inset: auto var(--tab-underline-inset) 0;
+  content: "";
+}
+
+@supports (inset-inline-start: anchor(self-start)) {
+  .workspace-tabs > button[aria-selected="true"] {
+    anchor-name: --selected-workspace-tab;
+  }
+
+  .workspace-tabs > button[aria-selected="true"]::after {
+    content: none;
+  }
+
+  .workspace-tabs::after {
+    position-anchor: --selected-workspace-tab;
+    inset-inline-start: calc(anchor(self-start) + var(--tab-underline-inset));
+    inset-inline-end: calc(anchor(self-end) + var(--tab-underline-inset));
+    inset-block-start: calc(anchor(self-end) - var(--tab-underline-size));
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .workspace-shell:not(.reduced-motion) .workspace-tabs {
+    scroll-behavior: smooth;
+  }
+
+  :root:not([data-motion="reduced"]) .workspace-shell:not(.reduced-motion) .workspace-tabs::after {
+    transition:
+      inset-inline-start 260ms var(--theme-motion-ease),
+      inset-inline-end 260ms var(--theme-motion-ease);
+  }
+
+  :root:not([data-motion="reduced"]) .workspace-shell:not(.reduced-motion, .annotation-mode-active)
+    .reading-tab-content > .workspace-tab-panel {
+    animation: workspace-panel-in 160ms ease-out;
+  }
+}
+
+@keyframes workspace-panel-in {
+  from {
+    opacity: 0.7;
+    transform: translateY(3px);
+  }
 }
 
 .workspace-tabs button > span {
@@ -257,6 +317,30 @@
   border-color: #8f4639;
   outline: 2px solid rgb(184 95 77 / 24%);
   outline-offset: 1px;
+}
+
+.grammar-choice-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-3);
+  overflow-wrap: anywhere;
+}
+
+.grammar-choice-form > fieldset.option-list {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.grammar-choice-form legend {
+  margin-block-end: var(--ui-space-2);
+  padding: 0;
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+  font-weight: 600;
+}
+
+.grammar-choice-form > button {
+  justify-self: end;
 }
 
 .grammar-hint-row {
@@ -953,13 +1037,6 @@
   gap: 9px;
 }
 
-.response-editor > span {
-  display: flex;
-  justify-content: space-between;
-  color: var(--theme-ink);
-  font-weight: 780;
-}
-
 .response-editor small {
   color: var(--theme-ink-muted);
   font-size: 11px;
@@ -1497,6 +1574,11 @@
   color: var(--theme-ink-muted);
   font-size: 13px;
   line-height: 1.55;
+}
+
+.progress-message:empty {
+  min-height: 0;
+  margin: 0;
 }
 
 .selection-toolbar {

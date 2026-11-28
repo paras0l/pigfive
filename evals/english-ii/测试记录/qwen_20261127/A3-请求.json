@@ -1,0 +1,32 @@
+{
+  "status": 202,
+  "request": {
+    "goal": "考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+    "kinds": [
+      "grammar",
+      "reading_skill"
+    ]
+  },
+  "material": {
+    "material_id": "training_material_f01d3264ad9040fd874ec82985ac57d6",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "requested",
+    "quality_status": "not_evaluated",
+    "failure_reason": null,
+    "generation_elapsed_ms": null,
+    "started_at": null,
+    "completed_at": null,
+    "created_at": "2026-11-27T17:58:18.132823Z",
+    "updated_at": "2026-11-27T17:58:18.132823Z"
+  },
+  "ui_interruptions": []
+}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LearnerHomePage from "./page";
 import { completedStageProgress } from "../src/shared/shell/learning-experience";
-import { CompletionPanel } from "../src/shared/shell/learning-experience-overlays";
+import { CompletionPanel, LearnerUsageDrawer } from "../src/shared/shell/learning-experience-overlays";
 import type { LearnerWorkspaceView } from "../src/shared/api/contracts";
 import { loadDraft, loadResumeRunId, saveResumeRunId } from "../src/features/reading/draft-storage";
 import type { LearnerIdentity } from "../src/features/account/auth-api";
@@ -107,6 +107,9 @@ describe("learner home", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/v1/profile/current-level")) {
+          return Response.json({ status: "insufficient_evidence", assessment_id: null, assessment_status: "not_started" });
+        }
         if (String(input).endsWith("/v1/usage")) {
           return new Response(
             JSON.stringify({
@@ -179,6 +182,41 @@ describe("learner home", () => {
     expect(screen.queryByText(/聊天/)).not.toBeInTheDocument();
   });
 
+  it("keeps the water level and drawer details in sync as quota is spent and replenished", () => {
+    function drawerAt(remaining: number) {
+      const used = 1000 - remaining;
+      return (
+        <LearnerUsageDrawer
+          placement="edge"
+          usage={{
+            learner_id: "learner_synthetic_local",
+            token_limit: 1000,
+            input_tokens: used,
+            output_tokens: 0,
+            used_tokens: used,
+            remaining_tokens: remaining,
+            remaining_percent: remaining / 10,
+            cost_cny: "0",
+            reset_at: null,
+          }}
+        />
+      );
+    }
+
+    const { rerender } = render(drawerAt(1000));
+    const trigger = screen.getByRole("button", { name: "词元用量" });
+    fireEvent.click(trigger);
+    const meter = screen.getByRole("progressbar", { name: "剩余使用额度百分比" });
+    for (const tokens of [1000, 375, 0, 1000]) {
+      rerender(drawerAt(tokens));
+      const percent = tokens / 10;
+      expect(trigger).toHaveTextContent(/^词元用量$/);
+      expect(trigger.style.getPropertyValue("--usage-remaining")).toBe(`${percent}%`);
+      expect(trigger).toHaveAccessibleDescription(`剩余使用额度 ${percent.toFixed(1)}%`);
+      expect(meter).toHaveProperty("value", percent);
+    }
+  });
+
   it("keeps a first-time learner's saved skin aligned after reload", async () => {
     const firstRender = render(<LearnerHomePage />);
     fireEvent.click(
@@ -211,7 +249,7 @@ describe("learner home", () => {
     expect(await screen.findByRole("radio", { name: /布偶猫陪伴/ })).toBeChecked();
   });
 
-  it("opens the reading home with progress from an older browser profile", async () => {
+  it("shows reading statistics on the progress page and keeps practice counts from an older browser profile", async () => {
     localStorage.setItem("pigfive:learner-experience:v1:learner_synthetic_local", JSON.stringify({
       schemaVersion: 1,
       profile: { exam_track: "english_2", target_score: 75 },
@@ -222,19 +260,24 @@ describe("learner home", () => {
 
     expect(await screen.findByRole("heading", { name: "语境实验室" })).toBeVisible();
     expect(screen.queryByText("英语二")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "辅助练习" }).parentElement).toHaveTextContent("3次临时练习");
-    expect(screen.getByRole("button", { name: "查看学习进度" })).toBeEnabled();
+    expect(screen.queryByRole("heading", { name: /^(近 7 天阅读|阅读记录|辅助练习)$/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "偏好设置" })[0]).toBeEnabled();
     expect(screen.getByRole("button", { name: "开始阅读" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "查看学习进度" }));
+    const stats = within(await screen.findByRole("region", { name: "阅读统计" }));
+    expect(stats.getByText("近 7 天已收尾的阅读")).toBeVisible();
+    expect(stats.getByText("累计收尾的阅读")).toBeVisible();
+    expect(stats.getByText("临时迁移任务").parentElement).toHaveTextContent("3 项");
   });
 
   it("pages account-scoped training history from the server", async () => {
     const historyItems = Array.from({ length: 6 }, (_, index) => ({
       workflow_run_id: `workflow_run_history_${index + 1}`,
       run_version: 10 + index,
-      completed_at: `2026-07-${String(22 - index).padStart(2, "0")}T08:00:00Z`,
-      difficulty_rating: "matched",
-      completed_task_count: 2,
+      completed_at: new Date(2026, 6, index === 1 ? 22 : 22 - index, 9, index === 1 ? 33 : 42).toISOString(),
+      material_title: index === 5 ? undefined : `Reading passage ${index + 1}`,
+      difficulty_rating: index === 0 ? null : "matched",
+      completed_task_count: index === 0 ? 0 : 2,
       supported_task_count: index === 1 ? 1 : 0,
       matched_content_version_id: `reading_${index + 1}`,
     }));
@@ -261,8 +304,8 @@ describe("learner home", () => {
             total_pages: 2,
             summary: {
               completed_sessions: 6,
-              independent_sessions: 5,
-              completed_tasks: 12,
+              independent_sessions: 4,
+              completed_tasks: 10,
               supported_tasks: 1,
               completed_last_7_days: 6,
             },
@@ -278,10 +321,18 @@ describe("learner home", () => {
     render(<LearnerHomePage />);
 
     expect(await screen.findByText("第 1 / 2 页")).toBeVisible();
+    const history = within(screen.getByRole("region", { name: "最近阅读" }));
+    const first = history.getByRole("heading", { name: "Reading passage 1" }).closest("li")!;
+    const second = history.getByRole("heading", { name: "Reading passage 2" }).closest("li")!;
+    expect(first.parentElement).toBe(second.parentElement);
+    expect(first).toHaveTextContent("无完整作答");
+    expect(first).not.toHaveTextContent(/0 个任务|未评价难度/);
+    expect(second).toHaveTextContent("完成 2 项，其中 1 项用过提示");
+    expect(second).toHaveTextContent("难度刚刚好");
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     expect(await screen.findByText("第 2 / 2 页")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "阅读练习" })).toBeVisible();
-    expect(screen.getByText("完整作答未用提示")).toBeVisible();
+    expect(history.getByRole("heading", { name: /^\d\d:\d\d$/ })).toBeVisible();
+    expect(history.getByText(/独立完成 2 项/)).toBeVisible();
   });
 
   it("keeps a resumable task on the home page and caches an immediate draft when leaving", async () => {
@@ -318,7 +369,7 @@ describe("learner home", () => {
     render(<LearnerHomePage />);
 
     expect(await screen.findByRole("button", { name: "继续阅读" })).toBeEnabled();
-    expect(screen.getByText(/已提交的进度会随账号恢复/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "继续阅读" })).toHaveAccessibleDescription(/已提交的进度会随账号恢复/);
 
     fireEvent.click(screen.getByRole("button", { name: "继续阅读" }));
     expect(screen.getByRole("heading", { name: "Cached Passage" })).toBeVisible();
@@ -335,9 +386,14 @@ describe("learner home", () => {
     expect(document.querySelector(".reading-trace-summary")).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "左侧阅读痕迹" })).not.toBeInTheDocument();
     expect(document.querySelector(".workspace-shell")).not.toHaveClass("annotation-mode-active");
-    fireEvent.click(screen.getByRole("button", { name: "这篇文章有帮助" }));
+    const positiveFeedback = screen.getByRole("button", { name: "这篇文章有帮助" });
+    const negativeFeedback = screen.getByRole("button", { name: "这篇文章没帮助" });
+    const feedbackExplanation = "每篇文章可评价一次，用于改进后续选材。";
+    expect(positiveFeedback).toHaveAccessibleDescription(feedbackExplanation);
+    expect(negativeFeedback).toHaveAccessibleDescription(feedbackExplanation);
+    fireEvent.click(positiveFeedback);
     expect(await screen.findByText("已记录：有帮助")).toBeVisible();
-    expect(screen.getByRole("button", { name: "这篇文章没帮助" })).toBeDisabled();
+    expect(negativeFeedback).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: /我的解释 · V1/ }), {
       target: { value: "My cached explanation." },
     });
@@ -438,9 +494,9 @@ describe("learner home", () => {
     fireEvent.click(screen.getByRole("button", { name: "复制邀请码" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("BINN-LOCAL"));
     expect(await screen.findByText("邀请码已复制。")).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "选中原文时的提示" })).toHaveAccessibleDescription(
-      "选中文字后，你可以决定是否立即看到提示。",
-    );
+    expect(screen.getByRole("combobox", { name: "选中原文时的提示" })).not.toHaveAccessibleDescription();
+    expect(screen.getByRole("button", { name: "复制邀请码" })).not.toHaveAccessibleDescription();
+    expect(screen.getByRole("checkbox", { name: "允许插入短练习" })).toHaveAccessibleDescription(/1–3 分钟.*可随时退出/);
     expect(screen.getByRole("button", { name: "保存偏好" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "撤销修改" })).not.toBeInTheDocument();
 
@@ -531,8 +587,9 @@ describe("learner home", () => {
     expect(screen.queryByRole("button", { name: "保存偏好" })).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
     fireEvent.click(retry);
-    expect(await screen.findByRole("combobox", { name: "选中原文时的提示" })).toHaveValue("quiet");
-    fireEvent.change(screen.getByRole("combobox", { name: "页面留白" }), { target: { value: "spacious" } });
+    expect(await screen.findByRole("combobox", { name: "选中原文时的提示" })).toHaveTextContent("只保留标记");
+    fireEvent.click(screen.getByRole("combobox", { name: "页面留白" }));
+    fireEvent.click(screen.getByRole("option", { name: "宽松" }));
     fireEvent.click(screen.getByRole("button", { name: "保存偏好" }));
     await waitFor(() => expect(writes).toEqual([{ ...serverState, reading_comfort: "spacious" }]));
     fireEvent.click(screen.getByRole("button", { name: "收起左侧导航" }));
@@ -581,7 +638,9 @@ describe("learner home", () => {
     const collectorSkin = await screen.findByRole("radio", { name: /海豹夏日乐园/ });
     expect(screen.queryByRole("group", { name: "典藏昼夜模式" })).not.toBeInTheDocument();
     fireEvent.click(collectorSkin);
-    expect(screen.getByRole("group", { name: "典藏昼夜模式" })).toBeVisible();
+    const preferenceMode = screen.getByRole("group", { name: "典藏昼夜模式" });
+    expect(preferenceMode).toBeVisible();
+    expect(within(preferenceMode).queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "保存偏好" }));
     await waitFor(() =>
       expect(JSON.parse(localStorage.getItem("pigfive:theme:v1") ?? "{}")).toMatchObject({
@@ -593,6 +652,11 @@ describe("learner home", () => {
 
     const modeGroup = screen.getByRole("group", { name: "典藏昼夜模式" });
     const dayComponentCount = document.querySelectorAll("button, input, select, textarea").length;
+    for (const button of within(modeGroup).getAllByRole("button")) {
+      expect(button).not.toHaveAccessibleDescription();
+      expect(button).not.toHaveAttribute("interestfor");
+      expect(button).not.toHaveAttribute("title");
+    }
     expect(within(modeGroup).queryByText("典藏昼夜")).not.toBeInTheDocument();
     expect(within(modeGroup).getByRole("button", { name: "白昼" })).toHaveAttribute(
       "aria-pressed",
@@ -631,6 +695,7 @@ describe("learner home", () => {
     const frame = assetNavigation.closest(".experience-frame");
     expect(frame).toHaveClass("training-frame");
 
+    expect(assetNavigation).not.toHaveAttribute("title");
     fireEvent.click(assetNavigation);
     expect(screen.getByRole("heading", { name: "学习资产", level: 1 })).toBeVisible();
     expect(frame).toHaveClass("training-frame");
@@ -640,6 +705,7 @@ describe("learner home", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "收起左侧导航" }));
     expect(frame).toHaveClass("nav-collapsed");
+    expect(assetNavigation).toHaveAttribute("title", "学习资产");
     expect(screen.getByRole("button", { name: "展开左侧导航" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "新增资产" }));
@@ -911,10 +977,12 @@ describe("learner home", () => {
     expect(screen.queryByRole("button", { name: "完成本次阅读" })).not.toBeInTheDocument();
   });
 
-  it("routes an unconfigured Obsidian queue action directly to setup", async () => {
+  it("opens Obsidian setup from the generation prompt and restores the goal after connecting", async () => {
+    let connected = false;
+    const submitted = vi.fn();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith("/session")) {
           return Response.json({
@@ -935,10 +1003,14 @@ describe("learner home", () => {
         }
         if (url.endsWith("/obsidian-plugin-status")) {
           return Response.json({
-            paired: false,
+            paired: connected,
             synced_context_count: 0,
-            last_synced_at: null,
+            last_synced_at: connected ? "2026-08-05T08:06:57Z" : null,
           });
+        }
+        if (url.endsWith("/training-materials/personalized")) {
+          submitted(JSON.parse(String(init?.body)));
+          return Response.json({ detail: "unavailable" }, { status: 503 });
         }
         if (url.endsWith("/obsidian-plugin-connections")) {
           return Response.json({
@@ -953,18 +1025,29 @@ describe("learner home", () => {
 
     render(<LearnerHomePage />);
 
-    const configureButton = await screen.findByRole("button", {
-      name: "去配置 Obsidian",
-    });
-    expect(screen.queryByRole("button", { name: /从 Obsidian 笔记生成新材料/ })).toBeNull();
-    fireEvent.click(configureButton);
+    const generate = await screen.findByRole("button", { name: "由 AI 生成阅读材料" });
+    fireEvent.click(generate);
+    const prompt = screen.getByRole("dialog", { name: "生成阅读材料" });
+    fireEvent.change(within(prompt).getByLabelText("练习目标（可选）"), { target: { value: "练习主旨判断" } });
+    expect(submitted).not.toHaveBeenCalled();
+    fireEvent.click(within(prompt).getByRole("button", { name: "去配置 Obsidian" }));
     expect(screen.getByRole("dialog", { name: "连接你的知识库" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "生成插件连接凭据" }));
     expect(
       await screen.findByText(/PigFive 地址: http:\/\/localhost:3000\/api\/learner/),
     ).toBeVisible();
+    connected = true;
     fireEvent.click(screen.getByRole("button", { name: "关闭 Obsidian 配置" }));
     expect(screen.getByRole("heading", { name: "学习资产", level: 1 })).toBeVisible();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "学习功能导航" })).getByRole("button", { name: "阅读首页" }));
+    const generateAfterSetup = await screen.findByRole("button", { name: "由 AI 生成阅读材料" });
+    expect(screen.queryByLabelText("练习目标（可选）")).not.toBeInTheDocument();
+    fireEvent.click(generateAfterSetup);
+    const afterSetup = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
+    expect(afterSetup.getByLabelText("练习目标（可选）")).toHaveValue("练习主旨判断");
+    expect(submitted).not.toHaveBeenCalled();
+    fireEvent.click(afterSetup.getByRole("button", { name: "开始生成" }));
+    await waitFor(() => expect(submitted).toHaveBeenCalledWith({ goal: "练习主旨判断", kinds: [] }));
   });
 
   it("starts stage progress at zero before any stage is completed", () => {

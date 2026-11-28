@@ -1,6 +1,7 @@
 "use client";
 
 import { createClientToken } from "../../shared/ui/client-id";
+import { ControlHint } from "../../shared/ui/control-hint";
 import { TemporaryTaskList } from "./temporary-task-panel";
 
 import type { ActiveTaskWorkspaceModel } from "./active-task-workspace-controller";
@@ -41,14 +42,19 @@ export function ActiveWorkspaceTemporaryPanel({ model }: { model: ActiveTaskWork
         onAdd={addTemporaryTask}
         intensiveSessions={intensiveSessions}
         onIntensiveTranslationChange={(sessionId, value) =>
-          updateIntensiveSession(sessionId, (current) => ({
-            ...current,
-            translation: value,
-            analysis: null,
-            analysisError: null,
-            followUps: [],
-            phase: current.phase === "review" ? "attempt" : current.phase,
-          }))
+          updateIntensiveSession(sessionId, (current) => {
+            if (current.phase === "analyzing" || current.translation === value) return current;
+            return {
+              ...current,
+              translation: value,
+              analysis: null,
+              analysisProgress: undefined,
+              analysisTiming: undefined,
+              analysisError: null,
+              followUps: [],
+              phase: "attempt",
+            };
+          })
         }
         onAnalyzeIntensive={(sessionId) => void analyzeIntensiveReading(sessionId)}
         onAskIntensiveFollowUp={(sessionId, target, question) =>
@@ -88,9 +94,7 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
     >
       <section className="anytime-notes" aria-labelledby="anytime-notes-title">
         <div className="workspace-panel-intro">
-          <p className="step-label">不必完整，也不计入进度</p>
           <h2 id="anytime-notes-title">随时记一点正在发生的思考</h2>
-          <p>记下一个疑问、一次转折或刚发现的规律。它不会提交为答案，也不会打断本步。</p>
         </div>
         <div className="workspace-note-entries" aria-label="本篇随时记">
           {workspaceNoteEntries.map((entry, index) => (
@@ -152,20 +156,26 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
             </button>
           ))}
         </div>
-        <label>
-          <span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">
             {activeWorkspaceNote?.anchor.scope === "span"
-              ? `选区随记：“${activeWorkspaceNote.anchor.textQuote}”`
+              ? "选区随记"
               : activeWorkspaceNote?.anchor.scope === "paragraph"
                 ? "段落随记"
                 : "我的本篇随想"}
           </span>
           <textarea
+            id="workspace-note-text"
+            aria-describedby={activeWorkspaceNote?.anchor.scope === "span" ? "workspace-note-quote workspace-note-hint" : "workspace-note-hint"}
             value={workspaceNote}
             onChange={(event) => updateWorkspaceNote(event.target.value)}
             placeholder="哪怕只记一个词、一条关系或一个没想通的问题，也可以。"
           />
         </label>
+        <ControlHint id="workspace-note-hint" htmlFor="workspace-note-text">随记不作为答案提交，也不计入本步进度。</ControlHint>
+        {activeWorkspaceNote?.anchor.scope === "span" ? (
+          <small id="workspace-note-quote">“{activeWorkspaceNote.anchor.textQuote}”</small>
+        ) : null}
         <div className="anytime-note-footer">
           <span aria-live="polite">
             {noteSaveState === "pending"

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import suppress
 from enum import StrEnum
 from functools import lru_cache
 from importlib.resources import files
@@ -111,38 +110,37 @@ def load_grammar_catalog() -> GrammarCatalog:
     return GrammarCatalog.model_validate(json.loads(resource.read_text(encoding="utf-8")))
 
 
+@lru_cache(maxsize=1)
+def _catalog_aliases() -> tuple[dict[str, str], dict[str, str]]:
+    # Index the static curriculum once. Learner queries and note text never enter the cache.
+    exact, embedded = {}, {}
+    for construction in load_grammar_catalog().constructions:
+        key = construction.construction_id
+        exact[normalize_grammar_alias(key)] = key
+        for alias in construction.aliases:
+            normalized = normalize_grammar_alias(alias)
+            exact[normalized] = key
+            if len(normalized) >= 5:
+                embedded[normalized] = key
+    return exact, embedded
+
+
 def resolve_construction_id(value: str) -> str:
     """Resolve only an exact canonical ID or reviewed legacy alias."""
-
-    normalized = normalize_grammar_alias(value)
-    for construction in load_grammar_catalog().constructions:
-        if normalized in {
-            normalize_grammar_alias(construction.construction_id),
-            *(normalize_grammar_alias(alias) for alias in construction.aliases),
-        }:
-            return construction.construction_id
-    raise ValueError(f"grammar_construction_unknown:{value}")
+    match = _catalog_aliases()[0].get(normalize_grammar_alias(value))
+    if match is None:
+        raise ValueError(f"grammar_construction_unknown:{value}")
+    return match
 
 
 def resolve_construction_from_text(*values: str) -> str | None:
     """Conservatively resolve organizer text; ambiguous or unknown input stays unresolved."""
-
-    exact: set[str] = set()
-    for value in values:
-        with suppress(ValueError):
-            exact.add(resolve_construction_id(value))
-    if exact:
-        return next(iter(exact)) if len(exact) == 1 else None
-
-    resolved: set[str] = set()
-    for value in values:
-        normalized = normalize_grammar_alias(value)
-        for construction in load_grammar_catalog().constructions:
-            for alias in construction.aliases:
-                normalized_alias = normalize_grammar_alias(alias)
-                if len(normalized_alias) >= 5 and normalized_alias in normalized:
-                    resolved.add(construction.construction_id)
-    return next(iter(resolved)) if len(resolved) == 1 else None
+    exact, embedded = _catalog_aliases()
+    texts = [normalize_grammar_alias(value) for value in values if value]
+    matches = {exact[text] for text in texts if text in exact}
+    if not matches:
+        matches = {key for alias, key in embedded.items() if any(alias in text for text in texts)}
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def normalize_grammar_alias(value: str) -> str:

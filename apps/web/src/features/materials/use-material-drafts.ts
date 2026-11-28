@@ -1,9 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { PersonalizedMaterialGenerationInput } from "../../shared/api/api";
 import type { LearningAssetInput } from "./learning-assets-storage";
 
 export const DEFAULT_IMPORT_GOAL = "理解文章并练习原文证据定位";
+
+export function useMaterialGenerationDraft() {
+  return {
+    goal: useState(""),
+    kinds: useState<PersonalizedMaterialGenerationInput["kinds"]>([]),
+  };
+}
 
 export function useArticleImportDraft() {
   return {

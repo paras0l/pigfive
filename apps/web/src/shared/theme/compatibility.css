@@ -61,7 +61,6 @@
     .summary-findings,
     .completion-card,
     .stage-rest-card,
-    .wrapup-shell,
     .paused-panel
   ) {
   border-color: var(--theme-line);
@@ -79,7 +78,6 @@
   :is(
     .asset-group-tabs button,
     .asset-kind-list > button,
-    .workspace-tabs button,
     .asset-star-filter,
     .annotation-types button
   ) {
@@ -91,7 +89,6 @@
   :is(
     .asset-group-tabs button.selected,
     .asset-kind-list > button:is(:hover, .selected),
-    .workspace-tabs button[aria-selected="true"],
     .asset-star-filter.selected
   ) {
   border-color: var(--theme-line-strong);
@@ -101,7 +98,7 @@
 
 [data-ui-anchor="app-shell"]
   :is(
-    .asset-search,
+    .asset-search input,
     .asset-form-grid input,
     .asset-form-grid select,
     .asset-form-grid textarea,
@@ -109,7 +106,7 @@
     .response-editor textarea,
     .annotation-composer textarea,
     .temporary-task-item-body textarea,
-    .context-locator
+    .context-locator input
   ) {
   border-color: var(--theme-line-strong);
   border-radius: var(--theme-control-radius);

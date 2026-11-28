@@ -1,0 +1,152 @@
+{
+  "status": 201,
+  "material_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+  "run": {
+    "workflow_run_id": "workflow_run_41a2d65ac386429eb413105f09bbfdc1",
+    "run_kind": "practice",
+    "predecessor_run_id": null,
+    "lifecycle": "running",
+    "stage": "matched_reading",
+    "version": 1,
+    "current_task_id": "task_19635671294d428983530c3054b09954",
+    "task_refs": [
+      {
+        "task_id": "task_19635671294d428983530c3054b09954",
+        "role": "matched_reading",
+        "task_type": "matched_reading",
+        "content_version_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+        "completed": false,
+        "completed_task_version": null,
+        "highest_hint_level": null,
+        "ended_early": false
+      }
+    ],
+    "match_decisions": [
+      {
+        "decision_id": "match_decision_63297d58d44840dc8d3d7afdffc00b62",
+        "selected_content_version_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+        "policy_version": "learner_selected_personalized_reading_v1",
+        "conservative": true,
+        "reason_codes": [
+          "learner_selected_queue_material",
+          "personalized_reading_agent_generated",
+          "existing_reading_lab_reused"
+        ]
+      }
+    ],
+    "difficulty_feedback_status": "pending",
+    "difficulty_rating": null,
+    "next_task_placeholder_id": null,
+    "completion_gaps": [
+      "matched_reading_completed",
+      "difficulty_feedback_or_explicit_skip",
+      "next_task_placeholder",
+      "run_not_in_wrap_up"
+    ],
+    "created_at": "2026-11-27T18:30:13.537362Z",
+    "updated_at": "2026-11-27T18:30:13.537362Z",
+    "replayed": false
+  },
+  "task_id": "task_19635671294d428983530c3054b09954",
+  "material": {
+    "content_type": "matched_reading",
+    "content_version_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+    "title": "The Quiet Shopkeeper",
+    "paragraphs": [
+      {
+        "paragraph_id": "personalized_p_01",
+        "text": "In the small town, every shop had its own rhythm. The baker opened early while the postmaster closed just after noon. Though many customers preferred the morning light, they often returned in the late afternoon."
+      },
+      {
+        "paragraph_id": "personalized_p_02",
+        "text": "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil. He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore. The town needed someone who understood both the mechanics and the stories behind each item."
+      },
+      {
+        "paragraph_id": "personalized_p_03",
+        "text": "A young girl once asked him to repair her favorite pencil sharpener. She described the jammed gears with great detail, though she still needed help turning the handle herself. Mr. Henderson watched patiently until she learned the motion on her own."
+      },
+      {
+        "paragraph_id": "personalized_p_04",
+        "text": "Later that day, a father arrived with a heavy suitcase and two children. His shift ended at seven, yet he managed to catch the bus home after collecting his daughter. He rarely stayed longer than twenty minutes under the new timetable rules."
+      },
+      {
+        "paragraph_id": "personalized_p_05",
+        "text": "Mr. Henderson noticed this pattern and adjusted his opening hours slightly. Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+      }
+    ],
+    "allowed_annotations": [
+      "vocabulary",
+      "grammar",
+      "claim",
+      "evidence",
+      "logic",
+      "uncertain",
+      "reusable_expression"
+    ],
+    "question": {
+      "question_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_01",
+      "question_type": "main_idea",
+      "difficulty_tier": "standard",
+      "prompt": "How does the first paragraph set up the contrast between customer preferences and shopkeeper actions?",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "It states that most customers prefer morning light but often return in the late afternoon."
+        },
+        {
+          "option_id": "B",
+          "text": "It mentions that the baker opens early while the postmaster closes just after noon."
+        },
+        {
+          "option_id": "C",
+          "text": "It describes how Mr. Henderson rarely works on his own account anymore."
+        }
+      ]
+    },
+    "question_count": 3,
+    "grammar_challenge": {
+      "challenge_id": "training_material_f8222dcd0af643be893f10d7ef693e03_grammar_01",
+      "construction_id": "clause.adverbial.concession.although.v1",
+      "construction_title": "although 让步从句",
+      "selection_reason_codes": [
+        "catalog_priority_without_existing_evidence"
+      ],
+      "tested_facet": "meaning",
+      "status": "pending",
+      "attempt_count": 0,
+      "hint_revealed": false,
+      "error_type": null,
+      "hint": null,
+      "answer": null,
+      "task_kind": "relation_choice",
+      "prompt": "What relation or function does 'although' express in this sentence?",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "It concedes a fact before asserting a counter-expectation."
+        },
+        {
+          "option_id": "B",
+          "text": "It presents a cause or reason for the main proposition."
+        },
+        {
+          "option_id": "C",
+          "text": "It locates one event relative to another time or event."
+        },
+        {
+          "option_id": "D",
+          "text": "It sets the condition under which the main proposition holds."
+        }
+      ]
+    },
+    "material_feedback": null
+  },
+  "workspace_http": 200,
+  "same_workspace": true,
+  "trial_answer": {
+    "http": 200,
+    "question_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_01",
+    "option_id": "A",
+    "persisted": true
+  }
+}

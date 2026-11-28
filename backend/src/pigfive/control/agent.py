@@ -25,7 +25,7 @@ _PROJECT_KEY = "pigfive"
 _OPERATOR = "local_operator"
 # Both registries execute through ToolExecutor with SqlAlchemyToolPolicyPort.
 _TOOL_SPECS = {spec.name: spec for spec in (*runtime_registry.list(), *measurement_registry.list())}
-_SKILLS = build_learning_skill_registry(runtime_registry).catalog()
+SKILL_CATALOG = build_learning_skill_registry(runtime_registry).catalog()
 
 
 class ToolPolicyView(BaseModel):
@@ -163,7 +163,7 @@ async def agent() -> AgentView:
         assessment_execution_mode=settings.level_assessment_execution_mode,
         tools=tool_views,
         prompts=prompt_views,
-        skills=[SkillView.model_validate(skill.model_dump()) for skill in _SKILLS],
+        skills=[SkillView.model_validate(skill.model_dump()) for skill in SKILL_CATALOG],
     )
 
 

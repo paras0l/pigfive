@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -14,10 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from pigfive.agent.memory.memory_text_analysis import (
     ANALYZER_VERSION,
     analyze_memory_text,
+    curriculum_token,
     lexical_overlap,
 )
+from pigfive.agent.memory.study_retrieval import evidence_rows
 from pigfive.integrations.obsidian.source_revision_service import security_generation
 from pigfive.persistence import tables
+from pigfive.reading.grammar_ontology import resolve_construction_from_text
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +38,7 @@ class RetrievalCandidate:
     updated_at: datetime
     relevance: float
     reason_codes: tuple[str, ...]
+    evidence_kind: str = "reviewed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,56 +59,104 @@ async def retrieve_factual_memories(
     recently_used_ids: frozenset[str],
     limit: int,
     eligible_asset_ids: frozenset[str] | None = None,
+    preferred_construction: str | None = None,
+    include_notes: bool = True,
 ) -> MemoryPacket:
     """Run Eligibility → Relevance → Scheduling → Selection on the full eligible corpus."""
     generation = await security_generation(connection, learner_id)
-    eligible = await _eligible_rows(connection, learner_id=learner_id, kinds=kinds)
-    analyzed_query = analyze_memory_text(query_text)
-    relevance_candidates: list[RetrievalCandidate] = []
-    due_intent = _is_due_intent(analyzed_query.normalized)
-    for row in eligible:
-        if eligible_asset_ids is not None and str(row["asset_id"]) not in eligible_asset_ids:
-            continue
-        document_tokens = tuple(str(token) for token in row["search_tokens"])
-        relevance = lexical_overlap(analyzed_query, document_tokens)
-        exact_key = analyzed_query.normalized == str(row["canonical_key"]).casefold()
-        if exact_key:
-            relevance = max(relevance, 1.0)
-        if analyzed_query.tokens and relevance <= 0 and not due_intent:
-            continue
-        reasons = ["eligible", "lexical_exact" if relevance else "review_due_lane"]
-        if exact_key:
-            reasons.append("canonical_key_exact")
-        if str(row["assertion_version_id"]) in recently_used_ids:
-            reasons.append("recently_used")
-            relevance -= 0.15
-        relevance_candidates.append(
-            RetrievalCandidate(
-                assertion_version_id=str(row["assertion_version_id"]),
-                assertion_id=str(row["assertion_id"]),
-                asset_id=str(row["asset_id"] or row["assertion_id"]),
-                source_stream_id=str(row["source_stream_id"]),
-                source_revision_id=str(row["source_revision_id"]),
-                grant_version=int(row["grant_version"]),
-                kind=str(row["knowledge_kind"]),
-                title=str(row["title"]),
-                claim=str(row["claim"]),
-                source_key=str(row["source_key"]),
-                updated_at=row["observed_at"],
-                relevance=relevance,
-                reason_codes=tuple(reasons),
+    analyzed_query = analyze_memory_text(
+        query_text, construction_id=resolve_construction_from_text(query_text)
+    )
+    generic = _is_due_intent(analyzed_query.normalized) or analyzed_query.normalized in {
+        "",
+        "巩固阅读理解",
+        "练习英语阅读与语法",
+        "read english in context",
+    }
+    eligible = await evidence_rows(
+        connection,
+        learner_id,
+        kinds=kinds,
+        search_terms=() if generic else analyzed_query.tokens,
+        eligible_assets=eligible_asset_ids,
+        include_notes=include_notes,
+    )
+    grammar = tables.learner_grammar_states
+    weak_concepts = set(
+        await connection.scalars(
+            sa.select(grammar.c.construction_id)
+            .where(
+                grammar.c.learner_id == learner_id,
+                grammar.c.evidence_count > 0,
+                grammar.c.status.in_(("developing", "supported", "evidence_conflict")),
             )
+            .distinct()
         )
+    )
+    weak_tokens = {curriculum_token(key) for key in weak_concepts}
+    preferred_token = curriculum_token(preferred_construction) if preferred_construction else None
+    now = datetime.now(UTC)
+    relevance_candidates = []
+    for row in eligible:
+        score = lexical_overlap(analyzed_query, tuple(row["search_tokens"]))
+        exact = analyzed_query.normalized == row["topic_key"].casefold()
+        if not generic and not exact and score <= 0:
+            continue
+        reasons = ["eligible", "goal_match" if not generic else "review_schedule"]
+        if exact:
+            score = max(1.0, score)
+            reasons.append("canonical_key_exact")
+        terms = set(row["search_tokens"])
+        if (
+            generic
+            and preferred_construction
+            and (row["topic_key"] == preferred_construction or preferred_token in terms)
+        ):
+            score += 0.25
+            reasons.append("training_target")
+        if (
+            row["topic_key"] in weak_concepts
+            or not weak_tokens.isdisjoint(terms)
+            or (
+                row["evidence_count"]
+                and row["evidence_status"] in {"developing", "hinted_usable", "evidence_conflict"}
+            )
+        ):
+            score += 0.35
+            reasons.append("learning_evidence")
+        if row["next_review_at"] is not None and row["next_review_at"] <= now:
+            score += 0.2
+            reasons.append("review_due")
+        if row["memory_id"] in recently_used_ids:
+            score -= 0.15
+            reasons.append("recently_used")
+        relevance_candidates.append(_candidate(row, score, tuple(reasons)))
     relevance_candidates.sort(
         key=lambda item: (
             item.relevance,
             item.updated_at.timestamp(),
             item.assertion_version_id,
+            item.source_revision_id,
         ),
         reverse=True,
     )
-    top_n = tuple(relevance_candidates[:20])
-    selected = tuple(top_n[:limit])
+    # One accepted assertion can have several independent supports.
+    unique: dict[str, RetrievalCandidate] = {}
+    for candidate in relevance_candidates:
+        unique.setdefault(candidate.assertion_version_id, candidate)
+    top_n = tuple(list(unique.values())[:20])
+    # Give different notes a chance to contribute before filling unused places.
+    per_stream: dict[str, int] = {}
+    first_pass, overflow = [], []
+    for candidate in top_n:
+        count = per_stream.get(candidate.source_stream_id, 0)
+        if candidate.evidence_kind == "learner_note" and count >= 2:
+            overflow.append(candidate)
+        else:
+            first_pass.append(candidate)
+        if candidate.evidence_kind == "learner_note":
+            per_stream[candidate.source_stream_id] = count + 1
+    selected = tuple((first_pass + overflow)[:limit])
     retrieval_run_id = UUID(sha256(f"memory-retrieval:{invocation_key}".encode()).hexdigest()[:32])
     await _record_trace(
         connection,
@@ -128,80 +180,37 @@ async def revalidate_memory_packet(
     connection: AsyncConnection,
     packet: MemoryPacket,
 ) -> tuple[RetrievalCandidate, ...]:
-    """Fail closed at the last controllable DB boundary before a model call."""
-    if await security_generation(connection, packet.learner_id) != packet.security_generation:
-        return ()
     if not packet.candidates:
         return ()
-    valid_rows = (
-        (
-            await connection.execute(
-                sa.select(
-                    tables.memory_assertion_versions.c.assertion_version_id,
-                    tables.memory_source_revisions.c.source_revision_id,
-                    tables.source_purpose_grants.c.version.label("grant_version"),
-                )
-                .join(
-                    tables.memory_assertions,
-                    tables.memory_assertions.c.current_accepted_version_id
-                    == tables.memory_assertion_versions.c.assertion_version_id,
-                )
-                .join(
-                    tables.memory_assertion_supports,
-                    sa.and_(
-                        tables.memory_assertion_supports.c.assertion_version_id
-                        == tables.memory_assertion_versions.c.assertion_version_id,
-                        tables.memory_assertion_supports.c.stance == "SUPPORT",
-                    ),
-                )
-                .join(
-                    tables.memory_source_revisions,
-                    tables.memory_source_revisions.c.source_revision_id
-                    == tables.memory_assertion_supports.c.source_revision_id,
-                )
-                .join(
-                    tables.memory_source_streams,
-                    sa.and_(
-                        tables.memory_source_streams.c.source_stream_id
-                        == tables.memory_source_revisions.c.source_stream_id,
-                        tables.memory_source_streams.c.retrievable_head_revision_id
-                        == tables.memory_source_revisions.c.source_revision_id,
-                        tables.memory_source_streams.c.tombstoned_at.is_(None),
-                    ),
-                )
-                .join(
-                    tables.source_purpose_grants,
-                    sa.and_(
-                        tables.source_purpose_grants.c.source_stream_id
-                        == tables.memory_source_streams.c.source_stream_id,
-                        tables.source_purpose_grants.c.purpose == "recall_to_agent",
-                        tables.source_purpose_grants.c.active.is_(True),
-                    ),
-                )
-                .where(
-                    tables.memory_assertion_versions.c.learner_id == packet.learner_id,
-                    tables.memory_assertion_versions.c.lifecycle == "ACCEPTED",
-                    tables.memory_assertion_versions.c.assertion_version_id.in_(
-                        [item.assertion_version_id for item in packet.candidates]
-                    ),
-                )
-            )
-        )
-        .mappings()
-        .all()
+    rows = await evidence_rows(
+        connection,
+        packet.learner_id,
+        pinned_ids=[c.assertion_version_id for c in packet.candidates],
     )
-    valid = {
-        (
-            str(row["assertion_version_id"]),
-            str(row["source_revision_id"]),
-            int(row["grant_version"]),
-        )
-        for row in valid_rows
-    }
+    valid = {(r["memory_id"], r["source_revision_id"], r["grant_version"]) for r in rows}
     return tuple(
-        item
-        for item in packet.candidates
-        if (item.assertion_version_id, item.source_revision_id, item.grant_version) in valid
+        c
+        for c in packet.candidates
+        if (c.assertion_version_id, c.source_revision_id, c.grant_version) in valid
+    )
+
+
+def _candidate(row: sa.RowMapping, score: float, reasons: tuple[str, ...]) -> RetrievalCandidate:
+    return RetrievalCandidate(
+        assertion_version_id=row["memory_id"],
+        assertion_id=row["assertion_id"],
+        asset_id=row["asset_id"],
+        source_stream_id=row["source_stream_id"],
+        source_revision_id=row["source_revision_id"],
+        grant_version=row["grant_version"],
+        kind=row["knowledge_kind"],
+        title=row["display_title"],
+        claim=row["claim"],
+        source_key=row["source_key"],
+        updated_at=row["observed_at"],
+        relevance=score,
+        reason_codes=reasons,
+        evidence_kind=row["evidence_kind"],
     )
 
 
@@ -261,151 +270,58 @@ async def load_and_revalidate_selection(
     )
     if run is None:
         return None
-    selected_ids = list(
-        await connection.scalars(
-            sa.select(tables.memory_retrieval_items.c.assertion_version_id)
-            .where(
-                tables.memory_retrieval_items.c.retrieval_run_id == run["retrieval_run_id"],
-                tables.memory_retrieval_items.c.stage == "SELECTED",
-            )
-            .order_by(tables.memory_retrieval_items.c.rank)
-        )
-    )
-    if selected_ids != assertion_version_ids:
-        return None
-    eligible = await _eligible_rows(connection, learner_id=learner_id, kinds=frozenset())
-    eligible_by_id = {str(row["assertion_version_id"]): row for row in eligible}
-    candidates: list[RetrievalCandidate] = []
-    for version_id in assertion_version_ids:
-        row = eligible_by_id.get(version_id)
-        if row is None:
-            return None
-        candidates.append(
-            RetrievalCandidate(
-                assertion_version_id=version_id,
-                assertion_id=str(row["assertion_id"]),
-                asset_id=str(row["asset_id"] or row["assertion_id"]),
-                source_stream_id=str(row["source_stream_id"]),
-                source_revision_id=str(row["source_revision_id"]),
-                grant_version=int(row["grant_version"]),
-                kind=str(row["knowledge_kind"]),
-                title=str(row["title"]),
-                claim=str(row["claim"]),
-                source_key=str(row["source_key"]),
-                updated_at=row["observed_at"],
-                relevance=0,
-                reason_codes=("async_revalidated",),
-            )
-        )
-    packet = MemoryPacket(
-        retrieval_run_id=run["retrieval_run_id"],
-        learner_id=learner_id,
-        security_generation=int(run["security_generation"]),
-        candidates=tuple(candidates),
-    )
-    valid = await revalidate_memory_packet(connection, packet)
-    if len(valid) != len(candidates):
-        return None
-    return packet, valid
-
-
-async def _eligible_rows(
-    connection: AsyncConnection,
-    *,
-    learner_id: str,
-    kinds: frozenset[str],
-) -> list[sa.RowMapping]:
-    filters: list[sa.ColumnElement[bool]] = [
-        tables.memory_assertion_versions.c.learner_id == learner_id,
-        tables.memory_assertion_versions.c.lifecycle == "ACCEPTED",
-        tables.memory_source_revisions.c.learner_id == learner_id,
-        tables.memory_source_revisions.c.revision_status == "OBSERVED",
-        tables.memory_source_streams.c.learner_id == learner_id,
-        tables.memory_source_streams.c.tombstoned_at.is_(None),
-        tables.source_purpose_grants.c.learner_id == learner_id,
-        tables.source_purpose_grants.c.purpose == "recall_to_agent",
-        tables.source_purpose_grants.c.active.is_(True),
-        tables.assertion_search_index.c.analyzer_version == ANALYZER_VERSION,
-    ]
-    if kinds:
-        filters.append(tables.memory_assertion_versions.c.knowledge_kind.in_(kinds))
-    return list(
+    items = tables.memory_retrieval_items
+    selected = (
         (
             await connection.execute(
-                sa.select(
-                    tables.memory_assertions.c.assertion_id,
-                    tables.memory_assertion_versions.c.assertion_version_id,
-                    tables.memory_assertion_versions.c.knowledge_kind,
-                    tables.memory_assertion_versions.c.canonical_key,
-                    tables.memory_assertion_versions.c.title,
-                    tables.memory_assertion_versions.c.claim,
-                    tables.assertion_search_index.c.search_tokens,
-                    tables.memory_source_streams.c.source_stream_id,
-                    tables.memory_source_revisions.c.source_revision_id,
-                    tables.memory_source_revisions.c.source_key,
-                    tables.memory_source_revisions.c.observed_at,
-                    tables.obsidian_learning_context.c.asset_id,
-                    tables.source_purpose_grants.c.version.label("grant_version"),
+                sa.select(items)
+                .where(
+                    items.c.retrieval_run_id == run["retrieval_run_id"],
+                    items.c.stage == "SELECTED",
                 )
-                .select_from(tables.assertion_search_index)
-                .join(
-                    tables.memory_assertion_versions,
-                    tables.memory_assertion_versions.c.assertion_version_id
-                    == tables.assertion_search_index.c.assertion_version_id,
-                )
-                .join(
-                    tables.memory_assertions,
-                    tables.memory_assertions.c.current_accepted_version_id
-                    == tables.memory_assertion_versions.c.assertion_version_id,
-                )
-                .join(
-                    tables.memory_assertion_supports,
-                    sa.and_(
-                        tables.memory_assertion_supports.c.assertion_version_id
-                        == tables.memory_assertion_versions.c.assertion_version_id,
-                        tables.memory_assertion_supports.c.stance == "SUPPORT",
-                    ),
-                )
-                .join(
-                    tables.memory_source_revisions,
-                    tables.memory_source_revisions.c.source_revision_id
-                    == tables.memory_assertion_supports.c.source_revision_id,
-                )
-                .join(
-                    tables.memory_source_streams,
-                    sa.and_(
-                        tables.memory_source_streams.c.source_stream_id
-                        == tables.memory_source_revisions.c.source_stream_id,
-                        tables.memory_source_streams.c.retrievable_head_revision_id
-                        == tables.memory_source_revisions.c.source_revision_id,
-                    ),
-                )
-                .join(
-                    tables.source_purpose_grants,
-                    sa.and_(
-                        tables.source_purpose_grants.c.source_stream_id
-                        == tables.memory_source_streams.c.source_stream_id,
-                        tables.source_purpose_grants.c.purpose == "recall_to_agent",
-                    ),
-                )
-                .outerjoin(
-                    tables.obsidian_learning_context,
-                    sa.and_(
-                        tables.obsidian_learning_context.c.learner_id
-                        == tables.memory_source_revisions.c.learner_id,
-                        tables.obsidian_learning_context.c.source_key
-                        == tables.memory_source_revisions.c.source_key,
-                        tables.obsidian_learning_context.c.content_hash
-                        == tables.memory_source_revisions.c.content_hash,
-                    ),
-                )
-                .where(*filters)
-                .distinct(tables.memory_assertion_versions.c.assertion_version_id)
+                .order_by(items.c.rank)
             )
         )
         .mappings()
         .all()
     )
+    requested = set(assertion_version_ids)
+    pins = [p for p in selected if p["assertion_version_id"] in requested]
+    if [p["assertion_version_id"] for p in pins] != assertion_version_ids:
+        return None
+    rows = await evidence_rows(connection, learner_id, pinned_ids=assertion_version_ids)
+    by_ref = {(r["memory_id"], r["source_revision_id"]): r for r in rows}
+    generation = await security_generation(connection, learner_id)
+    candidates = []
+    for pin in pins:
+        key = pin["assertion_version_id"]
+        row = by_ref.get((key, pin["source_revision_id"]))
+        if pin["source_revision_id"] is None:
+            # Pre-migration selections recorded only the exact support hash and learner epoch.
+            if generation != run["security_generation"]:
+                continue
+            row = next(
+                (
+                    r
+                    for r in rows
+                    if r["memory_id"] == key
+                    and _reference_hash(key, r["source_revision_id"]) == pin["reference_hash"]
+                ),
+                None,
+            )
+        elif row is not None and row["grant_version"] != pin["grant_version"]:
+            continue
+        if row is not None:
+            candidate = _candidate(row, 0.0, ("async_revalidated",))
+            if pin["asset_id"] is not None:
+                candidate = replace(candidate, asset_id=pin["asset_id"])
+            candidates.append(candidate)
+    packet = MemoryPacket(run["retrieval_run_id"], learner_id, generation, tuple(candidates))
+    return packet, packet.candidates
+
+
+def _reference_hash(version_id: str, revision_id: str) -> str:
+    return sha256(f"{version_id}:{revision_id}".encode()).hexdigest()
 
 
 async def _record_trace(
@@ -471,6 +387,9 @@ async def _insert_trace_item(
             rank=rank,
             reason_codes=list(candidate.reason_codes),
             reference_hash=reference_hash,
+            source_revision_id=candidate.source_revision_id,
+            grant_version=candidate.grant_version,
+            asset_id=candidate.asset_id,
             created_at=sa.func.now(),
         )
         .on_conflict_do_nothing(
@@ -480,8 +399,14 @@ async def _insert_trace_item(
 
 
 def _is_due_intent(normalized_query: str) -> bool:
-    markers = ("今天复习", "到期复习", "review due", "what should i review")
-    return any(marker in normalized_query for marker in markers)
+    return normalized_query.rstrip("?。.!").strip() in {
+        "今天复习",
+        "今天复习什么",
+        "到期复习",
+        "review due",
+        "what should i review",
+        "what should i review today",
+    }
 
 
 __all__ = [

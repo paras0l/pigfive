@@ -230,28 +230,30 @@ export function useWorkspaceViewProjection(context: WorkspaceViewProjectionConte
   const revisionEditorCollapsed = hasUnansweredIntervention && !showRevisionEditor;
   const showSubmittedAnswer = hasAttempt && (!hasUnansweredIntervention || revisionEditorCollapsed);
   const responseEditor = (
-    <label
+    <div
       className={`response-editor${showSubmittedAnswer ? " saved-response" : ""}`}
       data-ui-anchor="composer"
     >
-      <span>
-        我的解释 · V{showSubmittedAnswer ? task.attempts.length : task.attempts.length + 1}
-        <small>{"先说清判断与证据的关系"}</small>
-      </span>
-      <textarea
-        ref={responseRef}
-        value={text}
-        readOnly={showSubmittedAnswer}
-        disabled={isPending}
-        placeholder={"不要抄整句。用自己的话说明：这段原文为什么支持你的选择？"}
-        onCompositionStart={() => setIsComposing(true)}
-        onCompositionEnd={() => setIsComposing(false)}
-        onChange={(event) => {
-          setText(event.target.value);
-          setSaveState("pending");
-        }}
-      />
-    </label>
+      <label className="pigfive-floating-field">
+        <span className="floating-label">
+          我的解释 · V{showSubmittedAnswer ? task.attempts.length : task.attempts.length + 1}
+        </span>
+        <textarea
+          id="response-editor-text"
+          ref={responseRef}
+          value={text}
+          readOnly={showSubmittedAnswer}
+          disabled={isPending}
+          placeholder={"不要抄整句。用自己的话说明：这段原文为什么支持你的选择？"}
+          onCompositionStart={() => setIsComposing(true)}
+          onCompositionEnd={() => setIsComposing(false)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setSaveState("pending");
+          }}
+        />
+      </label>
+    </div>
   );
 
   const reviewAnnotation = (annotationId: string) => {

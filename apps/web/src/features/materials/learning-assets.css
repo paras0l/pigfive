@@ -360,3 +360,12 @@
     translate: 0 -0.125rem;
   }
 }
+
+.asset-study-topics {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.65rem;
+}
+.asset-study-topics summary { cursor: pointer; font-weight: 600; }
+.asset-study-topics details { margin-block: 0.75rem; }
+.asset-study-topics blockquote { margin: 0.3rem 0 0.8rem; overflow-wrap: anywhere; }

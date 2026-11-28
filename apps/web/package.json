@@ -14,8 +14,10 @@
   "dependencies": {
     "@ag-ui/core": "1.0.5",
     "@chenglou/pretext": "0.0.8",
+    "@oddbird/popover-polyfill": "0.7.3",
     "@phosphor-icons/react": "^2.1.10",
     "eventsource-parser": "3.0.6",
+    "interestfor": "1.0.14",
     "next": "16.2.10",
     "react": "19.2.7",
     "react-dom": "19.2.7",

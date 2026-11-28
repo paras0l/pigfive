@@ -58,6 +58,8 @@ class ObsidianLearnerMemory:
                 learner_id=context.learner_id,
                 invocation_key=context.invocation_key,
                 query_text=query.text,
+                preferred_construction=query.preferred_construction,
+                include_notes=context.agent_name == "personalized_reading.generate",
                 kinds=query.kinds,
                 recently_used_ids=query.recently_used_memory_ids,
                 limit=query.limit,
@@ -66,7 +68,7 @@ class ObsidianLearnerMemory:
         records = tuple(
             MemoryRecord(
                 memory_id=item.assertion_version_id,
-                asset_id=item.assertion_id,
+                asset_id=item.asset_id,
                 provider=_PROVIDER,
                 kind=item.kind,
                 title=item.title,

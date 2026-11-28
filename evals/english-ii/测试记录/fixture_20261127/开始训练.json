@@ -1,0 +1,144 @@
+{
+  "status": 201,
+  "material_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+  "run": {
+    "workflow_run_id": "workflow_run_3ec8ac09a5a64a409c15d1c1567db5d2",
+    "run_kind": "practice",
+    "predecessor_run_id": null,
+    "lifecycle": "running",
+    "stage": "matched_reading",
+    "version": 1,
+    "current_task_id": "task_3d30760ba92a42a0be02d82c3cff79ba",
+    "task_refs": [
+      {
+        "task_id": "task_3d30760ba92a42a0be02d82c3cff79ba",
+        "role": "matched_reading",
+        "task_type": "matched_reading",
+        "content_version_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+        "completed": false,
+        "completed_task_version": null,
+        "highest_hint_level": null,
+        "ended_early": false
+      }
+    ],
+    "match_decisions": [
+      {
+        "decision_id": "match_decision_b9cf69a9686e4a6382220c95c2cd4831",
+        "selected_content_version_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+        "policy_version": "learner_selected_personalized_reading_v1",
+        "conservative": true,
+        "reason_codes": [
+          "learner_selected_queue_material",
+          "personalized_reading_agent_generated",
+          "existing_reading_lab_reused"
+        ]
+      }
+    ],
+    "difficulty_feedback_status": "pending",
+    "difficulty_rating": null,
+    "next_task_placeholder_id": null,
+    "completion_gaps": [
+      "matched_reading_completed",
+      "difficulty_feedback_or_explicit_skip",
+      "next_task_placeholder",
+      "run_not_in_wrap_up"
+    ],
+    "created_at": "2026-11-27T17:36:18.313701Z",
+    "updated_at": "2026-11-27T17:36:18.313701Z",
+    "replayed": false
+  },
+  "task_id": "task_3d30760ba92a42a0be02d82c3cff79ba",
+  "material": {
+    "content_type": "matched_reading",
+    "content_version_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+    "title": "A Second Look at Familiar Ideas",
+    "paragraphs": [
+      {
+        "paragraph_id": "personalized_p_01",
+        "text": "A learner may meet the same idea across very different settings. Recent notes about a familiar language pattern become more useful through testing in a new context instead of simple rereading."
+      },
+      {
+        "paragraph_id": "personalized_p_02",
+        "text": "Imagine a small research team changing its plan after an early result appears convincing. Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored."
+      },
+      {
+        "paragraph_id": "personalized_p_03",
+        "text": "The team does not discard earlier knowledge. Instead, the members transfer prior learning carefully, asking what still applies and what depends on the new situation. Deliberate comparison turns a remembered rule into a flexible reading skill."
+      }
+    ],
+    "allowed_annotations": [
+      "vocabulary",
+      "grammar",
+      "claim",
+      "evidence",
+      "logic",
+      "uncertain",
+      "reusable_expression"
+    ],
+    "question": {
+      "question_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_01",
+      "question_type": "detail_comprehension",
+      "difficulty_tier": "foundation",
+      "prompt": "What function does the opening paragraph serve in the passage?",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "It presents the final conclusion after all evidence is considered."
+        },
+        {
+          "option_id": "B",
+          "text": "It introduces the central situation developed by the later paragraphs."
+        },
+        {
+          "option_id": "C",
+          "text": "It adds an unrelated example that the passage immediately abandons."
+        }
+      ]
+    },
+    "question_count": 3,
+    "grammar_challenge": {
+      "challenge_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_grammar_01",
+      "construction_id": "clause.adverbial.concession.although.v1",
+      "construction_title": "although 让步从句",
+      "selection_reason_codes": [
+        "catalog_priority_without_existing_evidence"
+      ],
+      "tested_facet": "meaning",
+      "status": "pending",
+      "attempt_count": 0,
+      "hint_revealed": false,
+      "error_type": null,
+      "hint": null,
+      "answer": null,
+      "task_kind": "relation_choice",
+      "prompt": "What relation or function does 'Although' express in this sentence?",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "It presents a cause or reason for the main proposition."
+        },
+        {
+          "option_id": "B",
+          "text": "It concedes a fact before asserting a counter-expectation."
+        },
+        {
+          "option_id": "C",
+          "text": "It locates one event relative to another time or event."
+        },
+        {
+          "option_id": "D",
+          "text": "It sets the condition under which the main proposition holds."
+        }
+      ]
+    },
+    "material_feedback": null
+  },
+  "workspace_http": 200,
+  "same_workspace": true,
+  "trial_answer": {
+    "http": 200,
+    "question_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_01",
+    "option_id": "A",
+    "persisted": true
+  }
+}

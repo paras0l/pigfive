@@ -252,15 +252,19 @@ export function LearningExperience({
       });
   }, []);
 
+  const refreshPluginStatus = useCallback(() => {
+    setSyncPending(true);
+    setSyncLoadFailed(false);
+    void readPluginStatus();
+  }, [readPluginStatus]);
+
   const refreshLearningAssets = useCallback(() => {
     if (readingAssets.current) return;
     setAssetsPending(true);
-    setSyncPending(true);
-    setSyncLoadFailed(false);
     void readAssets();
-    void readPluginStatus();
+    refreshPluginStatus();
     void refreshVaultStatus();
-  }, [readAssets, readPluginStatus, refreshVaultStatus]);
+  }, [readAssets, refreshPluginStatus, refreshVaultStatus]);
 
   useEffect(() => {
     if (surface !== "assets") return;
@@ -364,7 +368,7 @@ export function LearningExperience({
     replaceWorkspace,
     replaceTask,
     reportError,
-    returnHome,
+    returnHome: restoreReadingHome,
     resumeTraining,
     captureLearningAsset,
     saveLearningAsset,
@@ -388,6 +392,11 @@ export function LearningExperience({
     trainingMaterials,
     workspace,
   });
+
+  function returnHome() {
+    refreshPluginStatus();
+    restoreReadingHome();
+  }
 
   if (!resumeChecked) {
     return (
@@ -416,6 +425,7 @@ export function LearningExperience({
         refreshVaultStatus,
         refreshLearningAssets,
         pluginSyncStatus,
+        refreshPluginStatus,
         syncPending,
         syncLoadFailed,
         configureObsidianRequested,

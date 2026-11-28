@@ -11,6 +11,8 @@ import {
 
 // Leave room for the API's capped tool execution and its final response.
 export const AGENT_TIMEOUT_MS = 305_000;
+// A constrained provider can run both modules and one repair in sequence.
+const INTENSIVE_AGENT_TIMEOUT_MS = 3 * AGENT_TIMEOUT_MS;
 
 export function requestsIntensiveSurface(body: string | undefined): boolean {
   if (!body) return false;
@@ -22,17 +24,53 @@ export function requestsIntensiveSurface(body: string | undefined): boolean {
   }
 }
 
+export function requestsIntensiveModules(body: string | undefined): boolean {
+  try {
+    return body !== undefined && JSON.parse(body)?.delivery === "modules";
+  } catch {
+    return false;
+  }
+}
+
+interface AgentStreamRequest {
+  threadId: string;
+  requestSignal: AbortSignal;
+  upstream: (signal: AbortSignal) => Promise<Response>;
+  intensiveAnalysis: boolean;
+}
+
+export async function forwardIntensiveAgentRun(options: AgentStreamRequest): Promise<Response> {
+  const abort = new AbortController();
+  const signal = AbortSignal.any([
+    options.requestSignal,
+    abort.signal,
+    AbortSignal.timeout(INTENSIVE_AGENT_TIMEOUT_MS),
+  ]);
+  const response = await options.upstream(signal).catch(() => null);
+  if (
+    response?.ok &&
+    response.headers.get("content-type")?.split(";")[0] === AG_UI_CONTENT_TYPE
+  ) {
+    return new Response(response.body, { headers: agentStreamHeaders() });
+  }
+  return streamLearnerAgentRun({
+    ...options,
+    upstream: async (fallbackSignal) => {
+      if (!response) throw new Error("Learner API unreachable");
+      fallbackSignal.addEventListener("abort", () => abort.abort(fallbackSignal.reason), {
+        once: true,
+      });
+      return response;
+    },
+  });
+}
+
 export function streamLearnerAgentRun({
   threadId,
   requestSignal,
   upstream,
   intensiveAnalysis,
-}: {
-  threadId: string;
-  requestSignal: AbortSignal;
-  upstream: (signal: AbortSignal) => Promise<Response>;
-  intensiveAnalysis: boolean;
-}): Response {
+}: AgentStreamRequest): Response {
   const runId = crypto.randomUUID();
   const abort = new AbortController();
   const signal = AbortSignal.any([
@@ -110,12 +148,14 @@ export function streamLearnerAgentRun({
     return encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
   }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": `${AG_UI_CONTENT_TYPE}; charset=utf-8`,
-      "Cache-Control": "no-cache, no-store, no-transform",
-      "X-Accel-Buffering": "no",
-      Vary: "Accept",
-    },
-  });
+  return new Response(stream, { headers: agentStreamHeaders() });
+}
+
+function agentStreamHeaders(): HeadersInit {
+  return {
+    "Content-Type": `${AG_UI_CONTENT_TYPE}; charset=utf-8`,
+    "Cache-Control": "no-cache, no-store, no-transform",
+    "X-Accel-Buffering": "no",
+    Vary: "Accept",
+  };
 }

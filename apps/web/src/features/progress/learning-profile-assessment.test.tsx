@@ -301,8 +301,7 @@ describe("learner level assessment profile", () => {
     expect(screen.getByText("这次变化正在人工核对")).toBeVisible();
     expect(screen.getByText("画像已根据新证据更新。")).toBeVisible();
     const readingStats = within(screen.getByRole("region", { name: "阅读统计" }));
-    expect(readingStats.getByText("累计独立作答")).toBeVisible();
-    expect(readingStats.getByText("83%")).toBeVisible();
+    expect(readingStats.getByText("累计独立作答").nextElementSibling).toHaveTextContent("83%");
     expect(readingStats.getByText("5 / 6 项未使用提示")).toBeVisible();
     expect(screen.queryByText(/checkpoint|Prompt|chain_of_thought|审计/)).not.toBeInTheDocument();
 
@@ -372,9 +371,8 @@ describe("learner level assessment profile", () => {
 
     const readingStats = within(screen.getByRole("region", { name: "阅读统计" }));
     expect(await readingStats.findByText("完成 0 项任务")).toBeVisible();
-    expect(readingStats.getByText("近 7 天已收尾的阅读")).toBeVisible();
-    expect(readingStats.getByText("累计收尾的阅读")).toBeVisible();
-    expect(readingStats.getAllByText("1 轮")).toHaveLength(2);
+    expect(readingStats.getByText("近 7 天已收尾的阅读").nextElementSibling).toHaveTextContent(/^1 轮$/);
+    expect(readingStats.getByText("累计收尾的阅读").nextElementSibling).toHaveTextContent("1 轮");
     expect(readingStats.getByText("暂无已完成的作答")).toBeVisible();
   });
 

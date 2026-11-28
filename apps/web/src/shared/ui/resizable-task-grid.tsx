@@ -158,6 +158,7 @@ export function ResizableTaskGrid({
           const bounds = gridRef.current.getBoundingClientRect();
           if (bounds.width <= 0) return;
           event.preventDefault();
+          pendingSplitRef.current = splitRef.current;
           dragRef.current = {
             pointerId: event.pointerId,
             left: bounds.left,

@@ -11,6 +11,9 @@ export { EventType };
 
 export const AG_UI_CONTENT_TYPE = "text/event-stream";
 export const INTENSIVE_SURFACE_EVENT = "binnagent.a2ui.surface";
+export const INTENSIVE_MODULE_EVENT = "binnagent.intensive.module";
+export const INTENSIVE_MODULE_DELIVERY_ENABLED =
+  process.env.NEXT_PUBLIC_INTENSIVE_READING_MODULES !== "0";
 
 export type LearnerAgentEvent =
   RunStartedEvent | RunFinishedEvent | RunErrorEvent | StateSnapshotEvent | CustomEvent;

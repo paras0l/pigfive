@@ -1,0 +1,847 @@
+{
+  "material": {
+    "material_id": "training_material_f01d3264ad9040fd874ec82985ac57d6",
+    "title": "正在生成个性化阅读",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "requested_goal": "考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+    "requested_kinds": [
+      "grammar",
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_1a02b9764d827e96c72c55f17c867237a71787c8",
+      "passage_2c3d5dcac60f051f92a95ca9ba247b1a43b5749b",
+      "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3",
+      "passage_57fa1b0debd2d23fed7af73b982e9fa6a49db16b",
+      "passage_2f6216534ea260407f3c66510d437f10fae8656f",
+      "passage_fd25c626c30c373dce7cab28ed6c055aed3b42a9"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": "automated_quality_review_rejected",
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_f01d3264ad9040fd874ec82985ac57d6",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 17:58:18.132823+00:00",
+    "updated_at": "2026-11-27 18:08:21.215994+00:00",
+    "paragraphs": [],
+    "question_bank": [],
+    "grammar_annotations": [],
+    "quality_reports": []
+  },
+  "view": {
+    "material_id": "training_material_f01d3264ad9040fd874ec82985ac57d6",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "failure_reason": "这份材料未通过质量审核。材料未进入训练。你可以重新准备。",
+    "generation_elapsed_ms": 603083,
+    "started_at": null,
+    "completed_at": "2026-11-27T18:08:21.215994Z",
+    "created_at": "2026-11-27T17:58:18.132823Z",
+    "updated_at": "2026-11-27T18:08:21.215994Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:58:18.132823+00:00",
+      "detail": {
+        "requested_kinds": [
+          "grammar",
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:58:18.258945+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:00:29.441257+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "question_contract_invalid",
+        "replaced_components": [
+          "question_bank"
+        ],
+        "article_content_hash": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:03:17.159772+00:00",
+      "detail": {
+        "revision": 1,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:06:45.250941+00:00",
+      "detail": {
+        "revision": 2,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:08:21.215994+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_f01d3264ad9040fd874ec82985ac57d6",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r0_v1",
+        "required_fix_count": 3
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:08:21.215994+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "9bf1b658b4ca58e5b66e4bb1e3f7593368b2e8888ae3959866438be977fa1a7c",
+        "request_hash": "1c45327a278d79ecf327163befe55daca0a143d72563293ec62a7fa4890d3f8a",
+        "invocation_key": "cf3d49522d056904264e60adecdc693a431b4e6179f3c60ae66b263a349a956c",
+        "graph_thread_id": "personalized-content:training_material_f01d3264ad9040fd874ec82985ac57d6",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r0_v1"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 18:08:21.215994+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_f01d3264ad9040fd874ec82985ac57d6",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r1_v1",
+        "required_fix_count": 5
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 18:08:21.215994+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "89caa1b6491452d5abfc956930814423fd30cbc9ebe41c75da177ecb1792a8aa",
+        "request_hash": "316b4aeab503677edc39f12327962e5d19408298f6539d157552926967e80f1d",
+        "invocation_key": "e7ac71e00392efc397199e4b61801a524ddd67778b50969605909aa3d215eb72",
+        "graph_thread_id": "personalized-content:training_material_f01d3264ad9040fd874ec82985ac57d6",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r1_v1"
+      }
+    },
+    {
+      "event_type": "semantic_review_rejected",
+      "stage": "rejected",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:08:21.215994+00:00",
+      "detail": {
+        "reason": "The reading material suffers from severe factual incoherence and logical gaps. The narrative contradicts itself regarding the library's closing time (7 PM vs 9 PM) and the father's ability to leave on time. Furthermore, the grammar question is flawed as it tests a word that appears identically in both correct and incorrect options, making it impossible to answer correctly based on the provided text.",
+        "exhausted": true,
+        "reason_code": "QUESTION_NOT_ANSWERABLE",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [
+          {
+            "scope": "question_bank",
+            "attempt": 1,
+            "summary": "The article presents a coherent narrative about library policy changes, but the exercises fail to ground answers in textual evidence. Question 1 asks for the function of the opening paragraph, yet the provided 'evidence_quote' is merely the first sentence of that paragraph, which does not prove its role as an introduction. Similarly, Question 2 relies on a verbatim quote from Paragraph 2, but the question asks about a 'source check,' implying a verification task that isn't supported by the text's structure (no cross-referencing or citation format is tested). The grammar exercise tests a sentence that contains no errors, making the 'incorrect_text' option nonsensical and failing to test error recognition. These issues violate the requirement for evidence grounding and create unanswerable or",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "question_bank[0].evidence_quote: Replace the evidence quote with the entire text of Paragraph 1 or a sentence that explicitly links the opening situation to the subsequent development described in later paragraphs.",
+              "question_bank[2].grammar_annotations[0]: Modify the sentence in 'incorrect_text' to contain a grammatical error (e.g., removing 'Although' or changing the conjunction) while keeping the meaning similar.",
+              "question_bank[1].prompt: Rephrase the question to ask about the location of the quote within the text structure (e.g., 'Where in the passage does this sentence appear?') rather than implying a source verification task."
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r0_v1"
+          },
+          {
+            "scope": "question_bank",
+            "attempt": 2,
+            "summary": "The content fails to meet the 'developing' level requirements due to severe difficulty misalignment and lack of textual evidence for answers. The reading text is a disjointed summary of policy changes with no clear narrative flow, while the questions rely on meta-discourse analysis rather than direct textual verification. Additionally, the grammar question contains a critical error where the correct answer matches an incorrect option text.",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "grammar_annotations[0].options[1].text: Ensure the correct answer text differs from all distractors and matches the intended grammatical function (concession).",
+              "question_bank[0].prompt: Rewrite questions to ask for explicit textual information (e.g., time, cause, contrast) that is directly present in the evidence quotes.",
+              "paragraphs[0].text: Rewrite the paragraphs to form a coherent story with clear cause-and-effect relationships and explicit connective phrases.",
+              "question_bank[2].prompt: Modify the question to ask for explicit information (e.g., 'What does the sentence say about families?') rather than implied conclusions.",
+              "question_bank[0].hints.h4: Align hints with the actual capabilities of the text; do not ask learners to infer functions that are not explicitly stated."
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_f01d3264ad9040fd874ec82985ac57d6_article_review_agent_r1_v1"
+          }
+        ],
+        "repair_attempts": 2
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "5bf4171c0d213582b293d8f0d8a503de372223ad6555e5c246b5e249b1aaf8d6"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "377245fc17cad3d2a4cda079507215759c81ef16971eb083b67b9468b01ffb78"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "9bf1b658b4ca58e5b66e4bb1e3f7593368b2e8888ae3959866438be977fa1a7c"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "89caa1b6491452d5abfc956930814423fd30cbc9ebe41c75da177ecb1792a8aa"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_fd25c626c30c373dce7cab28ed6c055aed3b42a9",
+      "source_key": "BinnAgentX/03-Reading/R19 Two Votes for One Courtyard.md",
+      "heading": "英文原文",
+      "quote": "The playground still led, this time by a smaller margin. The assistant accepted the outcome and volunteered to help choose a surface that a child in a wheelchair could use. Her original objection had concerned the strength of the committee's inference. Widening the invitation improved the grounds for a decision even though it did not replace the project that had originally won.",
+      "start_offset": 1502
+    },
+    {
+      "passage_id": "passage_1a02b9764d827e96c72c55f17c867237a71787c8",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "核对与复习",
+      "quote": "Although。主要判断是 the later closing time helped shift workers。",
+      "start_offset": 611
+    },
+    {
+      "passage_id": "passage_2c3d5dcac60f051f92a95ca9ba247b1a43b5749b",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "原句拆解",
+      "quote": "先括起 Although 到 nine。主句主语是 the final hour，谓语是 changed。what 引出的部分补足 changed 的宾语。",
+      "start_offset": 430
+    },
+    {
+      "passage_id": "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "英文原文",
+      "quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening. A father whose shift ended at seven could collect his daughter, choose two books and still catch the bus home. He rarely stayed longer than twenty minutes. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "start_offset": 714
+    },
+    {
+      "passage_id": "passage_57fa1b0debd2d23fed7af73b982e9fa6a49db16b",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "随文复习",
+      "quote": "[[G01 although 引导的让步状语从句|although 引导的让步状语从句]] · [[G02 whose 引导的所属关系定语从句|whose 引导的所属关系定语从句]]",
+      "start_offset": 2344
+    },
+    {
+      "passage_id": "passage_2f6216534ea260407f3c66510d437f10fae8656f",
+      "source_key": "BinnAgentX/03-Reading/R07 Who Has the Drill on Sunday.md",
+      "heading": "作答与复盘",
+      "quote": "> After six weeks more households had used the tool, though it had spent roughly the same number of hours outside the cupboard.",
+      "start_offset": 2190
+    }
+  ],
+  "usage": [
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1041,
+      "output_tokens": 381,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2212,
+      "output_tokens": 1529,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1854,
+      "output_tokens": 763,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2619,
+      "output_tokens": 1395,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1839,
+      "output_tokens": 1011,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2572,
+      "output_tokens": 1345,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1862,
+      "output_tokens": 1067,
+      "counting_method": "estimated"
+    }
+  ],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "revise"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 6,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 7,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 8,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 9,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 10,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 11,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 12,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 13,
+      "updated_channels": [
+        "graph_version",
+        "repair_attempts",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "rejected",
+      "repairs": 2,
+      "review": "revise"
+    }
+  ],
+  "graph_article": {
+    "title": "The Quiet Shift at the Library",
+    "paragraphs": [
+      "Many people assumed the library would remain closed after seven o'clock, yet the evening hours offered a surprising opportunity for latecomers. Although the official schedule listed nine as the closing time, this rule did not apply to families with young children who needed extra assistance.",
+      "A father whose shift ended at seven often arrived just before dusk to collect his daughter from school. He could choose two books and still catch the bus home without missing his transport. His brief presence had made the service look less valuable in the original count, but it actually added real utility for working parents.",
+      "The staff noticed that while few readers stayed until nine, the final hour changed what they could do earlier in the evening. Under the proposed timetable he would lose the entire visit, so the new policy allowed him to extend his stay by only twenty minutes.",
+      "This small adjustment improved the grounds for a decision even though it did not replace the project that had originally won. The playground still led, this time by a smaller margin, as families felt more supported during their commute."
+    ],
+    "focus_points": [
+      "The text uses 'although' to show contrast between the late closing time and its practical benefits.",
+      "Readers must identify that the main clause describes the change in behavior ('changed what they could do').",
+      "Evidence shows the father's specific situation (ending shift at seven) supports the argument for flexibility.",
+      "The phrase 'whose shift ended' correctly uses a relative clause to describe the father.",
+      "The conclusion emphasizes that minor changes can improve overall value despite not replacing original plans."
+    ],
+    "source_titles": [
+      "The Last Hour at the Library"
+    ],
+    "source_asset_ids": [
+      "asset_obs_d358986850c926d0fa77ddac"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 4,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].evidence_quote",
+          "explanation": "The evidence quote ('Many people assumed...') is only the first sentence of Paragraph 1. It does not provide sufficient context to prove that the paragraph serves as an 'introduction' (Option B). The full paragraph contains the contrast and the specific opportunity, which is needed to establish the function.",
+          "required_fix": "Replace the evidence quote with the entire text of Paragraph 1 or a sentence that explicitly links the opening situation to the subsequent development described in later paragraphs."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[2].grammar_annotations[0]",
+          "explanation": "The 'incorrect_text' provided is identical to the 'correct_text'. This makes it impossible for a learner to identify an error, violating the fundamental requirement of a grammar exercise.",
+          "required_fix": "Modify the sentence in 'incorrect_text' to contain a grammatical error (e.g., removing 'Although' or changing the conjunction) while keeping the meaning similar."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[1].prompt",
+          "explanation": "The question asks what a 'source check' shows, implying a verification of citation accuracy. However, the text does not present any citation format or cross-reference to verify. The answer is simply that the quote exists in Paragraph 2, which makes the 'source check' framing misleading.",
+          "required_fix": "Rephrase the question to ask about the location of the quote within the text structure (e.g., 'Where in the passage does this sentence appear?') rather than implying a source verification task."
+        }
+      ],
+      "summary": "The article presents a coherent narrative about library policy changes, but the exercises fail to ground answers in textual evidence. Question 1 asks for the function of the opening paragraph, yet the provided 'evidence_quote' is merely the first sentence of that paragraph, which does not prove its role as an introduction. Similarly, Question 2 relies on a verbatim quote from Paragraph 2, but the question asks about a 'source check,' implying a verification task that isn't supported by the text's structure (no cross-referencing or citation format is tested). The grammar exercise tests a sentence that contains no errors, making the 'incorrect_text' option nonsensical and failing to test error recognition. These issues violate the requirement for evidence grounding and create unanswerable or",
+      "limitations": [
+        "Evidence quotes do not support the specific functions asked in the reading comprehension questions.",
+        "The grammar exercise tests a correct sentence without providing an erroneous version, making it impossible to identify errors.",
+        "Question 2's premise of 'source checking' is not reflected in the text or options."
+      ]
+    },
+    {
+      "revision": 1,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 3,
+        "difficulty_alignment": 2,
+        "question_diversity": 3,
+        "hint_progression": 3,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "grammar_annotations[0].options[1].text",
+          "explanation": "The expected answer is 'B', but the text of option B ('It concedes a fact before asserting a counter-expectation') is identical to the correct_text field. This makes the question logically invalid and unverifiable.",
+          "required_fix": "Ensure the correct answer text differs from all distractors and matches the intended grammatical function (concession)."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].prompt",
+          "explanation": "The question asks for the 'local function' of a sentence based on meta-analysis ('establishes local situation'), but the text provides no explicit markers distinguishing this from other functions. The answer cannot be verified solely by reading the evidence.",
+          "required_fix": "Rewrite questions to ask for explicit textual information (e.g., time, cause, contrast) that is directly present in the evidence quotes."
+        },
+        {
+          "severity": "high",
+          "field_path": "paragraphs[0].text",
+          "explanation": "The text reads like a summary of a policy change rather than a cohesive narrative. It lacks clear transitions and context, making it difficult for learners to follow the argument or infer relationships.",
+          "required_fix": "Rewrite the paragraphs to form a coherent story with clear cause-and-effect relationships and explicit connective phrases."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[2].prompt",
+          "explanation": "The inference question asks about 'concluding implication' based on a sentence that explicitly states facts. The leap from fact to 'implication' is not supported by the text.",
+          "required_fix": "Modify the question to ask for explicit information (e.g., 'What does the sentence say about families?') rather than implied conclusions."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[0].hints.h4",
+          "explanation": "The hint instructs learners to 'Keep the answer within what the cited paragraph can establish,' but the question itself asks for something (local function) that cannot be established from the text alone.",
+          "required_fix": "Align hints with the actual capabilities of the text; do not ask learners to infer functions that are not explicitly stated."
+        },
+        {
+          "severity": "low",
+          "field_path": "question_bank[1].prompt",
+          "explanation": "The question asks about 'local reading role' which is vague. The options describe discourse roles (developing, title, recommendation) that are not clearly signaled in the text.",
+          "required_fix": "Replace abstract discourse terms with concrete textual features (e.g., 'provides an example', 'gives a detail')."
+        }
+      ],
+      "summary": "The content fails to meet the 'developing' level requirements due to severe difficulty misalignment and lack of textual evidence for answers. The reading text is a disjointed summary of policy changes with no clear narrative flow, while the questions rely on meta-discourse analysis rather than direct textual verification. Additionally, the grammar question contains a critical error where the correct answer matches an incorrect option text.",
+      "limitations": [
+        "The reading text lacks coherent narrative structure and logical progression, making it difficult to infer meaning beyond isolated sentences.",
+        "Questions require abstract reasoning about paragraph function rather than direct evidence from the text, violating the principle of answerability.",
+        "The grammar question has a fatal flaw where Option B is identical to the expected answer text, rendering the task impossible to validate.",
+        "Difficulty levels are inconsistent: questions range from foundation to advanced without corresponding scaffolding in the text.",
+        "Evidence grounding is weak as answers depend on interpreting 'local function' rather than explicit textual markers."
+      ]
+    },
+    {
+      "revision": 2,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 3,
+        "difficulty_alignment": 2,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "paragraphs.personalized_p_01.text",
+          "explanation": "The text states the library closes at nine, yet immediately claims families with young children can stay past seven. Later paragraphs imply a strict 7 PM cutoff for some contexts, creating a confusing and contradictory timeline that undermines factual coherence.",
+          "required_fix": "Establish a consistent closing time throughout the text or clarify the specific conditions under which the extended hours apply to avoid confusion."
+        },
+        {
+          "severity": "critical",
+          "field_path": "grammar_annotations[0].options",
+          "explanation": "The grammar question asks for the function of 'Although'. Both Option A ('cause') and Option B ('concession') are presented with the exact same text: 'It presents a cause or reason...'. This makes the question unanswerable as written.",
+          "required_fix": "Correct the text of one option to reflect a different grammatical function (e.g., change Option A to describe a condition or result)."
+        },
+        {
+          "severity": "high",
+          "field_path": "paragraphs.personalized_p_02.text",
+          "explanation": "The narrative logic is flawed: the father arrives 'just before dusk' (implying evening) to collect his daughter, but then claims he can catch a bus home. If the library closes at 7 PM and he arrives just before dusk, the timing of his departure from the library relative to his bus catch is ambiguous and potentially impossible depending on the definition of 'dusk'.",
+          "required_fix": "Clarify the timeline: specify exactly when he leaves the library or ensure the bus schedule aligns logically with his arrival time."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].public_explanation",
+          "explanation": "The explanation claims the evidence introduces a 'local situation', but the text explicitly contrasts an assumption (closed after 7) with reality (open until 9). The explanation fails to capture this contrast, which is central to the paragraph's meaning.",
+          "required_fix": "Rewrite the explanation to explicitly mention the contrast between the assumed closing time and the actual extended hours."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[2].prompt",
+          "explanation": "The inference question asks about the 'local role' of a sentence that discusses the 'playground'. The text does not mention a playground, only a library policy change. This creates a hallucination in the question itself.",
+          "required_fix": "Replace 'playground' with 'library service' or another concept actually present in the final paragraph to ensure the question is grounded in the text."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[1].evidence_quote",
+          "explanation": "The evidence quote ('A father whose shift ended at seven...') supports a specific scenario, but the paragraph discusses general benefits for 'working parents'. The question asks about the sentence's role in developing the 'paragraph's current point', which is vague given the disconnect between the specific example and the general claim.",
+          "required_fix": "Either provide evidence that directly supports the general claim or rephrase the question to focus on how the specific example illustrates a broader principle."
+        }
+      ],
+      "summary": "The reading material suffers from severe factual incoherence and logical gaps. The narrative contradicts itself regarding the library's closing time (7 PM vs 9 PM) and the father's ability to leave on time. Furthermore, the grammar question is flawed as it tests a word that appears identically in both correct and incorrect options, making it impossible to answer correctly based on the provided text.",
+      "limitations": [
+        "Factual contradictions between paragraphs regarding closing times and family logistics.",
+        "Grammar question design error where correct and incorrect options are identical strings.",
+        "Logical inconsistency in the father's ability to catch his bus after arriving at dusk.",
+        "Weak evidence grounding for questions that rely on inferred relationships not explicitly stated."
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "Consider this opening evidence — “Many people assumed the library would remain closed after seven o'clock, yet the evening hours offered a surprising opportunity for latecomers” — which description best matches its role in the opening paragraph?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It establishes the local situation or claim introduced in the opening.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It resolves the final issue after all supporting evidence is weighed.",
+            "error_mechanism": "assigns a final resolving function to opening evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It reverses an earlier position that the paragraph has already defended.",
+            "error_mechanism": "invents an earlier defended position inside the opening"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa",
+            "start": 0,
+            "end": 142,
+            "text_quote": "Many people assumed the library would remain closed after seven o'clock, yet the evening hours offered a surprising opportunity for latecomers"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this middle-paragraph evidence — “A father whose shift ended at seven often arrived just before dusk to collect his daughter from school” — which description of the sentence's local reasoning job is supported?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It develops the paragraph's current point with information the reader must consider.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It serves as the article title before the reading begins.",
+            "error_mechanism": "assigns a different discourse relationship to the evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It gives a final recommendation after the paragraph's discussion has ended.",
+            "error_mechanism": "assigns an unsupported local function to the evidence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa",
+            "start": 0,
+            "end": 102,
+            "text_quote": "A father whose shift ended at seven often arrived just before dusk to collect his daughter from school"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this final-paragraph evidence — “The playground still led, this time by a smaller margin, as families felt more supported during their commute.” — which conclusion about its local role is warranted?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It states the final paragraph's concluding implication.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It introduces a new topic unrelated to the final paragraph.",
+            "error_mechanism": "treats the closing implication as an unrelated topic"
+          },
+          {
+            "option_id": "C",
+            "text": "It repeats a supporting detail without drawing a local conclusion.",
+            "error_mechanism": "ignores the concluding role of the closing sentence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_04",
+            "source_version": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa",
+            "start": 126,
+            "end": 236,
+            "text_quote": "The playground still led, this time by a smaller margin, as families felt more supported during their commute."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_01",
+          "source_version": "22162e3499b57916bafda2063bb9fcfb187f574727bbd34cf7db978d143085aa",
+          "start": 144,
+          "end": 292,
+          "text_quote": "Although the official schedule listed nine as the closing time, this rule did not apply to families with young children who needed extra assistance."
+        }
+      }
+    ]
+  }
+}

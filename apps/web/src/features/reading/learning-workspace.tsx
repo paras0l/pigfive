@@ -55,7 +55,7 @@ function CompletedStageRest({
   const endedEarly = task?.state === "ended_early";
   useLayoutEffect(() => {
     const heading = headingRef.current;
-    heading?.scrollIntoView?.({ block: "start" });
+    heading?.scrollIntoView?.({ block: "nearest" });
     heading?.focus({ preventScroll: true });
   }, []);
 
@@ -106,43 +106,57 @@ function CompletedStageRest({
   return (
     <main className="stage-rest-shell">
       <section className="stage-rest-card" aria-labelledby="stage-rest-title" data-ui-anchor="card">
-        <h1 id="stage-rest-title" ref={headingRef} tabIndex={-1}>
-          {endedEarly ? "本步已提前结束" : "本步已保存"}
-        </h1>
+        <header className="stage-rest-header">
+          <div>
+            <h1 id="stage-rest-title" ref={headingRef} tabIndex={-1} data-particle-heading="off">
+              {endedEarly ? "本步已提前结束" : "本步已保存"}
+            </h1>
+            {endedEarly ? <p className="stage-rest-lead">本步不计为完整作答。</p> : null}
+          </div>
+        </header>
         <div className="stage-rest-feedback">
-          <article>
+          <section>
             <h2>本步记录</h2>
-            <p>
-              已保留 {task?.attempts.length ?? 0} 个答案版本、{task?.annotation_count ?? 0} 条标注。
-              {(task?.highest_hint_level ?? 0) > 0 ? "本步使用过提示。" : "本步未使用提示。"}
-            </p>
-            {endedEarly ? <p>本步不计为完整作答。</p> : null}
-          </article>
-          <article>
+            <dl className="stage-rest-record">
+              <div>
+                <dt>答案版本</dt>
+                <dd>{task?.attempts.length ?? 0} 个</dd>
+              </div>
+              <div>
+                <dt>标注</dt>
+                <dd>{task?.annotation_count ?? 0} 条</dd>
+              </div>
+              <div>
+                <dt>提示</dt>
+                <dd>{(task?.highest_hint_level ?? 0) > 0 ? "已使用" : "未使用"}</dd>
+              </div>
+            </dl>
+          </section>
+          <section>
             <h2>下一步</h2>
-            <p>回顾本篇阅读，记录可以用于下一篇文章的做法。</p>
-          </article>
+            <p>评价文章难度，也可记下阅读方法。</p>
+            <footer className="stage-rest-actions">
+              {stageError ? (
+                <p id="stage-advance-error" className="action-feedback-status error" role="alert">{stageError}</p>
+              ) : null}
+              <button
+                className="primary-button strong-action"
+                type="button"
+                onClick={continueToNextStage}
+                aria-disabled={isPending}
+                aria-describedby={stageError ? "stage-advance-error" : undefined}
+              >
+                {isPending
+                  ? "正在准备下一步…"
+                  : loadStatus === "advanced"
+                    ? "重新载入下一步"
+                    : loadStatus === "reconcile"
+                      ? "重新载入训练状态"
+                      : "进入阅读回顾"}
+              </button>
+            </footer>
+          </section>
         </div>
-        <footer className="stage-rest-actions">
-          {stageError ? (
-            <p id="stage-advance-error" className="action-feedback-status error" role="alert">{stageError}</p>
-          ) : null}
-          <button
-            className="primary-button strong-action"
-            type="button"
-            onClick={continueToNextStage}
-            aria-disabled={isPending}
-            aria-describedby={stageError ? "stage-advance-error" : undefined}
-          >
-            {isPending
-              ? "正在准备下一步…"
-              : loadStatus === "advanced"
-                ? "重新载入下一步"
-                : loadStatus === "reconcile"
-                  ? "重新载入训练状态"
-                  : "进入阅读回顾"}
-          </button>
-        </footer>
       </section>
     </main>
   );

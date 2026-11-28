@@ -2,6 +2,7 @@ import type {
   AnnotationAnalysisView,
   AnnotationKind,
   GrammarChallengeUpdateView,
+  IntensiveDetailKind,
   LearnerResumeWorkspaceView,
   LearnerRunView,
   LearnerTaskView,
@@ -14,6 +15,8 @@ import type {
 } from "../../features/reading/intensive-reading";
 import { idempotencyKey, learnerCommand as command, learnerRequest as request } from "./api-client";
 import { requestLearnerAgent } from "./learner-agent-client";
+import { type IntensiveModuleUpdate } from "./intensive-module-update";
+import { INTENSIVE_MODULE_DELIVERY_ENABLED } from "./learner-agent-protocol";
 
 export function createRun(): Promise<LearnerRunView> {
   return command("/v1/runs", "create_run", {});
@@ -69,13 +72,7 @@ export async function saveAnnotation(
   return command(`/v1/tasks/${task.task_id}/annotations`, "save_annotation", {
     expected_version: task.version,
     kind,
-    span: {
-      paragraph_id: selection.paragraphId,
-      start: selection.start,
-      end: selection.end,
-      text_quote: selection.textQuote,
-      text_hash: await sha256Text(selection.textQuote),
-    },
+    span: await encodeSelection(selection),
     user_explanation: explanation,
     analysis,
   });
@@ -124,20 +121,17 @@ export async function runAnnotationAnalysis(
   learnerQuestion: string,
   intensiveContext?: IntensiveAnalysisContext,
   signal?: AbortSignal,
+  onIntensiveModule?: (update: IntensiveModuleUpdate) => void,
 ) {
   const followUp = intensiveContext?.followUp;
+  const moduleDelivery =
+    INTENSIVE_MODULE_DELIVERY_ENABLED && intensiveContext && !followUp && onIntensiveModule;
   return requestLearnerAgent<AnnotationAnalysisView>(
     task.task_id,
     `/v1/tasks/${task.task_id}/annotations/analyze`,
     {
       expected_version: task.version,
-      span: {
-        paragraph_id: selection.paragraphId,
-        start: selection.start,
-        end: selection.end,
-        text_quote: selection.textQuote,
-        text_hash: await sha256Text(selection.textQuote),
-      },
+      span: await encodeSelection(selection),
       learner_question: learnerQuestion,
       ...(intensiveContext && {
         analysis_mode: "intensive_reading",
@@ -148,6 +142,7 @@ export async function runAnnotationAnalysis(
           end: mark.end,
           text_quote: mark.textQuote,
         })),
+        ...(moduleDelivery && { delivery: "modules" }),
         ...(followUp && {
           follow_up: {
             target_kind: followUp.targetKind,
@@ -158,8 +153,39 @@ export async function runAnnotationAnalysis(
         }),
       }),
     },
-    { signal },
+    { signal, onIntensiveModule: moduleDelivery ? onIntensiveModule : undefined },
   );
+}
+
+export async function openIntensiveDetail(
+  taskId: string,
+  expectedVersion: number,
+  selection: TextSelection,
+  analysisId: string,
+  kind: IntensiveDetailKind,
+  signal: AbortSignal,
+) {
+  return request<AnnotationAnalysisView>(`/v1/tasks/${taskId}/annotations/analyze`, {
+    method: "POST",
+    signal,
+    body: JSON.stringify({
+      expected_version: expectedVersion,
+      span: await encodeSelection(selection),
+      learner_question: "核对原句的句法和用法。",
+      analysis_mode: "intensive_reading",
+      intensive_detail: { analysis_id: analysisId, kind },
+    }),
+  });
+}
+
+async function encodeSelection(selection: TextSelection) {
+  return {
+    paragraph_id: selection.paragraphId,
+    start: selection.start,
+    end: selection.end,
+    text_quote: selection.textQuote,
+    text_hash: await sha256Text(selection.textQuote),
+  };
 }
 
 export function saveAttempt(task: LearnerTaskView, text: string): Promise<LearnerTaskView> {

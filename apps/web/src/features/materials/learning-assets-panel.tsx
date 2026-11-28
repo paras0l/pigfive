@@ -1,5 +1,7 @@
 "use client";
 
+import { ControlHint, HintButton } from "../../shared/ui/control-hint";
+
 import {
   useDeferredValue,
   useEffect,
@@ -44,41 +46,36 @@ import { Select } from "../../shared/ui/select";
 import { copyTextToClipboard } from "../../shared/ui/clipboard";
 import type { useLearningAssetDraft } from "./use-material-drafts";
 import type { useAssetStarActions } from "./use-asset-star-actions";
+import { StudyTopics } from "./study-topics";
 import "./learning-assets.css";
 
 const KIND_META: Record<
   LearningAssetKind,
-  { label: string; group: "knowledge" | "experience"; description: string }
+  { label: string; group: "knowledge" | "experience" }
 > = {
   vocabulary: {
     label: "生词",
     group: "knowledge",
-    description: "语境中的词义与搭配",
   },
   grammar: {
     label: "语法",
     group: "knowledge",
-    description: "长句结构与语法判断",
   },
   writing_expression: {
     label: "写作句式",
     group: "knowledge",
-    description: "可主动迁移的表达",
   },
   reading_skill: {
     label: "阅读技巧",
     group: "experience",
-    description: "理解与定位的做法",
   },
   exam_skill: {
     label: "理解策略",
     group: "experience",
-    description: "判断与检查的策略",
   },
   writing_skill: {
     label: "写作技巧",
     group: "experience",
-    description: "组织和修订的方法",
   },
 };
 
@@ -373,8 +370,8 @@ function ObsidianSetupDialog({
               切换器中显示的名称。该选择只保存在当前浏览器，用于生成打开笔记的本机链接。
             </p>
             <div className="vault-setup-fields">
-              <label>
-                Vault 名称
+              <label className="pigfive-floating-field">
+                <span className="floating-label">Vault 名称</span>
                 <input
                   value={draftVaultName}
                   onChange={(event) => setDraftVaultName(event.target.value)}
@@ -623,7 +620,6 @@ export function LearningAssetsPanel({
       <header className="assets-heading" data-ui-anchor="workspace-header">
         <div>
           <h1 className="learning-page-title">学习资产</h1>
-          <p>查找训练中积累的笔记索引和学习证据，并在 Obsidian 中整理正文。</p>
         </div>
         <div className="assets-heading-actions">
           <button
@@ -690,39 +686,41 @@ export function LearningAssetsPanel({
         </p>
       ) : null}
 
+      <StudyTopics />
+
       <section className="assets-summary" aria-label="学习资产总览" data-ui-anchor="summary">
         <div
           className="assets-summary-group assets-summary-metrics"
           role="group"
           aria-label="资产统计"
         >
-          <article>
-            <Books size={20} />
-            <span>累计资产</span>
-            <strong>{showInitialAssetsState ? "—" : state.items.length}</strong>
-            <small>只索引元数据</small>
+          <article id="asset-index-count" tabIndex={0} aria-labelledby="asset-index-label asset-index-value" aria-describedby="asset-index-count-hint">
+            <Books size={20} aria-hidden="true" />
+            <span id="asset-index-label">累计资产</span>
+            <strong id="asset-index-value">{showInitialAssetsState ? "—" : state.items.length}</strong>
+            <ControlHint id="asset-index-count-hint" htmlFor="asset-index-count">按笔记索引计数，包含训练中保存的笔记。</ControlHint>
             <i
               className="asset-summary-theme-decor"
               data-theme-slot="card-corner-decor"
               aria-hidden="true"
             />
           </article>
-          <article>
-            <CheckCircle size={20} />
-            <span>独立可用</span>
-            <strong>{showInitialAssetsState ? "—" : independentCount}</strong>
-            <small>来自真实训练证据</small>
+          <article id="asset-independent-count" tabIndex={0} aria-labelledby="asset-independent-label asset-independent-value" aria-describedby="asset-independent-count-hint">
+            <CheckCircle size={20} aria-hidden="true" />
+            <span id="asset-independent-label">独立可用</span>
+            <strong id="asset-independent-value">{showInitialAssetsState ? "—" : independentCount}</strong>
+            <ControlHint id="asset-independent-count-hint" htmlFor="asset-independent-count">来自真实训练证据。</ControlHint>
             <i
               className="asset-summary-theme-decor"
               data-theme-slot="card-corner-decor"
               aria-hidden="true"
             />
           </article>
-          <article>
-            <WarningCircle size={20} />
-            <span>待同步</span>
-            <strong>{showInitialAssetsState ? "—" : syncAttentionCount}</strong>
-            <small>不会阻断训练记录</small>
+          <article id="asset-sync-count" tabIndex={0} aria-labelledby="asset-sync-label asset-sync-value" aria-describedby="asset-sync-count-hint">
+            <WarningCircle size={20} aria-hidden="true" />
+            <span id="asset-sync-label">待同步</span>
+            <strong id="asset-sync-value">{showInitialAssetsState ? "—" : syncAttentionCount}</strong>
+            <ControlHint id="asset-sync-count-hint" htmlFor="asset-sync-count">等待同步的资产不会阻断训练记录。</ControlHint>
             <i
               className="asset-summary-theme-decor"
               data-theme-slot="card-corner-decor"
@@ -831,7 +829,6 @@ export function LearningAssetsPanel({
                 >
                   <span>
                     <strong>{KIND_META[value].label}</strong>
-                    <small>{KIND_META[value].description}</small>
                   </span>
                   <em>{showInitialAssetsState ? "—" : state.items.filter((item) => item.kind === value).length}</em>
                 </button>
@@ -848,11 +845,12 @@ export function LearningAssetsPanel({
               </h2>
               {!showInitialAssetsState ? <p className="asset-results" role="status">{filteredItems.length} 条资产</p> : null}
             </div>
-            <label className="asset-search">
-              <MagnifyingGlass size={16} />
-              <span className="sr-only">搜索学习资产</span>
+            <label className="asset-search pigfive-floating-field">
+              <MagnifyingGlass size={16} aria-hidden="true" />
+              <span className="floating-label">搜索学习资产</span>
               <input
                 type="search"
+                id="asset-library-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="搜索标题、标签或来源"
@@ -914,8 +912,8 @@ export function LearningAssetsPanel({
                     ))}
                   </Select>
                 </div>
-                <label>
-                  <span>标题</span>
+                <label className="pigfive-floating-field">
+                  <span className="floating-label">标题</span>
                   <input
                     ref={addTitleRef}
                     required
@@ -930,16 +928,16 @@ export function LearningAssetsPanel({
                     placeholder="例如：转折后优先找作者判断"
                   />
                 </label>
-                <label>
-                  <span>索引标签</span>
+                <label className="pigfive-floating-field">
+                  <span className="floating-label">索引标签</span>
                   <input
                     value={tagInput}
                     onChange={(event) => setTagInput(event.target.value)}
                     placeholder="可选，用逗号分隔"
                   />
                 </label>
-                <label>
-                  <span>来源</span>
+                <label className="pigfive-floating-field">
+                  <span className="floating-label">来源</span>
                   <input
                     value={draft.sourceTitle ?? ""}
                     maxLength={240}
@@ -955,10 +953,9 @@ export function LearningAssetsPanel({
               </fieldset>
               {addError ? <p className="asset-add-error" role="alert">{addError}</p> : null}
               <footer>
-                <span>创建后可以在 Obsidian 中补充笔记正文。</span>
-                <button type="submit" className="primary-button" disabled={isAdding || assetsPending}>
+                <HintButton hint="创建后可以在 Obsidian 中补充笔记正文。" type="submit" className="primary-button" disabled={isAdding || assetsPending}>
                   {isAdding ? "正在创建…" : assetsPending ? "等待列表读取…" : "创建索引"}
-                </button>
+                </HintButton>
               </footer>
             </form>
           ) : null}
@@ -1068,10 +1065,7 @@ export function LearningAssetsPanel({
                   libraryTitleRef.current?.focus();
                 }}>清除筛选</button>
               ) : (
-                <>
-                  <p>训练中保存的笔记会出现在这里，你也可以手动创建索引。</p>
-                  <button type="button" className="quiet-button" onClick={openAddForm}>创建第一条索引</button>
-                </>
+                <button type="button" className="quiet-button" onClick={openAddForm}>创建第一条索引</button>
               )}
             </div>
           )}

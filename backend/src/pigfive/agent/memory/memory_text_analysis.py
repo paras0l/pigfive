@@ -6,7 +6,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-ANALYZER_VERSION = "bilingual-lexical-v1"
+ANALYZER_VERSION = "bilingual-lexical-v2"
+READABLE_ANALYZER_VERSIONS = ("bilingual-lexical-v1", ANALYZER_VERSION)
 
 _ENGLISH_TOKEN = re.compile(r"[a-z]+(?:'[a-z]+)?")
 _CHINESE_SEQUENCE = re.compile(r"[\u3400-\u9fff]+")
@@ -26,6 +27,7 @@ _DOMAIN_TERMS = (
     "写作",
 )
 _ALIASES = {
+    "让步": "concession",
     "concessive": "concession",
     "although": "concession",
     "though": "concession",
@@ -46,7 +48,11 @@ class AnalyzedText:
         return " ".join(self.tokens)
 
 
-def analyze_memory_text(value: str) -> AnalyzedText:
+def curriculum_token(construction_id: str) -> str:
+    return "course" + re.sub(r"[^a-z0-9]", "", construction_id.casefold())
+
+
+def analyze_memory_text(value: str, *, construction_id: str | None = None) -> AnalyzedText:
     normalized = _normalize(value)
     tokens: list[str] = []
     english = _ENGLISH_TOKEN.findall(normalized)
@@ -59,6 +65,10 @@ def analyze_memory_text(value: str) -> AnalyzedText:
         alias = _ALIASES.get(token)
         if alias is not None:
             expanded.append(alias)
+    if construction_id:
+        expanded.append(curriculum_token(construction_id))
+    if "concession" in expanded:
+        expanded.append("让步")
     return AnalyzedText(
         version=ANALYZER_VERSION,
         normalized=normalized,

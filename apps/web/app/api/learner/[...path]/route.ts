@@ -5,7 +5,13 @@ import {
   AG_UI_CONTENT_TYPE,
   agentTaskForPath,
 } from "../../../../src/shared/api/learner-agent-protocol";
-import { AGENT_TIMEOUT_MS, requestsIntensiveSurface, streamLearnerAgentRun } from "../agent-stream";
+import {
+  AGENT_TIMEOUT_MS,
+  forwardIntensiveAgentRun,
+  requestsIntensiveModules,
+  requestsIntensiveSurface,
+  streamLearnerAgentRun,
+} from "../agent-stream";
 
 interface RouteContext {
   params: Promise<{ path: string[] }>;
@@ -43,12 +49,18 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Res
       ?.split(",")
       .some((type) => type.trim() === AG_UI_CONTENT_TYPE)
   ) {
-    return streamLearnerAgentRun({
+    const intensiveAnalysis = path[3] === "annotations" && requestsIntensiveSurface(body);
+    const streamRequest = {
       threadId: agentTask,
       requestSignal: request.signal,
       upstream,
-      intensiveAnalysis: path[3] === "annotations" && requestsIntensiveSurface(body),
-    });
+      intensiveAnalysis,
+    };
+    if (intensiveAnalysis && requestsIntensiveModules(body)) {
+      headers.set("Accept", `${AG_UI_CONTENT_TYPE}, application/json`);
+      return forwardIntensiveAgentRun(streamRequest);
+    }
+    return streamLearnerAgentRun(streamRequest);
   }
   try {
     const timeout = agentTask ? AGENT_TIMEOUT_MS : 20_000;

@@ -66,7 +66,7 @@ it.each([
 
 const annotationPath = ["v1", "tasks", "task_1", "annotations", "analyze"];
 
-function annotationRequest(accept: string) {
+function annotationRequest(accept: string, delivery?: "modules") {
   return new NextRequest("http://learner.example/api/learner/" + annotationPath.join("/"), {
     method: "POST",
     headers: {
@@ -78,6 +78,7 @@ function annotationRequest(accept: string) {
     body: JSON.stringify({
       expected_version: 4,
       analysis_mode: "intensive_reading",
+      delivery,
     }),
   });
 }
@@ -155,6 +156,35 @@ it("begins the AG-UI run before the existing annotation API resolves", async () 
       headers: expect.any(Headers),
     }),
   );
+});
+
+it("forwards each opted-in upstream module before the upstream stream closes", async () => {
+  const encoder = new TextEncoder();
+  let send!: ReadableStreamDefaultController<Uint8Array>;
+  const upstream = vi.fn().mockResolvedValue(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          send = controller;
+        },
+      }),
+      { headers: { "Content-Type": "text/event-stream; charset=utf-8" } },
+    ),
+  );
+  vi.stubGlobal("fetch", upstream);
+  const response = await POST(annotationRequest("text/event-stream", "modules"), {
+    params: Promise.resolve({ path: annotationPath }),
+  });
+  const reader = response.body!.getReader();
+  const chunk = 'data: {"type":"CUSTOM","name":"binnagent.intensive.module"}\n\n';
+  send.enqueue(encoder.encode(chunk));
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe(chunk);
+  expect(new Headers(upstream.mock.calls[0]![1].headers).get("Accept")).toContain(
+    "text/event-stream",
+  );
+  expect(response.headers.get("X-Accel-Buffering")).toBe("no");
+  send.close();
+  expect((await reader.read()).done).toBe(true);
 });
 
 it("keeps JSON callers on the same endpoint and forwards AG-UI conflicts as public errors", async () => {

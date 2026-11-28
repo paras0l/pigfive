@@ -28,7 +28,9 @@ def _evidence(**updates: object) -> IntensiveReadingEvidence:
 
 
 def test_structure_gap_selects_component_mapping_with_bounded_trace() -> None:
-    plan = build_intensive_reading_agent_plan(_evidence())
+    plan = build_intensive_reading_agent_plan(
+        _evidence(grammar_point_count=1, knowledge_categories=("grammar",))
+    )
 
     assert plan.skill_id == "reading.sentence_analysis.component_mapping"
     assert plan.family_id == "reading.sentence_analysis"
@@ -85,8 +87,6 @@ def test_incomplete_structure_map_is_replaced_by_a_degradation_notice() -> None:
     (
         (
             {
-                "focus": "context",
-                "component_count": 0,
                 "translation_issue_kinds": (),
                 "grammar_point_count": 1,
                 "knowledge_categories": ("grammar",),

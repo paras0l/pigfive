@@ -1,6 +1,9 @@
+import json
 from dataclasses import replace
 from decimal import Decimal
+from typing import Any
 
+import httpx2
 import pytest
 from jsonschema import Draft202012Validator
 from pigfive.agent import (
@@ -11,7 +14,19 @@ from pigfive.agent import (
     ModelAdapterResponse,
     ModelBudget,
 )
-from pigfive.integrations.models.model_adapters import _annotation_schema
+from pigfive.agent.contracts.teaching import IntensiveDetailKind
+from pigfive.agent.runtime.model_errors import ModelProviderRequestError
+from pigfive.agent.skills.runtime import ActiveLearningSkill, learning_skill_scope
+from pigfive.integrations.models.model_adapters import (
+    RemoteAnnotationAnalysisAdapter,
+    _annotation_schema,
+)
+from pigfive.integrations.models.model_prompting import (
+    annotation_analysis_user_prompt,
+    intensive_module_user_prompt,
+)
+from pigfive.reading.annotation_analysis_view import annotation_analysis_view
+from pigfive.reading.schemas import AnnotationAnalysisView
 
 
 def request() -> AnnotationAnalysisRequest:
@@ -113,6 +128,616 @@ def test_intensive_model_wire_schema_requires_the_requested_scope_and_translatio
     assert not validator.is_valid({**payload, "selection_scope": "word_or_phrase"})
     assert not validator.is_valid({**payload, "translation": None})
     assert not validator.is_valid({**payload, "translation_review": None})
+
+
+def test_component_retry_prompt_targets_the_previous_validation_failure() -> None:
+    components = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+        selected_text="Birds fly because the wind carries them.",
+        paragraph_context="Birds fly because the wind carries them. The sky opens up.",
+        learner_component_marks=(("object", 0, 5, "Birds"),),
+    )
+    retry = replace(
+        components,
+        intensive_component_repair_codes=(
+            "clause_predicate_missing:0",
+            "connector_missing:because@10",
+            "component_span_out_of_bounds",
+        ),
+    )
+
+    initial_prompt = intensive_module_user_prompt(components)
+    assert "clause_predicate_missing" not in initial_prompt
+    assert '"0": "Birds fly"' in initial_prompt
+    assert '"1": "the wind carries them"' in initial_prompt
+    assert '["because"]' in initial_prompt
+    assert "The sky opens up." not in initial_prompt
+    assert "learner_component_marks" not in initial_prompt
+    prompt = intensive_module_user_prompt(retry)
+    assert "clause_predicate_missing:0" in prompt
+    assert '对应原句区段\N{FULLWIDTH COLON}"Birds fly"' in prompt
+    assert "connector_missing:because@10" in prompt
+    assert "occurrence" in prompt
+    assert "逐字核对原句" in prompt
+    assert "connector_missing" not in intensive_module_user_prompt(
+        replace(retry, intensive_module="translation")
+    )
+
+
+@pytest.mark.asyncio
+async def test_intensive_component_module_validates_the_map_independently() -> None:
+    module_request = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+        selected_text="Birds fly.",
+        paragraph_context="Birds fly. The garden looks calm.",
+    )
+    components: list[dict[str, str | int]] = [
+        {
+            "text_quote": "Birds",
+            "role": "subject",
+            "explanation": "Birds carry out the action.",
+        },
+        {
+            "text_quote": "fly",
+            "role": "predicate",
+            "start": 9,
+            "end": 12,
+            "explanation": "Fly describes the action.",
+        },
+    ]
+    payload = {
+        "evidence_quote": "Birds fly",
+        "next_check": "What action does the subject perform?",
+        "sentence_components": components,
+        "grammar_points": [],
+        "knowledge_cards": [],
+    }
+    validator = Draft202012Validator(_annotation_schema(module_request))
+    assert validator.is_valid(
+        {
+            **payload,
+            "sentence_components": [
+                {key: value for key, value in component.items() if key not in {"start", "end"}}
+                for component in components
+            ],
+        }
+    )
+    assert not validator.is_valid(payload)
+    assert not validator.is_valid({**payload, "translation": "Birds can fly."})
+
+    adapter = StubRemoteAnalysisAdapter(payload)
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+    assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+    assert result.component_map_status == "complete"
+    assert [(start, end) for _, start, end, _, _ in result.sentence_components] == [(0, 5), (6, 9)]
+    assert result.translation is None
+
+    adapter.payload = {**payload, "sentence_components": components[:1]}
+    invalid = await gateway.generate(module_request, budget())
+    assert invalid.used_fallback
+    assert invalid.sentence_components == ()
+    assert invalid.component_map_reason_codes == ("clause_predicate_missing:0",)
+
+    adapter.payload = {
+        **payload,
+        "sentence_components": [{**components[0], "text_quote": "animals"}, components[1]],
+    }
+    missing = await gateway.generate(module_request, budget())
+    assert missing.used_fallback
+    assert missing.component_map_reason_codes == ("component_span_out_of_bounds",)
+
+    adapter.payload = payload
+    ambiguous = await gateway.generate(
+        replace(
+            module_request,
+            selected_text="Birds fly, and Birds swim.",
+            paragraph_context="Birds fly, and Birds swim.",
+        ),
+        budget(),
+    )
+    assert ambiguous.used_fallback
+    assert ambiguous.component_map_reason_codes == ("component_span_out_of_bounds",)
+
+    adapter.payload = {**payload, "sentence_components": []}
+    omitted = await gateway.generate(module_request, budget())
+    assert omitted.used_fallback
+    assert omitted.component_map_status == "omitted"
+    assert omitted.component_map_reason_codes == ("component_map_missing",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("point_quote", "card_quote", "grammar_selected"),
+    [
+        ("was repaired", "was repaired", True),
+        (None, "was repaired", True),
+        ("was repaired", "was replaced", False),
+        (None, "was replaced", False),
+    ],
+)
+async def test_intensive_grammar_focus_delivers_both_anchored_artifacts(
+    point_quote: str | None, card_quote: str, grammar_selected: bool
+) -> None:
+    sentence = "The window was repaired yesterday."
+    module_request = replace(
+        request(),
+        selected_text=sentence,
+        paragraph_context=sentence,
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+    )
+    explanation = "窗户是修理这个动作的承受者。"
+    adapter = StubRemoteAnalysisAdapter(
+        {
+            "evidence_quote": sentence,
+            "sentence_components": [
+                {"role": "subject", "text_quote": "The window", "explanation": explanation},
+                {
+                    "role": "predicate",
+                    "text_quote": "was repaired",
+                    "explanation": "谓语使用过去时的被动语态。",
+                },
+            ],
+            "grammar_points": [{"text_quote": point_quote, "explanation": explanation}]
+            if point_quote
+            else [],
+            "knowledge_cards": [
+                {
+                    "category": "grammar",
+                    "title": "被动语态",
+                    "source_quote": card_quote,
+                    "rule": "be 与过去分词可以构成被动语态。",
+                    "explanation": explanation,
+                    "check_question": "原句里谁承受了修理这个动作?",
+                }
+            ],
+            "next_check": "哪一个词标出了过去时?",
+        }
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+    view = annotation_analysis_view(result, analysis_id="grammar-test")
+
+    assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+    assert view.component_map_status == "complete"
+    assert view.agent_plan is not None
+    assert (view.agent_plan.variant_id == "grammar_depth") is grammar_selected
+    if grammar_selected:
+        assert [point.text_quote for point in view.grammar_points] == ["was repaired"]
+        assert [card.source_quote for card in view.knowledge_cards] == ["was repaired"]
+        widgets = {item.component: item.artifact_refs for item in view.agent_plan.ui_components}
+        assert widgets["compatible_insights"] == ["grammar_points"]
+        assert widgets["knowledge_cards"] == ["knowledge_cards"]
+        if point_quote is None:
+            # Legacy grammar snapshots stored only the card and its widget.
+            previous = view.model_dump(mode="json")
+            previous["grammar_points"] = []
+            previous["agent_plan"]["ui_components"] = [
+                item
+                for item in previous["agent_plan"]["ui_components"]
+                if item["component"] != "compatible_insights"
+            ]
+            assert AnnotationAnalysisView.model_validate(previous) == view
+    else:
+        assert not view.knowledge_cards
+        assert [point.text_quote for point in view.grammar_points] == (
+            [point_quote] if point_quote else []
+        )
+
+
+@pytest.mark.asyncio
+async def test_intensive_components_anchor_repeated_quotes_and_missing_connectors() -> None:
+    sentence = "Birds fly, and Birds swim quickly."
+    module_request = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+        selected_text=sentence,
+        paragraph_context=sentence,
+    )
+    components = [
+        {"role": "subject", "text_quote": "Birds", "occurrence": 1},
+        {"role": "predicate", "text_quote": "fly"},
+        {"role": "subject", "text_quote": "Birds", "occurrence": 2},
+        {"role": "predicate", "text_quote": "swim"},
+    ]
+    adapter = StubRemoteAnalysisAdapter(
+        {
+            "evidence_quote": "Birds fly",
+            "next_check": "What does the subject do in each clause?",
+            "sentence_components": [
+                {**component, "explanation": "The quoted words anchor this role."}
+                for component in components
+            ],
+        }
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+
+    assert result.component_map_status == "complete"
+    anchors = [
+        (role, start, end, quote) for role, start, end, quote, _ in result.sentence_components
+    ]
+    assert anchors == [
+        ("subject", 0, 5, "Birds"),
+        ("predicate", 6, 9, "fly"),
+        ("connector", 11, 14, "and"),
+        ("subject", 15, 20, "Birds"),
+        ("predicate", 21, 25, "swim"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_intensive_components_preserve_the_complete_anchored_subject_phrase() -> None:
+    sentence = "Digital learning tools often promise to remove friction."
+    module_request = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+        selected_text=sentence,
+        paragraph_context=sentence,
+    )
+    adapter = StubRemoteAnalysisAdapter(
+        {
+            "evidence_quote": "Digital learning tools often promise",
+            "next_check": "Locate the subject phrase and the finite verb.",
+            "sentence_components": [
+                {
+                    "role": role,
+                    "text_quote": quote,
+                    "explanation": "Anchored in the original sentence.",
+                }
+                for role, quote in [
+                    ("subject", "Digital"),
+                    ("subject", "learning"),
+                    ("subject", "tools"),
+                    ("adverbial", "often"),
+                    ("predicate", "promise"),
+                ]
+            ],
+        }
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+
+    assert result.component_map_status == "complete"
+    assert [(role, quote) for role, _, _, quote, _ in result.sentence_components] == [
+        ("subject", "Digital learning tools"),
+        ("adverbial", "often"),
+        ("predicate", "promise"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_intensive_translation_module_requires_anchored_evidence_without_a_map() -> None:
+    module_request = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="translation",
+        intensive_reference_translation="鸟儿飞翔。",
+        learner_translation="鸟儿飞走了。",
+        selected_text="Birds fly.",
+        paragraph_context="Birds fly. The garden looks calm.",
+    )
+    issue = {
+        "kind": "logic",
+        "source_quote": "fly",
+        "learner_excerpt": "飞走了",
+        "explanation": "The verb gives an action without a destination.",
+        "suggestion": "Describe the action only.",
+    }
+    payload = {
+        "evidence_quote": "Birds fly",
+        "meaning_match": "partial",
+        "translation_review": {
+            "summary": "The answer conveys the main meaning of the sentence.",
+            "issues": [issue, {**issue, "learner_excerpt": "不能飞"}, {**issue, "kind": "scope"}],
+        },
+    }
+    validator = Draft202012Validator(_annotation_schema(module_request))
+    assert validator.is_valid(payload)
+    assert not validator.is_valid({**payload, "translation": None})
+    assert not validator.is_valid({**payload, "translation": module_request.learner_translation})
+    assert not validator.is_valid({**payload, "sentence_components": []})
+
+    adapter = StubRemoteAnalysisAdapter(payload)
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+    assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+    assert result.component_map_status == "not_requested"
+    assert result.translation == "鸟儿飞翔。"
+    assert result.translation_review is not None
+    assert [item.learner_excerpt for item in result.translation_review.issues] == ["飞走了"]
+
+    adapter.payload = {**payload, "evidence_quote": "The garden looks calm"}
+    invalid = await gateway.generate(module_request, budget())
+    assert invalid.outcome is GatewayOutcome.EVIDENCE_MISMATCH_FALLBACK
+
+
+@pytest.mark.asyncio
+async def test_unrelated_submission_cannot_supply_its_own_reference_or_syntax_errors() -> None:
+    sentence = "For that reason, a student team created a checklist for every group presentation."
+    learner = "非常复古"
+    reference = "因此一个学生团队为每次小组展示制作了一份核对清单。"
+    source_request = replace(
+        request(),
+        selected_text=sentence,
+        paragraph_context=sentence,
+        learner_translation=learner,
+        learner_question=learner,
+        learner_memory=(("last answer", learner),),
+        analysis_mode="intensive_reading",
+        intensive_module="reference",
+    )
+    prompt = intensive_module_user_prompt(source_request)
+    assert learner not in prompt and sentence in prompt
+    adapter = StubRemoteAnalysisAdapter(
+        {"reference_translation": reference, "evidence_quote": "created a checklist"}
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    source_result = await gateway.generate(source_request, budget())
+    assert source_result.translation == reference and source_result.translation_review is None
+    diagnosis_request = replace(
+        source_request,
+        intensive_module="translation",
+        intensive_reference_translation=source_result.translation,
+    )
+    issue = {
+        "source_quote": "created a checklist",
+        "learner_excerpt": None,
+        "explanation": "原句的核心动作是制作清单。",
+        "suggestion": "先译出制作清单的动作。",
+    }
+    adapter.payload = {
+        "evidence_quote": "created a checklist",
+        "meaning_match": "unrelated",
+        "translation_review": {
+            "summary": "你的译文表达了风格。原句讲的是学生团队为展示制作清单。",
+            "strengths": ["这是一种复古风格。"],
+            "issues": [
+                {**issue, "kind": kind} for kind in ("scope", "logic", "omission", "omission")
+            ],
+        },
+    }
+    diagnosis = await gateway.generate(diagnosis_request, budget())
+    assert diagnosis.translation == reference
+    assert diagnosis.translation_review is not None and not diagnosis.translation_review.strengths
+    assert [item.kind for item in diagnosis.translation_review.issues] == ["omission"]
+
+
+@pytest.mark.asyncio
+async def test_intensive_module_fixture_does_not_fabricate_a_translation_or_map() -> None:
+    module_request = replace(
+        request(), analysis_mode="intensive_reading", fallback_translation=None
+    )
+    gateway = AnnotationAnalysisGateway(DeterministicAnnotationAnalysisAdapter(), timeout_seconds=1)
+
+    translation = await gateway.generate(
+        replace(module_request, intensive_module="translation"), budget()
+    )
+    components = await gateway.generate(
+        replace(module_request, intensive_module="components"), budget()
+    )
+
+    assert translation.outcome is GatewayOutcome.VALIDATED_FIXTURE
+    assert translation.translation is None
+    assert translation.translation_review is not None
+    assert components.outcome is GatewayOutcome.VALIDATED_FIXTURE
+    assert components.component_map_status == "omitted"
+
+
+@pytest.mark.asyncio
+async def test_intensive_module_provider_failure_consumes_a_single_call() -> None:
+    calls = 0
+
+    def handle(incoming: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        assert b"<learning_skill" not in incoming.content
+        return httpx2.Response(503)
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="deepseek",
+        model="test-model",
+        base_url="https://provider.invalid",
+        api_key="test-key",
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=2400,
+        timeout_seconds=1,
+        transport=httpx2.MockTransport(handle),
+    )
+    module_request = replace(
+        request(), analysis_mode="intensive_reading", intensive_module="components"
+    )
+    skill = ActiveLearningSkill(
+        skill_id="reading.sentence_skeleton",
+        version="1.1.0",
+        instructions_markdown="Generate the full translation and component output.",
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    with learning_skill_scope(skill):
+        result = await gateway.generate(module_request, budget())
+
+    assert result.used_fallback
+    assert result.rejection_code == "provider_server_error"
+    assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_intensive_module_provider_admission_does_not_charge_a_call() -> None:
+    class RejectedBeforeRequest(StubRemoteAnalysisAdapter):
+        async def generate(self, _: AnnotationAnalysisRequest) -> ModelAdapterResponse:
+            raise ModelProviderRequestError("deepseek", "provider_cooldown_active", attempts=0)
+
+    module_request = replace(
+        request(), analysis_mode="intensive_reading", intensive_module="components"
+    )
+    gateway = AnnotationAnalysisGateway(
+        RejectedBeforeRequest(None), timeout_seconds=1, allow_remote=True
+    )
+    result = await gateway.generate(module_request, budget())
+
+    assert result.used_fallback
+    assert not result.used_remote_call
+    assert result.actual_cost_usd == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deferred", [False, True])
+async def test_ollama_intensive_module_sends_the_requested_depth(deferred: bool) -> None:
+    requests: list[dict[str, Any]] = []
+
+    def handle(incoming: httpx2.Request) -> httpx2.Response:
+        requests.append(json.loads(incoming.content))
+        return httpx2.Response(503)
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="ollama",
+        model="test-model",
+        base_url="http://provider.invalid",
+        api_key=None,
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=2400,
+        timeout_seconds=1,
+        transport=httpx2.MockTransport(handle),
+    )
+    module_request = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        intensive_module="components",
+        defer_intensive_details=deferred,
+        learner_memory=(("optional notes", "Retained for eager explanations."),),
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    await gateway.generate(module_request, budget())
+
+    assert len(requests) == 1
+    sent = requests[0]
+    assert "sentence_components" in sent["format"]["properties"]
+    details = {"grammar_points", "knowledge_cards"}
+    assert details.intersection(sent["format"]["required"]) == (set() if deferred else details)
+    content = sent["messages"][0]["content"]
+    assert ("grammar_points" in content) is not deferred
+    assert "text_quote" in content
+    assert ("check_question" in content) is not deferred
+    assert ("optional notes" in sent["messages"][1]["content"]) is not deferred
+    assert "$defs" not in content
+    assert '"properties"' not in content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["knowledge_cards", "grammar_points"])
+@pytest.mark.parametrize("quote", ["needed to understand", "Complete translations"])
+async def test_intensive_optional_detail_only_uses_the_selected_sentence(
+    kind: IntensiveDetailKind, quote: str,
+) -> None:
+    def handle(incoming: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(incoming.content)
+        assert set(payload["format"]["properties"]) == {"evidence_quote", kind}
+        assert json.loads(payload["messages"][1]["content"]) == {
+            "selected_span": request().selected_text,
+        }
+        detail = (
+            {
+                "category": "grammar", "title": "后置修饰", "source_quote": quote,
+                "rule": "将分词与它修饰的中心名词放在一起。",
+                "explanation": "这个结构说明读懂句子需要付出的努力。",
+                "check_question": "试着指出哪一部分修饰前面的名词。",
+            }
+            if kind == "knowledge_cards"
+            else {"text_quote": quote, "explanation": "这部分在句中修饰前面的中心名词。"}
+        )
+        return httpx2.Response(200, json={"message": {"content": json.dumps({
+            "evidence_quote": "effort",
+            kind: [detail],
+        })}})
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="ollama", model="test-model", base_url="http://provider.invalid", api_key=None,
+        estimated_cost_usd=Decimal("0.05"), max_tokens=2400, timeout_seconds=1,
+        transport=httpx2.MockTransport(handle),
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(replace(
+        request(), analysis_mode="intensive_reading", intensive_detail=kind,
+    ), budget())
+
+    expected = quote in request().selected_text
+    assert (result.outcome is GatewayOutcome.VALIDATED_MODEL) == expected
+    assert bool(result.knowledge_cards) == (expected and kind == "knowledge_cards")
+    assert bool(result.grammar_points) == (expected and kind == "grammar_points")
+    if expected:
+        assert result.translation is None
+    else:
+        assert result.rejection_code == "model_evidence_not_in_context"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quote", ["needed to understand", "a fabricated quote"])
+async def test_intensive_follow_up_uses_a_short_contract_and_requires_local_evidence(
+    quote: str,
+) -> None:
+    def handle(incoming: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(incoming.content)
+        assert payload["model"] == "small-follow-up"
+        assert set(payload["format"]["properties"]) == {
+            "answer",
+            "evidence_quotes",
+            "next_questions",
+        }
+        facts = json.loads(payload["messages"][1]["content"])
+        assert facts["target_kind"] == "component_comparison"
+        assert "before" not in facts and "after" not in facts and "learner_translation" not in facts
+        assert b"irrelevant memory" not in incoming.content
+        return httpx2.Response(
+            200,
+            json={
+                "message": {
+                    "content": json.dumps(
+                        {"answer": "这里是对 effort 的后置限定。", "evidence_quotes": [quote]}
+                    )
+                }
+            },
+        )
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="ollama",
+        model="default-model",
+        base_url="http://provider.invalid",
+        api_key=None,
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=2400,
+        timeout_seconds=1,
+        transport=httpx2.MockTransport(handle),
+        model_operation_overrides={"intensive_reading_follow_up": "small-follow-up"},
+    )
+    follow_up = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        learner_memory=(("irrelevant memory", "This should stay out of the request."),),
+        learner_translation="理解句子结构所需要付出的努力",
+        follow_up_target_kind="component_comparison",
+        follow_up_target_label="后置修饰",
+        follow_up_target_content="needed to understand sentence structure",
+        follow_up_question="为什么这里修饰 effort?",
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(follow_up, budget())
+
+    if quote in follow_up.selected_text:
+        assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+        assert result.follow_up_answer is not None
+        assert result.follow_up_answer.evidence_quotes == [quote]
+        assert result.translation is None
+    else:
+        assert result.used_fallback
+        assert result.follow_up_answer is not None
+        assert quote not in result.follow_up_answer.evidence_quotes
 
 
 @pytest.mark.asyncio
@@ -335,9 +960,7 @@ async def test_dictionary_hit_skips_remote_adapter_and_model_budget() -> None:
             vocabulary_request(),
             dictionary_vocabulary_note="发音: capacity; 核心义: 容量; 搭配: add capacity。",
             dictionary_provider_ref="netem-5530-v1:1040",
-            dictionary_familiar_word_senses=(
-                ("capacity", "这里指设施可以承载的总量。"),
-            ),
+            dictionary_familiar_word_senses=(("capacity", "这里指设施可以承载的总量。"),),
         ),
         ModelBudget(
             call_count=3,
@@ -352,10 +975,56 @@ async def test_dictionary_hit_skips_remote_adapter_and_model_budget() -> None:
     assert result.adapter == "netem_5530_dictionary"
     assert result.used_remote_call is False
     assert result.actual_cost_usd == 0
-    assert result.familiar_word_senses == (
-        ("capacity", "这里指设施可以承载的总量。"),
-    )
+    assert result.familiar_word_senses == (("capacity", "这里指设施可以承载的总量。"),)
     assert adapter.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_word_analysis_combines_model_inference_with_dictionary_and_keeps_offset() -> None:
+    paragraph = "Capacity can vary. The new rule did not add capacity."
+    note = "词典词条 capacity\n核心义与用法: n. 容量、能力。"
+    selection = replace(
+        vocabulary_request(),
+        paragraph_context=paragraph,
+        word_selection_start=paragraph.rindex("capacity"),
+        dictionary_context_pending=True,
+        dictionary_provider_ref="netem-5530-v1:1040",
+        dictionary_vocabulary_note=note,
+    )
+    prompt = annotation_analysis_user_prompt(selection)
+    assert "netem-5530-v1:1040" in prompt and "容量、能力" in prompt
+    adapter = StubRemoteAnalysisAdapter(
+        {
+            **valid_payload(),
+            "selection_scope": "word_or_phrase",
+            "focus": "vocabulary",
+            "vocabulary_note": "结合 add capacity, 这里指设施可容纳的总量。",
+            "translation": None,
+            "grammar_structure": [],
+            "evidence_quote": "capacity",
+        }
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(selection, budget())
+    assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+    assert result.vocabulary_note and "可容纳的总量" in result.vocabulary_note
+    assert note in result.vocabulary_note
+    assert result.evidence_start == paragraph.rindex("capacity")
+
+    offline = await gateway.generate(selection, replace(budget(), max_calls=0))
+    view = annotation_analysis_view(offline, analysis_id="test")
+    assert view.source == "local_dictionary" and view.analysis_status == "review_required"
+    assert view.vocabulary_note and note in view.vocabulary_note
+    assert adapter.calls == 1
+
+    adapter.payload = {"invalid": True}
+    failed = await gateway.generate(selection, budget())
+    assert failed.outcome is GatewayOutcome.INVALID_OUTPUT_FALLBACK and failed.used_remote_call
+    view = annotation_analysis_view(
+        failed, analysis_id="test", dictionary_ref=selection.dictionary_provider_ref
+    )
+    assert view.source == "local_dictionary" and view.analysis_status == "review_required"
+    assert view.vocabulary_note == note and view.provider_ref == "dictionary:netem-5530-v1:1040"
 
 
 @pytest.mark.asyncio

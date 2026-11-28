@@ -43,7 +43,12 @@ from pigfive.integrations.obsidian.obsidian_organizer import (
     enqueue_manual_organization,
     plan_pending_organization,
 )
-from pigfive.integrations.obsidian.source_revision_service import observe_source_revision
+from pigfive.integrations.obsidian.source_revision_service import (
+    StudyBodyRequired,
+    observe_source_revision,
+)
+from pigfive.integrations.obsidian.study_publication import reconcile_plugin_scope
+from pigfive.integrations.obsidian.study_topics import TopicPage, topic_pages
 from pigfive.integrations.obsidian.vault_delivery_service import (
     backfill_pending_delivery_commands,
     claim_plugin_deliveries,
@@ -221,6 +226,20 @@ class ObsidianContextEntry(BaseModel):
     excerpt: str = Field(min_length=1, max_length=1200)
     modified_at: datetime
     authorized_content: AuthorizedNoteContent | None = None
+    study_full: bool | None = None
+    study_body: str | None = Field(default=None, max_length=50_000)
+    study_excerpt: str | None = Field(default=None, max_length=1200)
+
+    @model_validator(mode="after")
+    def check_study_body_hash(self) -> ObsidianContextEntry:
+        if self.study_body is not None and self.study_full is not True:
+            raise ValueError("study_body_not_shared")
+        if (
+            self.study_body is not None
+            and hashlib.sha256(self.study_body.encode()).hexdigest() != self.content_hash
+        ):
+            raise ValueError("study_body_hash_mismatch")
+        return self
 
     @field_validator("kind")
     @classmethod
@@ -265,6 +284,7 @@ class ObsidianContextImportRequest(BaseModel):
     schema_version: str
     vault_name: str = Field(min_length=1, max_length=128)
     entries: list[ObsidianContextEntry] = Field(max_length=80)
+    scope_version: int | None = Field(default=None, ge=0)
 
 
 class ObsidianOrganizationAck(BaseModel):
@@ -371,6 +391,13 @@ async def _require_obsidian_connection(
 
 def _obsidian_uri(vault_name: str, source_key: str) -> str:
     return f"obsidian://open?vault={quote(vault_name)}&file={quote(source_key)}"
+
+
+@learning_asset_router.get("/study-topics", response_model=list[TopicPage])
+async def list_study_topics(request: Request) -> list[TopicPage]:
+    identity: LearnerIdentity = request.state.learner_identity
+    async with get_engine().connect() as connection:
+        return await topic_pages(connection, identity.learner_id)
 
 
 @learning_asset_router.get("", response_model=list[LearningAssetView])
@@ -511,12 +538,25 @@ async def import_obsidian_context(
     conflicts: list[dict[str, str]] = []
     async with get_engine().begin() as connection:
         row = await _require_obsidian_connection(connection, connection_id, authorization)
+        if body.scope_version is not None:
+            connections = tables.obsidian_sync_connections
+            current_scope_version = await connection.scalar(
+                sa.select(connections.c.scope_version)
+                .where(connections.c.connection_id == connection_id)
+                .with_for_update()
+            )
+            if body.scope_version != current_scope_version:
+                raise HTTPException(
+                    status_code=409, detail={"scope_version": current_scope_version}
+                )
+        inventory: set[str] = set()
         for entry in body.entries:
             stable_document_id = (
                 entry.document_id
                 or entry.asset_id
                 or hashlib.sha256(f"legacy:{connection_id}:{entry.source_key}".encode()).hexdigest()
             )
+            inventory.add(stable_document_id)
             context_id = hashlib.sha256(
                 f"{connection_id}:{stable_document_id}".encode()
             ).hexdigest()
@@ -530,21 +570,31 @@ async def import_obsidian_context(
                 or hashlib.sha256(entry.excerpt.encode()).hexdigest()
             )
             asset_id = entry.asset_id or f"asset_obs_{context_id[:24]}"
-            observation = await observe_source_revision(
-                connection,
-                learner_id=str(row["learner_id"]),
-                connection_id=connection_id,
-                stable_document_id=stable_document_id,
-                base_content_hash=entry.base_content_hash,
-                content_hash=content_hash,
-                source_key=entry.source_key,
-                title=entry.title,
-                asset_kind=entry.kind,
-                tags=entry.tags,
-                excerpt=entry.excerpt,
-                source_modified_at=entry.modified_at,
-                observed_at=now,
-            )
+            try:
+                observation = await observe_source_revision(
+                    connection,
+                    learner_id=str(row["learner_id"]),
+                    connection_id=connection_id,
+                    stable_document_id=stable_document_id,
+                    base_content_hash=entry.base_content_hash,
+                    content_hash=content_hash,
+                    source_key=entry.source_key,
+                    title=entry.title,
+                    asset_kind=entry.kind,
+                    tags=entry.tags,
+                    excerpt=entry.study_excerpt
+                    if entry.study_excerpt is not None
+                    else entry.excerpt,
+                    source_modified_at=entry.modified_at,
+                    observed_at=now,
+                    asset_id=asset_id,
+                    study_body=entry.study_body,
+                    share_full_body=entry.study_full,
+                )
+            except StudyBodyRequired as exc:
+                raise HTTPException(
+                    status_code=409, detail={"study_body_required": stable_document_id}
+                ) from exc
             if observation.status == "CONFLICT":
                 conflicts.append(
                     {
@@ -686,7 +736,11 @@ async def import_obsidian_context(
                         **asset_values,
                     )
                 )
-            else:
+            elif reconciled_delivery_ids or any(
+                existing_asset[key] != value
+                for key, value in asset_values.items()
+                if key not in {"updated_at", "indexed_at"}
+            ):
                 update_values = dict(asset_values)
                 if not reconciled_delivery_ids:
                     update_values["version"] = int(existing_asset["version"]) + 1
@@ -695,6 +749,15 @@ async def import_obsidian_context(
                     .where(tables.learning_asset_index.c.asset_id == asset_id)
                     .values(**update_values)
                 )
+        if body.scope_version is not None:
+            await reconcile_plugin_scope(
+                connection, str(row["learner_id"]), connection_id, inventory
+            )
+            await connection.execute(
+                tables.obsidian_sync_connections.update()
+                .where(tables.obsidian_sync_connections.c.connection_id == connection_id)
+                .values(scope_version=body.scope_version + 1)
+            )
         await connection.execute(
             tables.obsidian_sync_connections.update()
             .where(tables.obsidian_sync_connections.c.connection_id == connection_id)
@@ -709,6 +772,7 @@ async def import_obsidian_context(
         "imported": len(body.entries) - len(conflicts),
         "conflicts": conflicts,
         "source_heads": source_heads,
+        "scope_version": body.scope_version + 1 if body.scope_version is not None else None,
         "organization": organization,
     }
 

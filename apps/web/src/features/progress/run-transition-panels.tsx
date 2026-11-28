@@ -107,7 +107,7 @@ export function WrapUpWorkspace({
   return (
     <main className="wrapup-shell">
       <header>
-        <h1>{difficultyHandled ? "完成本次训练" : "刚才的文章，对你来说有多难？"}</h1>
+        <h1>{difficultyHandled ? "完成本次训练" : "这篇文章有多难？"}</h1>
         <p>难度反馈可跳过。它会和你的作答一起用于选择下一篇材料。</p>
       </header>
       {difficultyHandled ? (
@@ -159,17 +159,21 @@ export function WrapUpWorkspace({
             </small>
           </article>
         </div>
-        <label className="session-reflection">
-          <span>我下次要继续复用的做法（可选）</span>
-          <textarea
-            value={reflection}
-            onChange={(event) => setReflection(event.target.value)}
-            placeholder="例如：遇到转折词时，先比较转折前后的观点。"
-            maxLength={REFLECTION_LIMIT}
-            disabled={isPending || reflectionSaved}
-          />
-          <small>{reflectionSaved ? "已保存到学习资产。" : "填写后会保存到“学习资产 → 阅读技巧”。"}</small>
-        </label>
+        <div className="session-reflection">
+          <label className="pigfive-floating-field">
+            <span className="floating-label" id="session-reflection-label">下次阅读想继续用的方法（可选）</span>
+            <textarea
+              aria-labelledby="session-reflection-label"
+              aria-describedby="session-reflection-help"
+              value={reflection}
+              onChange={(event) => setReflection(event.target.value)}
+              placeholder="例如：遇到转折词时，先比较转折前后的观点。"
+              maxLength={REFLECTION_LIMIT}
+              disabled={isPending || reflectionSaved}
+            />
+          </label>
+          <small id="session-reflection-help">{reflectionSaved ? "已保存到学习资产。" : "填写后会保存到“学习资产 → 阅读技巧”。"}</small>
+        </div>
       </section>
       <footer className="wrapup-footer">
         {failure ? <p className="wrapup-error" role="alert">{failure.message}</p> : null}

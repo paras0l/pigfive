@@ -19,7 +19,7 @@ import {
   type WorkspaceNoteAnchor,
   type WorkspaceNoteEntry,
 } from "./draft-storage";
-import { type IntensiveReadingSession } from "./intensive-reading";
+import { invalidateIntensiveReadingProgress, type IntensiveReadingSession } from "./intensive-reading";
 import { attemptDraft } from "./workspace-domain";
 import { type TemporaryTaskItem } from "./temporary-task-panel";
 
@@ -34,7 +34,7 @@ export function useActiveWorkspaceStore({
   const restoredAttempt = attemptDraft(task.attempts.at(-1));
   const [stored] = useState(() => loadDraft(workspace));
   const [storedTemporaryWorkspace] = useState(() =>
-    loadTemporaryTaskWorkspace(task.task_id, task.current_content_version_id),
+    loadTemporaryTaskWorkspace(task.task_id, task.current_content_version_id, task.version),
   );
   const initialLatestAttempt = task.attempts.at(-1);
   const initialLatestIntervention = task.interventions.at(-1);
@@ -91,6 +91,16 @@ export function useActiveWorkspaceStore({
   const [intensiveSessions, setIntensiveSessions] = useState<
     Record<string, IntensiveReadingSession>
   >(storedTemporaryWorkspace?.intensiveSessions ?? {});
+  const [intensiveTaskVersion, setIntensiveTaskVersion] = useState(task.version);
+  if (intensiveTaskVersion !== task.version) {
+    setIntensiveTaskVersion(task.version);
+    setIntensiveSessions((sessions) => Object.fromEntries(
+      Object.entries(sessions).map(([id, session]) => [
+        id,
+        invalidateIntensiveReadingProgress(session, task.version),
+      ]),
+    ));
+  }
   const [activeIntensiveSessionId, setActiveIntensiveSessionId] = useState<string | null>(
     restoredIntensiveSessionId,
   );

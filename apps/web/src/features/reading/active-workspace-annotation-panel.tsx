@@ -3,6 +3,8 @@
 import { ANNOTATION_LABELS } from "./annotation-kind-guide";
 import { SavedAnnotations } from "./task-evidence-panels";
 import { InlineAssistancePanel } from "./task-support-panels";
+import { AiElapsed } from "../../shared/ui/ai-elapsed";
+import { AiSkeleton } from "../../shared/ui/ai-skeleton";
 
 import type { ActiveTaskWorkspaceModel } from "./active-task-workspace-controller";
 import {
@@ -121,8 +123,8 @@ export function ActiveWorkspaceAnnotationPanel({ model }: { model: ActiveTaskWor
               ))}
             </div>
           ) : null}
-          <label>
-            <span>{canAnalyzeAnnotation ? "你想重点解决什么？" : "为什么这样标？"}</span>
+          <label className="pigfive-floating-field">
+            <span className="floating-label">{canAnalyzeAnnotation ? "你想重点解决什么？" : "为什么这样标？"}</span>
             <textarea
               ref={annotationExplanationRef}
               value={annotationExplanation}
@@ -203,6 +205,7 @@ export function ActiveWorkspaceAnnotationPanel({ model }: { model: ActiveTaskWor
                             ? "待验证建议"
                             : "分析指引（已拒答）"}
                       </small>
+                      <AiElapsed milliseconds={annotationAnalysis.elapsed_ms} />
                     </header>
                     {annotationAnalysis.vocabulary_note ? (
                       <div className="annotation-primary-help vocabulary-help">
@@ -244,6 +247,10 @@ export function ActiveWorkspaceAnnotationPanel({ model }: { model: ActiveTaskWor
                       {annotationAnalysis.boundary_note}
                     </small>
                   </article>
+                ) : isAnnotationAnalysisPending ? (
+                  <div className="annotation-analysis-result">
+                    <AiSkeleton />
+                  </div>
                 ) : null}
               </div>
             </div>

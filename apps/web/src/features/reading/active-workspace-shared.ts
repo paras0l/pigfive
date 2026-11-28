@@ -135,6 +135,7 @@ export function navigateWorkspaceTabs(event: KeyboardEvent<HTMLDivElement>) {
         : event.key === "ArrowRight"
           ? (currentIndex + 1) % tabs.length
           : (currentIndex - 1 + tabs.length) % tabs.length;
-  tabs[targetIndex]?.click();
-  tabs[targetIndex]?.focus();
+  const target = tabs[targetIndex];
+  target?.focus({ preventScroll: true });
+  target?.click();
 }

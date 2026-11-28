@@ -163,7 +163,11 @@ describe("versioned local recovery", () => {
     expect(restored?.text).toBe("先确认作者的转折。\n\n再看结尾如何回扣。");
   });
 
-  it("restores temporary tasks across navigation within the same task version", () => {
+  it.each([
+    { scenario: "a ready result", hasReview: false, hasReference: false, keepTranslation: true },
+    { scenario: "an unverified echo", hasReview: true, hasReference: false, keepTranslation: false },
+    { scenario: "an independent match", hasReview: true, hasReference: true, keepTranslation: true },
+  ])("restores temporary tasks across navigation with $scenario", ({ hasReview, hasReference, keepTranslation }) => {
     expect(
       saveTemporaryTaskWorkspace({
         schemaVersion: 1,
@@ -193,11 +197,30 @@ describe("versioned local recovery", () => {
               usedParagraphFallback: false,
             },
             paragraphNumber: 1,
-            phase: "attempt",
+            phase: "analyzing",
             translation: "有效的努力",
             marks: [],
             styles: { ...DEFAULT_COMPONENT_STYLES },
             analysis: null,
+            analysisProgress: {
+              taskVersion: 3,
+              runId: "intensive-attempt",
+              modules: {
+                ...(hasReference && { reference: {
+                  run_id: "intensive-attempt", module: "reference" as const, status: "ready" as const,
+                  result: { translation: "有效的努力" },
+                } }),
+                translation: {
+                  run_id: "intensive-attempt",
+                  module: "translation",
+                  status: "ready",
+                  result: {
+                    translation: "有效的努力",
+                    ...(hasReview && { translation_review: { summary: "核对了原文中的核心动作。", issues: [], strengths: [] } }),
+                  },
+                },
+              },
+            },
             analysisError: null,
             followUps: [],
           },
@@ -208,10 +231,19 @@ describe("versioned local recovery", () => {
       }),
     ).toBe(true);
 
-    const restored = loadTemporaryTaskWorkspace("task_frontend_0001", "calibration_reading_a_v1");
+    const restored = loadTemporaryTaskWorkspace("task_frontend_0001", "calibration_reading_a_v1", 3);
     expect(restored?.tasks).toHaveLength(1);
     expect(restored?.tasks[0]?.taskType).toBe("intensive_reading");
     expect(restored?.intensiveSessions["session-1"]?.translation).toBe("有效的努力");
+    expect(restored?.intensiveSessions["session-1"]).toMatchObject({
+      phase: "attempt",
+      analysisError: "上次识别因离开页面中断，请重试。",
+    });
+    const modules = restored?.intensiveSessions["session-1"]?.analysisProgress?.modules;
+    expect(modules?.translation?.status).toBe(keepTranslation ? "ready" : undefined);
+    expect(modules?.reference?.status).toBe(hasReference ? "ready" : undefined);
+    const changedVersion = loadTemporaryTaskWorkspace("task_frontend_0001", "calibration_reading_a_v1", 4);
+    expect(changedVersion?.intensiveSessions["session-1"]?.analysisProgress).toBeUndefined();
     expect(loadTemporaryTaskWorkspace("task_frontend_0001", "calibration_reading_b_v1")).toBeNull();
   });
 });

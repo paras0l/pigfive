@@ -1,0 +1,831 @@
+{
+  "material": {
+    "material_id": "training_material_92d1b4595075452e99a1323749c77dff",
+    "title": "正在生成个性化阅读",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "requested_goal": "考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+    "requested_kinds": [
+      "grammar",
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_bfe0c08c0804fe16d54fadf934eebd80ec2dd2cc",
+      "passage_5affe1c7e3230181d350faef5682c6d7ba80d5b2",
+      "passage_4dcc139930a4a7aa3196fb05d10c625448cca016",
+      "passage_474a0f3d41f3e58f394da6802e8d2c19eb4182df",
+      "passage_8c124c8266a7ab1cb1b4ce4cf5aa1203344e276d",
+      "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": "automated_quality_review_rejected",
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_92d1b4595075452e99a1323749c77dff",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 17:46:43.631051+00:00",
+    "updated_at": "2026-11-27 17:56:01.760425+00:00",
+    "paragraphs": [],
+    "question_bank": [],
+    "grammar_annotations": [],
+    "quality_reports": []
+  },
+  "view": {
+    "material_id": "training_material_92d1b4595075452e99a1323749c77dff",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "failure_reason": "这份材料未通过质量审核。材料未进入训练。你可以重新准备。",
+    "generation_elapsed_ms": 558129,
+    "started_at": null,
+    "completed_at": "2026-11-27T17:56:01.760425Z",
+    "created_at": "2026-11-27T17:46:43.631051Z",
+    "updated_at": "2026-11-27T17:56:01.760425Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:46:43.631051+00:00",
+      "detail": {
+        "requested_kinds": [
+          "grammar",
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:46:43.889915+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "reading_candidate_retried",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:47:11.719326+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "personalized_article_grammar_target_not_unique"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:49:02.551528+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:51:48.020230+00:00",
+      "detail": {
+        "revision": 1,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:54:24.310609+00:00",
+      "detail": {
+        "revision": 2,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:56:01.760425+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_92d1b4595075452e99a1323749c77dff",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r0_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:56:01.760425+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "4eb54ed70e401126698b6755fc2dae9b49b5a58cb60f436628f7348f355c32ef",
+        "request_hash": "90b7c6fdb8615766050158ea8f08afc76cca0d8de52f57fd71e909fb2b1bea17",
+        "invocation_key": "09d95dded2f3d70719e48563f9f8fd22cf73622cf049f56806c0b4cb0968f5a9",
+        "graph_thread_id": "personalized-content:training_material_92d1b4595075452e99a1323749c77dff",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r0_v1"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 17:56:01.760425+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_92d1b4595075452e99a1323749c77dff",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r1_v1",
+        "required_fix_count": 1
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 17:56:01.760425+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "049dee115de5f1c5162d6587ce54c09118f903c17834d383d421aef8117555f4",
+        "request_hash": "d391a0d0e100efe2518ac6dff1a659d751885844b3289854309393b74fab9538",
+        "invocation_key": "757d444fec722d32f95fd0439631c839eff56c9e1624271656809910325eadd9",
+        "graph_thread_id": "personalized-content:training_material_92d1b4595075452e99a1323749c77dff",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r1_v1"
+      }
+    },
+    {
+      "event_type": "semantic_review_rejected",
+      "stage": "rejected",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:56:01.760425+00:00",
+      "detail": {
+        "reason": "文章存在严重的逻辑断裂和事实自洽性问题。P02 中的空白句（___ the room was quiet...）与上下文语境完全不符，导致该段落无法独立验证答案。此外，题目设计过度依赖外部推理而非文本证据，且部分选项机制错误地预设了文中不存在的内容。",
+        "exhausted": true,
+        "reason_code": "QUESTION_NOT_ANSWERABLE",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [
+          {
+            "scope": "question_bank",
+            "attempt": 1,
+            "summary": "The article contains a critical factual error where the second paragraph includes a blank ('___') that is not filled in the source text, yet Question 2 requires identifying this exact phrase as present verbatim. This creates an impossible verification task for students. Additionally, the grammar question (Q4) has identical correct and incorrect options with no distinction, rendering it unanswerable. The difficulty alignment is low due to these structural flaws.",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "paragraphs.personalized_p_02.text: Fill in the blank with appropriate text (e.g., 'Although' or 'While') to create a verifiable sentence. Alternatively, remove the blank if the exercise is purely about identifying missing information.",
+              "question_bank[2].options: Ensure Option A and Option D have distinct meanings. For example, change Option D to describe a conditional clause ('It sets the condition under which...') or ensure the options clearly distinguish between concession and condition.",
+              "question_bank[1].evidence_quote: Replace the evidence quote with the complete sentence once the blank is filled in paragraph 2, or modify the question to ask what word fills the blank.",
+              "question_bank[0].hints.h1: Revise the hint to: 'Identify how the first paragraph sets up the situation discussed later in the text.'"
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r0_v1"
+          },
+          {
+            "scope": "question_bank",
+            "attempt": 2,
+            "summary": "文章存在严重的逻辑断裂和事实自洽性问题。P02 中的填空句缺失关键连接词导致语义不通，且 P05 的统计描述与 P01-P04 构建的叙事场景（图书馆延长营业时间）在因果链条上缺乏支撑，显得突兀。题目设计过度依赖对缺失文本的猜测而非原文验证，部分答案无法通过提供的引文证据唯一确定。",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "文章存在严重的逻辑断裂和事实自洽性问题。P02 中的填空句缺失关键连接词导致语义不通，且 P05 的统计描述与 P01-P04 构建的叙事场景（图书馆延长营业时间）在因果链条上缺乏支撑，显得突兀。题目设计过度依赖对缺失文本的猜测而非原文验证，部分答案无法通过提供的引文证据唯一确定。"
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_92d1b4595075452e99a1323749c77dff_article_review_agent_r1_v1"
+          }
+        ],
+        "repair_attempts": 2
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "11873f40279999db076e6e8d6d83cdad08c0c546189f2db90047489ad18eb0fe"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "f0d5d50619c3ac3984135b34faa333d23a5d32c9d8919de893afbba5778eafff"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "4eb54ed70e401126698b6755fc2dae9b49b5a58cb60f436628f7348f355c32ef"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "049dee115de5f1c5162d6587ce54c09118f903c17834d383d421aef8117555f4"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_4dcc139930a4a7aa3196fb05d10c625448cca016",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "英文原文",
+      "quote": "The planner drew a line for each trip instead of adding every delay to a single column. She marked the journeys that would have missed the train even if the passenger had run. A pattern became visible. The unreliable trips tended to follow deliveries to a narrow shopping street. The figures could identify a time and place to investigate, although they could hardly establish that every delivery held up a bus.",
+      "start_offset": 1126
+    },
+    {
+      "passage_id": "passage_474a0f3d41f3e58f394da6802e8d2c19eb4182df",
+      "source_key": "BinnAgentX/03-Reading/R03 A Pencil at the Repair Table.md",
+      "heading": "作答与复盘",
+      "quote": "> She could describe the symptom and ask for the appropriate replacement, although she still needed help with the repair itself.",
+      "start_offset": 2171
+    },
+    {
+      "passage_id": "passage_5affe1c7e3230181d350faef5682c6d7ba80d5b2",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "换句自测",
+      "quote": "补连接词并标出主要判断。___ the room was quiet, the later closing time helped shift workers.",
+      "start_offset": 519
+    },
+    {
+      "passage_id": "passage_bfe0c08c0804fe16d54fadf934eebd80ec2dd2cc",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "核对与复习",
+      "quote": "我曾把 few readers 当成作者支持早关门的理由。再读时先圈 changed。",
+      "start_offset": 672
+    },
+    {
+      "passage_id": "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "英文原文",
+      "quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening. A father whose shift ended at seven could collect his daughter, choose two books and still catch the bus home. He rarely stayed longer than twenty minutes. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "start_offset": 714
+    },
+    {
+      "passage_id": "passage_8c124c8266a7ab1cb1b4ce4cf5aa1203344e276d",
+      "source_key": "BinnAgentX/03-Reading/R07 Who Has the Drill on Sunday.md",
+      "heading": "英文原文",
+      "quote": "After six weeks more households had used the tool, though it had spent roughly the same number of hours outside the cupboard. The group chose to continue the trial and postpone the purchase. Its accounts already showed how much equipment the block owned. The booking calendar helped answer the more practical question of whose wall could actually receive a picture this Sunday.",
+      "start_offset": 1523
+    }
+  ],
+  "usage": [
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1069,
+      "output_tokens": 388,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1092,
+      "output_tokens": 317,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2203,
+      "output_tokens": 1267,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1646,
+      "output_tokens": 848,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2583,
+      "output_tokens": 1351,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1731,
+      "output_tokens": 357,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2500,
+      "output_tokens": 1274,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1754,
+      "output_tokens": 1089,
+      "counting_method": "estimated"
+    }
+  ],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "revise"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 6,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 7,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 8,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 9,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 10,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 11,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 12,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 13,
+      "updated_channels": [
+        "graph_version",
+        "repair_attempts",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "rejected",
+      "repairs": 2,
+      "review": "revise"
+    }
+  ],
+  "graph_article": {
+    "title": "The Late Night Library",
+    "paragraphs": [
+      "Many people assumed the library would close early because few readers stayed past six. They believed that a quiet atmosphere meant low demand for extended hours.",
+      "___ the room was quiet, the later closing time helped shift workers finish their tasks before leaving for home. This observation challenged the initial assumption about visitor behavior.",
+      "The final hour transformed how parents and students utilized the evening space. A father whose shift ended at seven could collect his daughter, choose two books, and still catch the bus home.",
+      "Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count. The data suggested a pattern of efficient use rather than prolonged occupancy.",
+      "The figures could identify a time and place to investigate, although they could hardly establish that every delivery held up a bus. Similarly, statistics showed high value without proving every visitor stayed long."
+    ],
+    "focus_points": [
+      "Using 'although' to contrast quietness with the benefit of late hours.",
+      "Distinguishing between observed patterns and definitive causal conclusions.",
+      "Analyzing how limited data can still reveal useful insights.",
+      "Identifying specific groups (shift workers) who benefit from extended access.",
+      "Recognizing the difference between total time spent and service value."
+    ],
+    "source_titles": [
+      "The Last Hour at the Library"
+    ],
+    "source_asset_ids": [
+      "asset_obs_d358986850c926d0fa77ddac"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "paragraphs.personalized_p_02.text",
+          "explanation": "The second paragraph contains an unfilled blank ('___ the room was quiet...'). Question 2 asks students to verify that this exact phrase appears in the article. Since the blank is not filled with text, the phrase does not exist as a complete sentence in the source, making the question unanswerable and the evidence invalid.",
+          "required_fix": "Fill in the blank with appropriate text (e.g., 'Although' or 'While') to create a verifiable sentence. Alternatively, remove the blank if the exercise is purely about identifying missing information."
+        },
+        {
+          "severity": "critical",
+          "field_path": "question_bank[2].options",
+          "explanation": "In Question 4 (grammar), Option A ('It concedes a fact...') and Option D ('It sets the condition...') are functionally similar in this context, but more critically, the 'correct_text' and 'incorrect_text' fields are both set to 'although'. This means the correct answer is identical to the incorrect answer, rendering the question logically invalid.",
+          "required_fix": "Ensure Option A and Option D have distinct meanings. For example, change Option D to describe a conditional clause ('It sets the condition under which...') or ensure the options clearly distinguish between concession and condition."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[1].evidence_quote",
+          "explanation": "The evidence quote for Question 2 includes the blank ('___ the room was quiet...'). While this tests reading comprehension, it fails the 'answerability' and 'evidence_grounding' criteria because the text itself is incomplete. Students cannot verify if the quote matches the source when the source has a gap.",
+          "required_fix": "Replace the evidence quote with the complete sentence once the blank is filled in paragraph 2, or modify the question to ask what word fills the blank."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[0].hints.h1",
+          "explanation": "The hint for Question 1 ('Focus on the opening paragraph's role rather than one isolated word') is slightly misleading given that the question asks about the function of the paragraph, not a specific word. It could be clearer.",
+          "required_fix": "Revise the hint to: 'Identify how the first paragraph sets up the situation discussed later in the text.'"
+        }
+      ],
+      "summary": "The article contains a critical factual error where the second paragraph includes a blank ('___') that is not filled in the source text, yet Question 2 requires identifying this exact phrase as present verbatim. This creates an impossible verification task for students. Additionally, the grammar question (Q4) has identical correct and incorrect options with no distinction, rendering it unanswerable. The difficulty alignment is low due to these structural flaws.",
+      "limitations": [
+        "The second paragraph contains a blank ('___') that breaks the verbatim evidence requirement for Question 2.",
+        "Question 4 (grammar) has identical correct and incorrect options, making it impossible to answer correctly.",
+        "The article lacks a clear narrative arc due to the missing text in paragraph 2."
+      ]
+    },
+    {
+      "revision": 1,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 4
+      },
+      "issues": [],
+      "summary": "文章存在严重的逻辑断裂和事实自洽性问题。P02 中的填空句缺失关键连接词导致语义不通，且 P05 的统计描述与 P01-P04 构建的叙事场景（图书馆延长营业时间）在因果链条上缺乏支撑，显得突兀。题目设计过度依赖对缺失文本的猜测而非原文验证，部分答案无法通过提供的引文证据唯一确定。",
+      "limitations": [
+        "P02 存在明显的文本生成缺陷：填空句缺少连接词导致逻辑断裂，且上下文暗示该处应为转折关系（although），但原文未提供此关键信息，造成事实自洽性受损。",
+        "P05 的统计描述与 P01-P04 构建的叙事场景缺乏因果支撑，'statistics showed high value' 这一断言在现有文本中无证据支持，属于教学边界失守。",
+        "题目设计存在严重缺陷：Q2 和 Q3 要求仅凭缺失或模糊的引文进行推理，答案并非唯一可验证，违反了'evidence_quote'作为定位锚点的基本原则。",
+        "H4 提示未能解决核心问题：所有 hint 都强调'保持答案在引用段落内'，但 P02 和 P05 的引用本身不足以支撑题目要求的判断，导致教学逻辑失效。"
+      ]
+    },
+    {
+      "revision": 2,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 3,
+        "hint_progression": 3,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "paragraphs.personalized_p_02.text",
+          "explanation": "句子 '___ the room was quiet, the later closing time helped shift workers finish their tasks before leaving for home' 存在严重的逻辑断裂。前文提到人们假设图书馆因读者少而关闭，后文突然转折说‘虽然房间安静’却帮助了下班工人，这与 P01 的语境（安静意味着低需求）直接冲突。该空白句缺乏上下文支撑，无法验证其真实含义或作为题目依据。",
+          "required_fix": "重写 P02 使其逻辑连贯。例如：'Although the room was quiet, the later closing time helped shift workers finish their tasks before leaving for home.' 并删除所有依赖此残缺句的题目。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank.question_1.options",
+          "explanation": "Q1 的选项 B 和 C 预设了文中不存在的内容（如‘最终问题’、‘段落已辩护的立场’），导致答案不唯一。根据原文，P01 仅陈述了一个普遍假设，并未提出任何需要反驳的‘早期立场’，因此选项 C 是凭空捏造的。",
+          "required_fix": "修改 Q1 选项，使其严格基于 P01 文本事实。例如将 B 改为'It introduces a common misconception about library usage.'，C 改为'It presents a counter-argument to the previous sentence.'（若文中确实有反驳）或移除错误预设的选项。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank.question_2.options",
+          "explanation": "Q2 的选项 B 和 C 同样包含文中未提及的功能描述（'文章标题'、'最终建议'）。原文 P02 是一个陈述句，并未充当标题或给出建议，这些选项缺乏文本证据支持。",
+          "required_fix": "重写 Q2 选项，聚焦于句子本身的逻辑功能。例如：A 保留为'It contrasts the quiet atmosphere with its practical benefit.'，B 改为'It provides a specific example of shift workers.'，C 改为'It summarizes the overall data trend.'（需确保这些描述在文中能找到对应）。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank.question_3.options",
+          "explanation": "Q3 的选项 B 和 C 同样存在过度推断。原文 P05 明确说'statistics showed high value'，并未引入‘无关的新话题’，也未简单‘重复细节’，而是进行了归纳总结。这些选项无法通过原文验证。",
+          "required_fix": "修改 Q3 选项以匹配原文的归纳性质。例如：A 保留为'It draws a conclusion about the overall value of visits.'，B 改为'It suggests that data limitations exist.'，C 改为'It highlights the difference between quantity and quality.'（需确保这些描述准确反映 P05 内容）。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "grammar_annotations.g_1.prompt",
+          "explanation": "G-1 的 prompt 'What relation or function does 'although' express in this sentence?' 与例句 'The figures could identify... although they could hardly establish...' 存在逻辑矛盾。题干询问的是从句关系，但选项 A 描述的是让步关系（concedes a fact），而例句中的 although 确实表达让步，但 prompt 的表述方式容易让学习者困惑于‘关系’与‘功能’的区别，且未提供足够的上下文线索来区分其他干扰项。",
+          "required_fix": "简化 G-1 题干，使其更直接。例如：'In the sentence 'The figures could identify... although they could hardly establish...', what is the function of the word 'although'?'"
+        }
+      ],
+      "summary": "文章存在严重的逻辑断裂和事实自洽性问题。P02 中的空白句（___ the room was quiet...）与上下文语境完全不符，导致该段落无法独立验证答案。此外，题目设计过度依赖外部推理而非文本证据，且部分选项机制错误地预设了文中不存在的内容。",
+      "limitations": [
+        "P02 的空白句破坏了原文的事实自洽性，无法作为有效锚点。",
+        "Q1-Q3 的选项设计包含大量文中未出现的假设，导致答案不可唯一确定。",
+        "语法题（G-1）的题干与例句存在逻辑矛盾，无法通过原文验证。"
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "Consider this opening evidence — “Many people assumed the library would close early because few readers stayed past six” — which description best matches its role in the opening paragraph?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It establishes the local situation or claim introduced in the opening.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It resolves the final issue after all supporting evidence is weighed.",
+            "error_mechanism": "assigns a final resolving function to opening evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It reverses an earlier position that the paragraph has already defended.",
+            "error_mechanism": "invents an earlier defended position inside the opening"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f",
+            "start": 0,
+            "end": 85,
+            "text_quote": "Many people assumed the library would close early because few readers stayed past six"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this middle-paragraph evidence — “___ the room was quiet, the later closing time helped shift workers finish their tasks before leaving for home” — which description of the sentence's local reasoning job is supported?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It develops the paragraph's current point with information the reader must consider.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It serves as the article title before the reading begins.",
+            "error_mechanism": "assigns a different discourse relationship to the evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It gives a final recommendation after the paragraph's discussion has ended.",
+            "error_mechanism": "assigns an unsupported local function to the evidence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f",
+            "start": 0,
+            "end": 110,
+            "text_quote": "___ the room was quiet, the later closing time helped shift workers finish their tasks before leaving for home"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this final-paragraph evidence — “Similarly, statistics showed high value without proving every visitor stayed long.” — which conclusion about its local role is warranted?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It states the final paragraph's concluding implication.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It introduces a new topic unrelated to the final paragraph.",
+            "error_mechanism": "treats the closing implication as an unrelated topic"
+          },
+          {
+            "option_id": "C",
+            "text": "It repeats a supporting detail without drawing a local conclusion.",
+            "error_mechanism": "ignores the concluding role of the closing sentence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_05",
+            "source_version": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f",
+            "start": 132,
+            "end": 214,
+            "text_quote": "Similarly, statistics showed high value without proving every visitor stayed long."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_05",
+          "source_version": "2dbcfd8544221447e58f4044526af9534539db0344543fd31c6984c7ed7f793f",
+          "start": 0,
+          "end": 131,
+          "text_quote": "The figures could identify a time and place to investigate, although they could hardly establish that every delivery held up a bus."
+        }
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import type { ActiveTaskWorkspaceModel } from "./active-task-workspace-controller";
 
@@ -11,7 +11,12 @@ export function ActiveWorkspaceOverlays({ model }: { model: ActiveTaskWorkspaceM
     selectionAnchor,
     selectionInvokerRef,
     showSelectionToolbar,
+    setShowSelectionToolbar,
     clearAnnotationDraft,
+    annotationExplanation,
+    annotationAnalysis,
+    isAnnotationAnalysisPending,
+    isAnnotationPersistPending,
     materialRef,
     progressMessage,
     activeWorkspaceTab,
@@ -28,6 +33,16 @@ export function ActiveWorkspaceOverlays({ model }: { model: ActiveTaskWorkspaceM
     preferences,
   } = model;
   const selectionToolbarRef = useRef<HTMLDivElement>(null);
+  const dismissOutsideSelection = useEffectEvent((target: EventTarget | null) => {
+    selectionInvokerRef.current = null;
+    const inEditor = target instanceof Element && target.closest(".annotation-composer");
+    if (inEditor || annotationExplanation || annotationAnalysis || isAnnotationAnalysisPending || isAnnotationPersistPending) {
+      setShowSelectionToolbar(false);
+      return;
+    }
+    clearAnnotationDraft();
+  });
+
   useLayoutEffect(() => {
     const toolbar = selectionToolbarRef.current;
     if (!toolbar || !selectionAnchor) return;
@@ -44,11 +59,26 @@ export function ActiveWorkspaceOverlays({ model }: { model: ActiveTaskWorkspaceM
     };
     placeToolbar();
     if (selectionInvokerRef.current) toolbar.querySelector("button")?.focus({ preventScroll: true });
+    // A text drag can open or reposition the toolbar on mouseup, before its click arrives.
+    let pressedOutside = false;
+    const onPointerDown = (event: PointerEvent) => {
+      pressedOutside = event.button === 0 && !event.composedPath().includes(toolbar);
+    };
+    const onClick = (event: MouseEvent) => {
+      const dismiss = (pressedOutside || event.detail === 0)
+        && !event.composedPath().includes(toolbar);
+      pressedOutside = false;
+      if (dismiss) dismissOutsideSelection(event.target);
+    };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeToolbar);
     observer?.observe(toolbar);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("click", onClick, true);
     window.addEventListener("resize", placeToolbar);
     return () => {
       observer?.disconnect();
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("click", onClick, true);
       window.removeEventListener("resize", placeToolbar);
     };
   }, [selectionAnchor, selectionInvokerRef, showSelectionToolbar]);
@@ -113,7 +143,7 @@ export function ActiveWorkspaceOverlays({ model }: { model: ActiveTaskWorkspaceM
               }
               onClick={startIntensiveReading}
             >
-              {annotationMode && preferences.temporaryTasksEnabled ? "整句精读" : "仍没看懂"}
+              {preferences.temporaryTasksEnabled ? "整句精读" : "标记为不确定"}
             </button>
           ) : null}
           {annotationMode && selection ? (

@@ -6,7 +6,7 @@ const fields = `
   input:not([type='hidden'], [type='button'], [type='reset'], [type='submit'], [type='image']),
   textarea, select, .app-select-trigger
 `;
-const focusSurfaces = "[data-ui-anchor='toggle-control'], [data-ui-anchor='theme-card'], .asset-search, .context-locator";
+const focusSurfaces = "[data-ui-anchor='toggle-control'], [data-ui-anchor='theme-card']";
 
 // Edge positions are percentages. Each particle moves a short distance away from the field.
 const particles = [

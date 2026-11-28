@@ -20,6 +20,8 @@ export interface SyncSettings {
   lastSyncError: string;
   lastSyncSummary: string;
   sourceHeads: Record<string, string>;
+  scopeVersion: number;
+  studyFullHeads: Record<string, string>;
 }
 
 export interface LearningContextEntry {
@@ -33,6 +35,9 @@ export interface LearningContextEntry {
   tags: string[];
   excerpt: string;
   modified_at: string;
+  study_body?: string;
+  study_full?: boolean;
+  study_excerpt?: string;
   authorized_content?: {
     scope_prefix: string;
     content: string;
@@ -79,5 +84,6 @@ export interface ImportResponse {
   imported: number;
   conflicts: { document_id: string; source_key: string; reason: string }[];
   source_heads: Record<string, string>;
+  scope_version?: number;
   organization: OrganizationPlan | null;
 }

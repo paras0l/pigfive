@@ -14,6 +14,16 @@ const surface = {
   value: { version: "1.0" },
 };
 const path = "/v1/tasks/task_1/annotations/analyze";
+const translation = {
+  type: "CUSTOM",
+  name: "binnagent.intensive.module",
+  value: {
+    run_id: "analysis_attempt",
+    module: "translation",
+    status: "ready",
+    result: { translation: "译文先返回。" },
+  },
+};
 
 function events(...frames: object[]) {
   const bytes = new TextEncoder().encode(
@@ -41,6 +51,39 @@ it("assembles fragmented UTF-8 and commits a result and surface together after c
     surface: { version: "1.0" },
   });
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("delivers a validated module while the stream is still waiting for its final result", async () => {
+  const encoder = new TextEncoder();
+  let send!: (event: object) => void;
+  let close!: () => void;
+  const readable = new ReadableStream<Uint8Array>({
+    start(controller) {
+      send = (event) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      close = () => controller.close();
+    },
+  });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(readable, {
+    headers: { "Content-Type": "text/event-stream" },
+  })));
+  const onIntensiveModule = vi.fn();
+  const complete = vi.fn();
+  const request = requestLearnerAgent("task_1", path, {}, { onIntensiveModule }).then(complete);
+
+  send(start);
+  send({
+    ...translation,
+    value: { ...translation.value, result: { translation: 42 } },
+  });
+  send(translation);
+  await vi.waitFor(() => expect(onIntensiveModule).toHaveBeenCalledExactlyOnceWith(translation.value));
+  expect(complete).not.toHaveBeenCalled();
+
+  send(state);
+  send(finish);
+  close();
+  await request;
+  expect(complete).toHaveBeenCalledExactlyOnceWith({ result: { answer: "原句证据" }, surface: undefined });
 });
 
 it.each([

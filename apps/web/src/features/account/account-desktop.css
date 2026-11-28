@@ -158,10 +158,12 @@
     font-size: var(--ui-font-control);
   }
 
-  .preferences-shell .preference-select-row select {
+  .preferences-shell .preference-select-control {
     inline-size: min(16rem, 43%);
+  }
+
+  .preferences-shell .preference-select-control .app-select-trigger {
     min-block-size: var(--account-control-default);
-    border-color: color-mix(in srgb, var(--theme-ink-muted) 65%, var(--theme-line-strong));
     font-size: max(1rem, 1em);
   }
 

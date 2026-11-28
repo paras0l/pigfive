@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.integrations.obsidian.study_publication import refresh_stream_topics
 from pigfive.persistence import tables
 
 RECALL_PURPOSE = "recall_to_agent"
@@ -26,6 +27,10 @@ PURPOSES = (
     EVAL_EXPORT_PURPOSE,
     WRITEBACK_PURPOSE,
 )
+
+
+class StudyBodyRequired(ValueError):
+    """A full-body sync omitted text that this connection has not acknowledged."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +59,9 @@ async def observe_source_revision(
     source_modified_at: datetime,
     observed_at: datetime,
     provider: str = "obsidian_plugin",
+    study_body: str | None = None,
+    share_full_body: bool | None = None,
+    asset_id: str | None = None,
 ) -> SourceObservation:
     """Observe a client revision using server ordering and expected-head CAS."""
     source_stream_id = _stable_id("memory_source", learner_id, provider, stable_document_id)
@@ -99,14 +107,23 @@ async def observe_source_revision(
             observed_at=observed_at,
         )
     head = await _revision(connection, stream["observed_head_revision_id"])
-    if head is not None and _same_observation(
-        head,
-        content_hash=content_hash,
-        source_key=source_key,
-        title=title,
-        asset_kind=asset_kind,
-        tags=tags,
-        excerpt=excerpt,
+    if share_full_body and study_body is None:
+        if head is None or head["content_hash"] != content_hash or head["study_body"] is None:
+            raise StudyBodyRequired(stable_document_id)
+        study_body = head["study_body"]
+    if (
+        head is not None
+        and (share_full_body is not False or head["study_body"] is None)
+        and (study_body is None or study_body == head["study_body"])
+        and _same_observation(
+            head,
+            content_hash=content_hash,
+            source_key=source_key,
+            title=title,
+            asset_kind=asset_kind,
+            tags=tags,
+            excerpt=excerpt,
+        )
     ):
         return SourceObservation(
             source_stream_id=source_stream_id,
@@ -119,6 +136,27 @@ async def observe_source_revision(
     if head is not None and (
         base_content_hash is None or base_content_hash != str(head["content_hash"])
     ):
+        if share_full_body is False and head["study_body"] is not None:
+            # A stale text edit cannot overwrite the head, but narrowing what is shared
+            # still takes effect. Publish an excerpt-only edition of the server's own head.
+            await observe_source_revision(
+                connection,
+                learner_id=learner_id,
+                provider=provider,
+                connection_id=stream["connection_id"],
+                stable_document_id=stable_document_id,
+                base_content_hash=head["content_hash"],
+                content_hash=head["content_hash"],
+                source_key=head["source_key"],
+                title=head["title"],
+                asset_kind=head["asset_kind"],
+                tags=head["tags"],
+                excerpt=head["excerpt"],
+                source_modified_at=head["source_modified_at"],
+                observed_at=observed_at,
+                share_full_body=False,
+                asset_id=head["study_asset_id"],
+            )
         return await _record_conflict(
             connection,
             stream=stream,
@@ -133,7 +171,30 @@ async def observe_source_revision(
             source_modified_at=source_modified_at,
             observed_at=observed_at,
         )
-    next_revision = int(head["server_revision"]) + 1 if head is not None else 1
+    # Conflicting observations also consume sequence numbers.
+    last_revision = await connection.scalar(
+        sa.select(sa.func.max(tables.memory_source_revisions.c.server_revision)).where(
+            tables.memory_source_revisions.c.source_stream_id == source_stream_id
+        )
+    )
+    if head is not None and head["study_body"] is not None and study_body is None:
+        # The learner stopped sharing the full body. Previously pinned full-text cues expire.
+        grants = tables.source_purpose_grants
+        await connection.execute(
+            grants.update()
+            .where(
+                grants.c.source_stream_id == source_stream_id, grants.c.purpose == RECALL_PURPOSE
+            )
+            .values(version=grants.c.version + 1)
+        )
+        await connection.execute(
+            tables.memory_source_streams.update()
+            .where(tables.memory_source_streams.c.source_stream_id == source_stream_id)
+            .values(retrievable_head_revision_id=None)
+        )
+        await _increment_security_generation(connection, learner_id, observed_at)
+        await refresh_stream_topics(connection, learner_id, [source_stream_id])
+    next_revision = int(last_revision or 0) + 1
     revision_id = _stable_id(
         "memory_revision", source_stream_id, str(next_revision), content_hash, source_key
     )
@@ -154,6 +215,8 @@ async def observe_source_revision(
             source_modified_at=source_modified_at,
             observed_at=observed_at,
             revision_status="OBSERVED",
+            study_body=study_body,
+            study_asset_id=asset_id,
         )
     )
     expected_head = head["source_revision_id"] if head is not None else None
@@ -168,7 +231,6 @@ async def observe_source_revision(
         .values(
             connection_id=connection_id,
             observed_head_revision_id=revision_id,
-            retrievable_head_revision_id=revision_id,
             updated_at=observed_at,
         )
     )
@@ -179,7 +241,7 @@ async def observe_source_revision(
         source_revision_id=revision_id,
         server_revision=next_revision,
         status="OBSERVED",
-        retrievable=True,
+        retrievable=False,
         security_generation=await security_generation(connection, learner_id),
     )
 
@@ -231,6 +293,8 @@ async def set_source_grant(
         )
     )
     await _increment_security_generation(connection, learner_id, changed_at)
+    if purpose == RECALL_PURPOSE:
+        await refresh_stream_topics(connection, learner_id, [source_stream_id])
     return version
 
 
@@ -266,6 +330,7 @@ async def tombstone_source(
         )
     )
     await _increment_security_generation(connection, learner_id, changed_at)
+    await refresh_stream_topics(connection, learner_id, [source_stream_id])
     await connection.execute(
         tables.memory_deletion_ledger.insert().values(
             deletion_id=uuid4(),

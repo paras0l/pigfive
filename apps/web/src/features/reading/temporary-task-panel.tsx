@@ -185,15 +185,13 @@ export function TemporaryTaskList({
   return (
     <section className="temporary-task-panel" aria-label="临时任务内容">
       <div className="temporary-task-toolbar">
-        <p>{tasks.length === 0 ? "暂无临时任务" : `共 ${tasks.length} 项，可逐项展开处理`}</p>
+        <p>{tasks.length === 0 ? "暂无临时任务" : `共 ${tasks.length} 项`}</p>
         <button type="button" className="secondary-button" onClick={onAdd}>
           + 新增临时任务
         </button>
       </div>
       {tasks.length === 0 ? (
-        <p className="temporary-task-empty-inline">
-          阅读时选择“仍没看懂”，或直接新增一项；任务会在这里出现。
-        </p>
+        <div className="temporary-task-empty-inline" aria-hidden="true" />
       ) : null}
       <div className="temporary-task-groups" role="list" aria-label="临时任务列表">
         {taskGroups.map((group) => (
@@ -290,8 +288,8 @@ export function TemporaryTaskList({
                           />
                         ) : (
                           <>
-                            <label htmlFor={answerId}>
-                              <span>你的回答</span>
+                            <label className="pigfive-floating-field" htmlFor={answerId}>
+                              <span className="floating-label">你的回答</span>
                               <textarea
                                 aria-label={`临时任务 ${taskNumber} 的回答`}
                                 id={answerId}

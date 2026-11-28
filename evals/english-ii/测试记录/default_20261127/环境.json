@@ -1,0 +1,33 @@
+{
+  "database": "pigfive_en2_default_20261127_test",
+  "model_adapter": "ollama",
+  "model": "qwen3.5:4b-q4_K_M",
+  "scenario": "default",
+  "generation_timeout_s": 300,
+  "review_timeout_s": 180,
+  "web_runtime": "Next.js start",
+  "web_runtime_history": [],
+  "web_build_id": "PMo3FkiAHVF_Ts5z1a2DJ",
+  "web_source_sha256": "000e2c2418cd77fa3e461b143b88d53a22500f2c1021cd28ea75328a057f2998",
+  "backend_source_sha256": "d9221535bc3bc739d8378bb316c867b576bb77c372c523ec5fc257ec6923a036",
+  "git_head": "20ca097dedd8f45ba6f94a9d2593684bba81e6ca",
+  "python": "3.13.12",
+  "langgraph": "1.2.9",
+  "model_details": {
+    "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "details": {
+      "parent_model": "model.gguf",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "4.2B",
+      "quantization_level": "Q4_K_M",
+      "context_length": 262144,
+      "embedding_length": 2560
+    },
+    "ollama_version": "0.33.3"
+  },
+  "learner_id": "learner_039695f22fef4082a7bc6b6be0c79740"
+}

@@ -52,6 +52,7 @@ learning_asset_index = sa.Table(
 obsidian_sync_connections = sa.Table(
     "obsidian_sync_connections",
     metadata,
+    sa.Column("scope_version", sa.BigInteger(), server_default="0", nullable=False),
     sa.Column("connection_id", sa.String(128), primary_key=True),
     sa.Column("learner_id", sa.String(128), nullable=False),
     sa.Column("secret_hash", sa.String(64), nullable=False),
@@ -295,6 +296,7 @@ learner_memory_security = sa.Table(
 memory_source_streams = sa.Table(
     "memory_source_streams",
     metadata,
+    sa.Column("in_scope", sa.Boolean(), server_default=sa.true(), nullable=False),
     sa.Column("source_stream_id", sa.String(128), primary_key=True),
     sa.Column("learner_id", sa.String(128), nullable=False),
     sa.Column("provider", sa.String(32), nullable=False),
@@ -317,6 +319,9 @@ memory_source_streams = sa.Table(
 memory_source_revisions = sa.Table(
     "memory_source_revisions",
     metadata,
+    sa.Column("study_body", sa.Text()),
+    sa.Column("study_asset_id", sa.String(128)),
+    sa.Column("study_indexed_at", sa.DateTime(timezone=True)),
     sa.Column("source_revision_id", sa.String(128), primary_key=True),
     sa.Column(
         "source_stream_id",
@@ -618,6 +623,9 @@ memory_retrieval_runs = sa.Table(
 memory_retrieval_items = sa.Table(
     "memory_retrieval_items",
     metadata,
+    sa.Column("source_revision_id", sa.String(128)),
+    sa.Column("grant_version", sa.BigInteger()),
+    sa.Column("asset_id", sa.String(128)),
     sa.Column("retrieval_item_id", postgresql.UUID(as_uuid=True), primary_key=True),
     sa.Column(
         "retrieval_run_id",

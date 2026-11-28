@@ -12,11 +12,11 @@ export function recommendationFor(rating: string | null): string {
   return "下一次保持当前负荷，用新材料再次确认。";
 }
 
-export function difficultyLabel(rating: string | null): string {
-  if (rating === "too_hard") return "上次反馈偏困难";
-  if (rating === "too_easy") return "上次反馈偏简单";
-  if (rating === "matched") return "上次反馈刚刚好";
-  return "上次未评价难度";
+export function difficultyLabel(rating: string | null): string | null {
+  if (rating === "too_hard") return "偏困难";
+  if (rating === "too_easy") return "偏简单";
+  if (rating === "matched") return "刚刚好";
+  return null;
 }
 
 export function formatSessionDate(value: string): string {

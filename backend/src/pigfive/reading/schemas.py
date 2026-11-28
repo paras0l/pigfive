@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from pigfive.agent.contracts.teaching import (
+    IntensiveDetailKind,
+    IntensiveDetailMode,
     IntensiveReadingAgentPlanView,
     IntensiveReadingEvidence,
     IntensiveTeachingStepView,
@@ -56,6 +58,11 @@ class IntensiveFollowUpInput(BaseModel):
     question: Annotated[str, Field(min_length=1, max_length=600)]
 
 
+class IntensiveDetailInput(BaseModel):
+    analysis_id: Identifier
+    kind: IntensiveDetailKind
+
+
 class AnnotationAnalysisRequest(BaseModel):
     expected_version: Annotated[int, Field(ge=1)]
     span: SpanInput
@@ -66,6 +73,8 @@ class AnnotationAnalysisRequest(BaseModel):
         list["LearnerComponentMarkInput"], Field(default_factory=list, max_length=16)
     ]
     follow_up: IntensiveFollowUpInput | None = None
+    intensive_detail: IntensiveDetailInput | None = None
+    delivery: Literal["modules"] | None = Field(default=None, exclude=True)
 
 
 SentenceComponentRole = Literal[
@@ -131,6 +140,9 @@ class FollowUpAnswerView(BaseModel):
 class AnnotationAnalysisView(BaseModel):
     analysis_id: str
     replayed: bool = False
+    elapsed_ms: Annotated[int, Field(ge=0)] | None = None
+    component_retry_available: bool = False
+    translation_retry_available: bool | None = None
     analysis_status: Literal["resolved", "abstained", "review_required"]
     confidence: Annotated[float, Field(ge=0, le=1)] | None
     provider_ref: str | None
@@ -148,6 +160,7 @@ class AnnotationAnalysisView(BaseModel):
     familiar_word_senses: list[AnchoredSentenceInsightView] = Field(default_factory=list)
     translation_review: TranslationReviewView | None = None
     knowledge_cards: list[KnowledgeCardView] = Field(default_factory=list)
+    intensive_details: dict[IntensiveDetailKind, IntensiveDetailMode] = Field(default_factory=dict)
     follow_up_answer: FollowUpAnswerView | None = None
     diagnosis: str
     breakdown: list[str]
@@ -159,8 +172,22 @@ class AnnotationAnalysisView(BaseModel):
 
     @model_validator(mode="after")
     def derive_intensive_agent_plan(self) -> "AnnotationAnalysisView":
-        if self.agent_plan is not None or self.selection_scope != "sentence_or_paragraph":
+        if self.selection_scope != "sentence_or_paragraph":
             return self
+        # Older grammar plans scheduled only one of the two teaching widgets.
+        if (
+            self.agent_plan is not None
+            and self.agent_plan.skill_id != "reading.sentence_analysis.grammar_depth"
+        ):
+            return self
+        if not self.grammar_points:
+            self.grammar_points = [
+                AnchoredSentenceInsightView(
+                    text_quote=card.source_quote, explanation=card.explanation
+                )
+                for card in self.knowledge_cards
+                if card.category == "grammar"
+            ]
         plan = build_intensive_reading_agent_plan(
             IntensiveReadingEvidence(
                 analysis_status=self.analysis_status,

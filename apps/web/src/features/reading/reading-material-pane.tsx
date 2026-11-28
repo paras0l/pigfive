@@ -12,7 +12,9 @@ import {
 } from "@phosphor-icons/react";
 
 import { submitMaterialFeedback } from "../../shared/api/api";
+import { HintButton } from "../../shared/ui/control-hint";
 import type { AnnotationView, ReadingMaterialView, TextSelection } from "../../shared/api/contracts";
+import { openIntensiveDetail } from "../../shared/api/task-api";
 import type { WorkspaceNoteAnchor } from "./draft-storage";
 import { locateContextMatches, type ContextMatch } from "./context-locator";
 import type {
@@ -34,6 +36,7 @@ import { messageFor } from "./active-workspace-shared";
 
 export interface ReadingPaneProps {
   taskId: string;
+  taskVersion: number;
   material: ReadingMaterialView;
   materialRef: React.RefObject<HTMLElement | null>;
   annotations: AnnotationView[];
@@ -69,6 +72,7 @@ export interface ReadingPaneProps {
 
 export function ReadingPane({
   taskId,
+  taskVersion,
   material,
   materialRef,
   annotations,
@@ -154,8 +158,8 @@ export function ReadingPane({
   const renderMarginDraftActions = (item: MarginTraceItem) =>
     item.kind === "draft" && item.sourceId === marginNoteDraft?.draftId ? (
       <div className="margin-note-composer" onClick={(event) => event.stopPropagation()}>
-        <label>
-          <span className="sr-only">与原文相关的随时记</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">与原文相关的随时记</span>
           <textarea
             autoFocus
             value={marginNoteDraft.text}
@@ -189,6 +193,9 @@ export function ReadingPane({
         onMarksChange={onIntensiveMarksChange}
         onStylesChange={onIntensiveStylesChange}
         onFollowUp={onIntensiveFollowUp}
+        onOpenDetail={(analysisId, kind, signal) =>
+          openIntensiveDetail(taskId, taskVersion, intensiveSession.sentence, analysisId, kind, signal)
+        }
       />
     );
   }
@@ -232,12 +239,15 @@ export function ReadingPane({
           {material.title}
         </h2>
         <div className="reading-instruction">
-          <p className="reading-instruction-text" tabIndex={-1}>
-            选中原文，选择标注类型，再写下你的说明。
-          </p>
-          <button type="button" onClick={onPromptUncertain}>
-            看不懂时，选中原文并标出卡点
-          </button>
+          <HintButton
+            id="reading-mark-difficulty"
+            type="button"
+            onClick={onPromptUncertain}
+            hint="看不懂时，选中原文并标出卡点。"
+            hintPlacement="right"
+          >
+            标出卡点
+          </HintButton>
         </div>
       </div>
       {!annotationMode ? (
@@ -250,9 +260,10 @@ export function ReadingPane({
             <Target size={17} aria-hidden="true" />
             {focusMode ? "退出专注" : "专注阅读"}
           </button>
-          <button id="enter-annotation-mode" type="button" aria-label="进入标注模式" onClick={() => onAnnotationModeChange(true)}>
+          <HintButton id="enter-annotation-mode" type="button" aria-label="进入标注模式"
+            hint="选中原文，选择标注类型，再写下你的说明。" onClick={() => onAnnotationModeChange(true)}>
             <TextT size={17} aria-hidden="true" /> 标注模式
-          </button>
+          </HintButton>
           <button
             type="button"
             aria-label={`切换正文字号，当前${textScaleLabel}`}
@@ -279,9 +290,9 @@ export function ReadingPane({
           locateContext();
         }}
       >
-        <label htmlFor="context-locator-query">
-          <MagnifyingGlass size={17} />
-          <span className="sr-only">查找原文</span>
+        <label className="pigfive-floating-field" htmlFor="context-locator-query">
+          <MagnifyingGlass size={17} aria-hidden="true" />
+          <span className="floating-label">查找原文</span>
           <input
             id="context-locator-query"
             ref={locatorInputRef}
@@ -433,59 +444,39 @@ export function ReadingPane({
         </div>
       )}
       <aside className="material-feedback-card" aria-label="评价这篇文章">
-        <div>
-          <strong>这篇文章对你有帮助吗？</strong>
-          <span role="status">
-            {isFeedbackPending
-              ? "正在保存评价…"
-              : materialFeedback
-                ? `已记录：${materialFeedback === "good" ? "有帮助" : "没帮助"}`
-                : "每篇文章可评价一次，用于改进后续选材。"}
-          </span>
-        </div>
+        <span className="material-feedback-status" role="status">
+          {isFeedbackPending ? "正在保存评价…" : materialFeedback
+            ? `已记录：${materialFeedback === "good" ? "有帮助" : "没帮助"}` : null}
+        </span>
         <div className="material-feedback-actions">
-          <button
-            type="button"
-            className={materialFeedback === "good" ? "selected" : ""}
-            aria-label="这篇文章有帮助"
-            aria-pressed={materialFeedback === "good"}
-            disabled={materialFeedback !== null || isFeedbackPending}
-            onClick={() => {
-              onError(null);
-              startFeedbackTransition(async () => {
-                try {
-                  const result = await submitMaterialFeedback(taskId, "good");
-                  setMaterialFeedback(result.sentiment);
-                } catch (error) {
-                  onError(messageFor(error));
-                }
-              });
-            }}
-          >
-            <ThumbsUp size={18} />
-            有帮助
-          </button>
-          <button
-            type="button"
-            className={materialFeedback === "bad" ? "selected" : ""}
-            aria-label="这篇文章没帮助"
-            aria-pressed={materialFeedback === "bad"}
-            disabled={materialFeedback !== null || isFeedbackPending}
-            onClick={() => {
-              onError(null);
-              startFeedbackTransition(async () => {
-                try {
-                  const result = await submitMaterialFeedback(taskId, "bad");
-                  setMaterialFeedback(result.sentiment);
-                } catch (error) {
-                  onError(messageFor(error));
-                }
-              });
-            }}
-          >
-            <ThumbsDown size={18} />
-            没帮助
-          </button>
+          {(["good", "bad"] as const).map((sentiment) => {
+            const label = sentiment === "good" ? "有帮助" : "没帮助";
+            const Icon = sentiment === "good" ? ThumbsUp : ThumbsDown;
+            return (
+              <HintButton
+                key={sentiment}
+                type="button"
+                className={materialFeedback === sentiment ? "selected" : ""}
+                aria-label={`这篇文章${label}`}
+                aria-pressed={materialFeedback === sentiment}
+                hint="每篇文章可评价一次，用于改进后续选材。"
+                disabled={materialFeedback !== null || isFeedbackPending}
+                onClick={() => {
+                  onError(null);
+                  startFeedbackTransition(async () => {
+                    try {
+                      const result = await submitMaterialFeedback(taskId, sentiment);
+                      setMaterialFeedback(result.sentiment);
+                    } catch (error) {
+                      onError(messageFor(error));
+                    }
+                  });
+                }}
+              >
+                <Icon size={18} aria-hidden="true" /> {label}
+              </HintButton>
+            );
+          })}
         </div>
       </aside>
       {!annotationMode ? (

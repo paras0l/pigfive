@@ -12,11 +12,13 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.agent.agents.grammar_curriculum import build_objective_bundle
 from pigfive.agent.memory import MemoryAccessContext, MemoryQuery
 from pigfive.agent.memory.agent_memory import obsidian_memory
 from pigfive.agent.memory.agent_working_memory import working_memory
 from pigfive.agent.workflows import stable_thread_id
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
 from pigfive.materials.personalized_operations import (
     material_memory_invocation_key,
     new_material_job,
@@ -24,6 +26,7 @@ from pigfive.materials.personalized_operations import (
 from pigfive.materials.personalized_reading_content import has_reviewed_reading_package
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
+from pigfive.progress.learner_level_service import generation_level_context_for_learner
 from pigfive.public_errors import PublicErrorCode
 from pigfive.reading.errors import DomainError
 from pigfive.reading.run_repository import latest_reading_run_id
@@ -51,6 +54,7 @@ class PersonalizedTrainingMaterialView(BaseModel):
     status: str
     quality_status: str
     failure_reason: str | None
+    generation_elapsed_ms: int | None = None
     started_at: datetime | None
     completed_at: datetime | None
     created_at: datetime
@@ -117,13 +121,14 @@ def _material_view(
     row: sa.RowMapping,
     *,
     active_workflow_run_id: str | None,
-    failure_reason: str | None = None,
+    events: dict[str, sa.RowMapping] | None = None,
 ) -> PersonalizedTrainingMaterialView:
     owns_active_run = (
         active_workflow_run_id is not None
         and str(row["active_workflow_run_id"] or "") == active_workflow_run_id
     )
-    material_ready = str(row["status"]) in {"ready", "in_progress", "completed"}
+    material_status = str(row["status"])
+    material_ready = material_status in {"ready", "in_progress", "completed"}
     quality_reviewed = has_reviewed_reading_package(row)
     training_eligible = (
         material_ready and quality_reviewed and (active_workflow_run_id is None or owns_active_run)
@@ -137,7 +142,7 @@ def _material_view(
         | None
     ) = None
     if (
-        str(row["status"]) == "awaiting_review"
+        material_status == "awaiting_review"
         or str(row["quality_status"]) == "semantic_review_required"
     ):
         start_block_reason = "quality_review_required"
@@ -147,6 +152,9 @@ def _material_view(
         start_block_reason = "quality_review_required"
     elif not training_eligible:
         start_block_reason = "active_training"
+    failure_reason, generation_elapsed_ms = _generation_result_details(
+        material_status, submitted_at=row["created_at"], events=events or {}
+    )
     return PersonalizedTrainingMaterialView(
         material_id=str(row["material_id"]),
         title=str(row["title"]),
@@ -157,9 +165,10 @@ def _material_view(
         request_origin=str(row["request_origin"]),
         training_eligible=training_eligible,
         start_block_reason=start_block_reason,
-        status=str(row["status"]),
+        status=material_status,
         quality_status=str(row["quality_status"]),
         failure_reason=failure_reason,
+        generation_elapsed_ms=generation_elapsed_ms,
         started_at=row["started_at"],
         completed_at=row["completed_at"],
         created_at=row["created_at"],
@@ -167,48 +176,79 @@ def _material_view(
     )
 
 
-async def _latest_failure_reasons(
+_GENERATION_RESULT_EVENTS = {
+    "ready": "semantic_review_approved",
+    "in_progress": "semantic_review_approved",
+    "completed": "semantic_review_approved",
+    "generation_failed": "generation_failed",
+    "rejected": "semantic_review_rejected",
+}
+
+
+def _generation_result_details(
+    status: str, *, submitted_at: datetime, events: dict[str, sa.RowMapping]
+) -> tuple[str | None, int | None]:
+    event_type = _GENERATION_RESULT_EVENTS.get(status)
+    result = events.get(event_type) if event_type is not None else None
+    if result is None:
+        return None, None
+    if (retry := events.get("manual_retry_requested")) is not None:
+        submitted_at = retry["occurred_at"]
+    finished_at = result["occurred_at"]
+    if finished_at < submitted_at:
+        return None, None
+    elapsed_ms = round((finished_at - submitted_at).total_seconds() * 1000)
+    if event_type == "semantic_review_approved":
+        return None, elapsed_ms
+    error_code = str(result["error_code"] or "")
+    if error_code.endswith("imported_article_grammar_target_unavailable"):
+        return "这篇文章里找不到能唯一定位的语法练习目标。请导入另一篇文章。", elapsed_ms
+    if error_code.endswith("personalized_memory_authority_revalidation_failed"):
+        return "所选笔记的授权已变更。请重新发起材料生成。", elapsed_ms
+    if event_type == "semantic_review_rejected":
+        return "这份材料未通过质量审核。材料未进入训练。你可以重新准备。", elapsed_ms
+    return "材料暂时未准备完成。你可以稍后重试。", elapsed_ms
+
+
+async def _latest_generation_events(
     connection: AsyncConnection,
     material_ids: list[str],
-) -> dict[str, str]:
-    """Return learner-safe terminal failure details without adding per-card queries."""
+) -> dict[str, dict[str, sa.RowMapping]]:
+    """Collect persisted attempt endpoints for the learner's visible cards in one query."""
     if not material_ids:
         return {}
+    columns = tables.personalized_material_events.c
     events = (
         (
             await connection.execute(
                 sa.select(
-                    tables.personalized_material_events.c.material_id,
-                    tables.personalized_material_events.c.event_type,
-                    tables.personalized_material_events.c.detail,
+                    columns.material_id,
+                    columns.event_type,
+                    columns.detail["error_code"].astext.label("error_code"),
+                    columns.occurred_at,
                 )
                 .where(
-                    tables.personalized_material_events.c.material_id.in_(material_ids),
-                    tables.personalized_material_events.c.event_type.in_(
-                        ("semantic_review_rejected", "generation_failed")
+                    columns.material_id.in_(material_ids),
+                    columns.event_type.in_(
+                        {*_GENERATION_RESULT_EVENTS.values(), "manual_retry_requested"}
                     ),
                 )
-                .order_by(tables.personalized_material_events.c.occurred_at.desc())
+                .distinct(columns.material_id, columns.event_type)
+                .order_by(
+                    columns.material_id,
+                    columns.event_type,
+                    columns.occurred_at.desc(),
+                    columns.event_id.desc(),
+                )
             )
         )
         .mappings()
         .all()
     )
-    reasons: dict[str, str] = {}
+    by_material: dict[str, dict[str, sa.RowMapping]] = {}
     for event in events:
-        material_id = str(event["material_id"])
-        if material_id in reasons:
-            continue
-        error_code = str(event["detail"].get("error_code", ""))
-        if error_code.endswith("imported_article_grammar_target_unavailable"):
-            reasons[material_id] = "这篇文章里找不到能唯一定位的语法练习目标。请导入另一篇文章。"
-        elif error_code.endswith("personalized_memory_authority_revalidation_failed"):
-            reasons[material_id] = "所选笔记的授权已变更。请重新发起材料生成。"
-        elif event["event_type"] == "semantic_review_rejected":
-            reasons[material_id] = "这份材料未通过质量审核。材料未进入训练。你可以重新准备。"
-        else:
-            reasons[material_id] = "材料暂时未准备完成。你可以稍后重试。"
-    return reasons
+        by_material.setdefault(str(event["material_id"]), {})[str(event["event_type"])] = event
+    return by_material
 
 
 async def _owned_material(
@@ -268,7 +308,7 @@ async def list_training_materials(
                 visible_materials.where(material.c.material_id.in_(extra_ids))
             )
             rows.extend(extra.mappings().all())
-        failure_reasons = await _latest_failure_reasons(
+        generation_events = await _latest_generation_events(
             connection,
             [str(row["material_id"]) for row in rows],
         )
@@ -276,7 +316,7 @@ async def list_training_materials(
         _material_view(
             row,
             active_workflow_run_id=active_workflow_run_id,
-            failure_reason=failure_reasons.get(str(row["material_id"])),
+            events=generation_events.get(str(row["material_id"])),
         )
         for row in rows
     ]
@@ -322,6 +362,14 @@ async def generate_personalized_training_material(
         for value in (state or {}).get("recent_context_ids", [])
         if isinstance(value, str)
     }
+    async with get_engine().connect() as connection:
+        profile = await generation_level_context_for_learner(connection, identity.learner_id)
+        plan = await plan_next_grammar_target(
+            connection,
+            learner_id=identity.learner_id,
+            goal=generation.goal,
+            adaptation_level=str(profile["overall_level"]),
+        )
     memories = await obsidian_memory.recall(
         MemoryAccessContext(
             learner_id=identity.learner_id,
@@ -330,27 +378,40 @@ async def generate_personalized_training_material(
         ),
         MemoryQuery(
             text=generation.goal,
+            preferred_construction=plan.construction_id,
             kinds=frozenset(generation.kinds),
             recently_used_memory_ids=frozenset(recent_ids),
             limit=6,
         ),
     )
+    objective = build_objective_bundle(
+        material_id=material_id,
+        learner_id=identity.learner_id,
+        source_asset_ids=list(dict.fromkeys(m.asset_id for m in memories if m.asset_id))
+        or [f"{material_id}_article"],
+        goal=generation.goal,
+        adaptation_profile=profile,
+        plan=plan,
+    )
     now = datetime.now(UTC)
     async with get_engine().begin() as connection:
         await connection.execute(
             tables.personalized_training_materials.insert().values(
-                **new_material_job(
-                    material_id=material_id,
-                    learner_id=identity.learner_id,
-                    title="正在生成个性化阅读",
-                    paragraphs=[],
-                    focus_points=[f"目标: {generation.goal}"],
-                    goal=generation.goal,
-                    origin="learner_generated",
-                    kinds=generation.kinds,
-                    context_ids=[memory.memory_id for memory in memories],
-                    now=now,
-                )
+                {
+                    **new_material_job(
+                        material_id=material_id,
+                        learner_id=identity.learner_id,
+                        title="正在生成个性化阅读",
+                        paragraphs=[],
+                        focus_points=[f"目标: {generation.goal}"],
+                        goal=generation.goal,
+                        origin="learner_generated",
+                        kinds=generation.kinds,
+                        context_ids=[memory.memory_id for memory in memories],
+                        now=now,
+                    ),
+                    "objective_bundle": objective.model_dump(mode="json"),
+                }
             )
         )
         await connection.execute(

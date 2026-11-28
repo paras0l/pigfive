@@ -1,5 +1,6 @@
 import { ANNOTATION_LABELS } from "./annotation-kind-guide";
 import type { AnnotationAnalysisView, AnnotationView } from "../../shared/api/contracts";
+import { AiElapsed } from "../../shared/ui/ai-elapsed";
 
 interface SavedAnnotationsProps {
   annotations: AnnotationView[];
@@ -123,6 +124,7 @@ function SavedAnnotationAnalysis({ analysis }: { analysis: AnnotationAnalysisVie
               ? "词典核验"
               : "保守降级"}
         </small>
+        <AiElapsed milliseconds={analysis.elapsed_ms} />
       </header>
       {analysis.vocabulary_note ? <p>{analysis.vocabulary_note}</p> : null}
       {analysis.translation ? (

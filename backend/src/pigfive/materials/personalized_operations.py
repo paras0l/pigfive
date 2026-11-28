@@ -2,11 +2,15 @@ import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, datetime
 from typing import Any, Literal, Never
+from uuid import uuid4
 
+import sqlalchemy as sa
 from langchain_core.runnables import RunnableConfig
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pigfive.agent.memory.factual_memory_retrieval import (
+    MemoryPacket,
+    RetrievalCandidate,
     load_and_revalidate_selection,
     record_injected,
 )
@@ -64,37 +68,148 @@ def new_material_job(
     }
 
 
-async def material_context_rows(
-    connection: AsyncConnection,
-    row: Any,
-    *,
-    record_injection: bool,
-) -> list[dict[str, Any]]:
-    context_ids = [str(value) for value in row["source_context_ids"]]
-    if not context_ids:
-        return []
+class MaterialSourcesChanged(RuntimeError):
+    """One or more selected origins lost their original authority."""
+
+
+async def _selection(
+    connection: AsyncConnection, row: Any
+) -> tuple[MemoryPacket, tuple[RetrievalCandidate, ...]]:
     validated = await load_and_revalidate_selection(
         connection,
         learner_id=str(row["learner_id"]),
-        assertion_version_ids=context_ids,
+        assertion_version_ids=list(row["source_context_ids"]),
         invocation_key=material_memory_invocation_key(
             str(row["material_id"]), automatic_due=row["request_origin"] == "automatic_due"
         ),
     )
     if validated is None:
         raise PermissionError("personalized_memory_authority_revalidation_failed")
-    packet, candidates = validated
+    return validated
+
+
+async def check_material_sources(row: Any) -> None:
+    if row["source_context_ids"]:
+        async with get_engine().connect() as connection:
+            _, candidates = await _selection(connection, row)
+        if len(candidates) != len(row["source_context_ids"]):
+            raise MaterialSourcesChanged("selected_note_authority_changed")
+
+
+async def check_sources_for_publish(connection: AsyncConnection, row: Any) -> None:
+    if not row["source_context_ids"]:
+        return
+    packet, candidates = await _selection(connection, row)
+    if len(candidates) != len(row["source_context_ids"]):
+        raise MaterialSourcesChanged("selected_note_authority_changed")
+    streams = tables.memory_source_streams
+    await connection.execute(
+        sa.select(streams.c.source_stream_id)
+        .where(
+            streams.c.learner_id == row["learner_id"],
+            streams.c.source_stream_id.in_([c.source_stream_id for c in candidates]),
+        )
+        .order_by(streams.c.source_stream_id)
+        .with_for_update(read=True)
+    )
+    _, valid = await _selection(connection, row)
+    if len(valid) != len(packet.candidates):
+        raise MaterialSourcesChanged("selected_note_authority_changed")
+
+
+async def restart_with_available_sources(
+    connection: AsyncConnection, row: Any, ids: list[str], *, keep_claim: bool
+) -> str:
+    materials = tables.personalized_training_materials
+    thread = stable_thread_id("personalized-content", f"{row['material_id']}:sources:{uuid4().hex}")
+    now = datetime.now(UTC)
+    values: dict[str, Any] = dict(
+        source_context_ids=ids,
+        graph_thread_id=thread,
+        paragraphs=[],
+        title="正在生成个性化阅读",
+        objective_bundle={},
+        question_bank=[],
+        grammar_annotations=[],
+        quality_reports=[],
+        quality_status="not_evaluated",
+        evidence_target_asset_ids=[],
+        focus_points=[f"目标: {row['requested_goal']}"],
+        generation_error_code=None,
+        updated_at=now,
+    )
+    if not keep_claim:
+        values.update(
+            status="requested",
+            claimed_by=None,
+            lease_expires_at=None,
+            next_generation_attempt_at=now,
+            generation_attempt_count=0,
+        )
+    changed = await connection.execute(
+        materials.update()
+        .where(
+            materials.c.material_id == row["material_id"],
+            materials.c.graph_thread_id == row["graph_thread_id"],
+            materials.c.claimed_by.is_not_distinct_from(row["claimed_by"]),
+        )
+        .values(**values)
+    )
+    if not changed.rowcount:
+        raise MaterialLeaseLostError(str(row["material_id"]))
+    await connection.execute(
+        tables.model_invocation_ledger.delete().where(
+            tables.model_invocation_ledger.c.workflow_run_id == row["material_id"]
+        )
+    )
+    await _insert_event(
+        connection,
+        material_id=row["material_id"],
+        event_type="note_sources_updated",
+        stage="generating" if keep_claim else "requested",
+        attempt=None,
+        message="已按当前授权调整选材",
+        detail={"source_context_count": len(ids)},
+        occurred_at=now,
+    )
+    return thread
+
+
+async def material_context_rows(
+    connection: AsyncConnection, row: Any, *, record_injection: bool
+) -> list[dict[str, Any]]:
+    if not row["source_context_ids"]:
+        return []
+    packet, candidates = await _selection(connection, row)
+    if len(candidates) != len(row["source_context_ids"]):
+        if not record_injection:
+            raise MaterialSourcesChanged("selected_note_authority_changed")
+        ids = [item.assertion_version_id for item in candidates]
+        row["graph_thread_id"] = await restart_with_available_sources(
+            connection, row, ids, keep_claim=True
+        )
+        row["source_context_ids"] = ids
+        row["objective_bundle"] = {}
     if record_injection:
         await record_injected(connection, packet=packet, candidates=candidates)
     return [
         {
-            "asset_id": candidate.asset_id,
-            "kind": candidate.kind,
-            "title": candidate.title,
-            "excerpt": candidate.claim,
+            "asset_id": item.asset_id,
+            "kind": item.kind,
+            "title": item.title,
+            "excerpt": item.claim,
+            **({"evidence_kind": "learner_note"} if item.evidence_kind == "learner_note" else {}),
         }
-        for candidate in candidates
+        for item in candidates
     ]
+
+
+async def requeue_after_source_change(row: Any) -> None:
+    async with get_engine().begin() as connection:
+        _, candidates = await _selection(connection, row)
+        await restart_with_available_sources(
+            connection, row, [c.assertion_version_id for c in candidates], keep_claim=False
+        )
 
 
 def _graph_config(row: dict[str, Any]) -> RunnableConfig:

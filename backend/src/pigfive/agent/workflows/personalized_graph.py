@@ -8,6 +8,7 @@ from langgraph.types import Command
 
 from pigfive.agent.agents.content_reviewer import (
     CONTENT_REVIEW_PROMPT_VERSION,
+    ContentReviewIssue,
     ContentReviewRequest,
     ContentReviewResult,
 )
@@ -16,6 +17,8 @@ from pigfive.agent.agents.grammar_curriculum import (
     imported_article_target_plan,
 )
 from pigfive.agent.runtime.model_errors import provider_balance_error_from
+from pigfive.agent.runtime.provider_usage import capture_review_attempts
+from pigfive.agent.runtime.usage_context import model_input_guard
 from pigfive.agent.workflows import (
     GRAPH_VERSION,
     build_personalized_content_graph,
@@ -27,6 +30,7 @@ from pigfive.agent.workflows.personalized_content_graph import (
 )
 from pigfive.agent.workflows.personalized_generation import (
     _cached_personalized_assessment,
+    _cached_personalized_question_repair,
     _cached_personalized_reading,
     _handle_langgraph_generation_failure,
     _revision_from_key,
@@ -38,13 +42,19 @@ from pigfive.agent.workflows.personalized_package import (
     build_question_artifacts,
     structural_quality_reports,
 )
+from pigfive.agent.workflows.personalized_question_repair import (
+    evidence_has_ambiguous_relationship,
+)
 from pigfive.agent.workflows.personalized_runtime import MaterialLeaseLostError
 from pigfive.identity.learner_usage import (
     ensure_model_usage_available,
+    learner_usage_scope,
     provider_token_usage,
     record_model_usage,
 )
 from pigfive.integrations.models.content_review import build_content_reviewer_adapter
+from pigfive.integrations.models.model_adapters import personalized_assessment_adapter
+from pigfive.integrations.models.provider_attempts import record_provider_attempt
 from pigfive.materials.content_quality import (
     ContentArtifact,
     GrammarAnalysisArtifact,
@@ -57,8 +67,11 @@ from pigfive.materials.content_quality import (
 )
 from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
 from pigfive.materials.personalized_operations import (
+    MaterialSourcesChanged,
     _graph_config,
     _record_event,
+    check_material_sources,
+    requeue_after_source_change,
     run_with_material_lease,
 )
 from pigfive.materials.personalized_review_persistence import (
@@ -84,28 +97,32 @@ async def _generate_langgraph_with_claim(
     adaptation_profile: dict[str, Any],
 ) -> str:
     material_id = str(row["material_id"])
-    if row.get("source_kind") == "imported":
-        target_plan, _, _, _ = imported_article_target_plan(
-            [str(value) for value in row["paragraphs"]]
-        )
+    if row.get("objective_bundle"):
+        objective = LearningObjectiveBundle.model_validate(row["objective_bundle"])
     else:
-        async with get_engine().connect() as connection:
-            target_plan = await plan_next_grammar_target(
-                connection,
-                learner_id=str(row["learner_id"]),
-                goal=str(row["requested_goal"]),
-                adaptation_level=str(adaptation_profile.get("overall_level", "developing")),
+        if row.get("source_kind") == "imported":
+            target_plan, _, _, _ = imported_article_target_plan(
+                [str(value) for value in row["paragraphs"]]
             )
-    objective = build_objective_bundle(
-        material_id=material_id,
-        learner_id=str(row["learner_id"]),
-        source_asset_ids=[str(value["asset_id"]) for value in context_rows]
-        or [f"{material_id}_article"],
-        goal=str(row["requested_goal"]),
-        adaptation_profile=adaptation_profile,
-        plan=target_plan,
-    )
+        else:
+            async with get_engine().connect() as connection:
+                target_plan = await plan_next_grammar_target(
+                    connection,
+                    learner_id=str(row["learner_id"]),
+                    goal=str(row["requested_goal"]),
+                    adaptation_level=str(adaptation_profile.get("overall_level", "developing")),
+                )
+        objective = build_objective_bundle(
+            material_id=material_id,
+            learner_id=str(row["learner_id"]),
+            source_asset_ids=[str(value["asset_id"]) for value in context_rows]
+            or [f"{material_id}_article"],
+            goal=str(row["requested_goal"]),
+            adaptation_profile=adaptation_profile,
+            plan=target_plan,
+        )
     await _persist_objective(row, objective)
+    stage = "checkpoint"
     try:
         database_url = get_settings().database_url.get_secret_value()
         async with open_postgres_checkpointer(database_url) as saver:
@@ -152,31 +169,34 @@ async def _generate_langgraph_with_claim(
                 return await _handle_langgraph_generation_failure(
                     row,
                     exc,
-                    failed_node=failed_node,
+                    failed_node=failed_node or "graph_execution",
                 )
         workflow_status = str(result.get("workflow_status", ""))
         if workflow_status == "completed":
             return "ready"
         if workflow_status == "rejected":
+            stage = "review"
             decision = dict(result.get("review_decision", {}))
             await _reject_reviewed_material(
                 material_id=material_id,
                 claimed_by=str(row["claimed_by"]),
                 reviewer_id=str(decision.get("reviewer_id", "personalized_content_review_agent")),
                 reason=str(decision.get("reason", "automated_quality_review_rejected")),
+                issue_code=decision.get("issue_code"),
                 repair_attempts=int(result.get("repair_attempts", 0)),
                 repair_history=list(result.get("repair_history", [])),
                 graph_thread_id=str(row["graph_thread_id"]),
             )
             return "rejected"
         if result.get("__interrupt__"):
+            stage = "review"
             await _persist_review_candidate(row, dict(result))
             return "awaiting_review"
         raise RuntimeError("personalized_graph_terminal_state_missing")
     except MaterialLeaseLostError:
         raise
     except Exception as exc:
-        return await _handle_langgraph_generation_failure(row, exc, failed_node=None)
+        return await _handle_langgraph_generation_failure(row, exc, failed_node=stage)
 
 
 def _build_personalized_material_graph(
@@ -207,6 +227,7 @@ def _build_personalized_material_graph(
             material_id=material_id,
             revision=revision,
             contexts=contexts,
+            material_row=row,
             goal=str(row["requested_goal"]),
             adaptation_profile=adaptation_profile,
             objective=objective,
@@ -233,14 +254,29 @@ def _build_personalized_material_graph(
         article: dict[str, Any],
         key: str,
         repair_instruction: RepairInstruction | None = None,
+        previous_question_revision: int | None = None,
     ) -> tuple[ReadingQuestionArtifact, ...]:
-        assessment = await _cached_personalized_assessment(
-            material_id=material_id,
-            revision=_revision_from_key(key),
-            objective=objective,
-            article=article,
-            repair_instruction=repair_instruction,
-        )
+        await check_material_sources(row)
+        revision = _revision_from_key(key)
+        if repair_instruction is not None and repair_instruction["scope"] == "question_bank":
+            if previous_question_revision is None:
+                raise RuntimeError("personalized_previous_question_revision_missing")
+            assessment = await _cached_personalized_question_repair(
+                material_id=material_id,
+                revision=revision,
+                previous_revision=previous_question_revision,
+                objective=objective,
+                article=article,
+                repair_instruction=repair_instruction,
+            )
+        else:
+            assessment = await _cached_personalized_assessment(
+                material_id=material_id,
+                revision=revision,
+                objective=objective,
+                article=article,
+                repair_instruction=repair_instruction,
+            )
         return build_question_artifacts(
             material_id=material_id,
             objective=objective,
@@ -254,6 +290,7 @@ def _build_personalized_material_graph(
         key: str,
         repair_instruction: RepairInstruction | None = None,
     ) -> tuple[GrammarAnalysisArtifact, ...]:
+        await check_material_sources(row)
         assessment = await _cached_personalized_assessment(
             material_id=material_id,
             revision=_revision_from_key(key),
@@ -269,6 +306,7 @@ def _build_personalized_material_graph(
         )
 
     async def publish(state: PersonalizedContentState, key: str) -> str:
+        await check_material_sources(row)
         return await _publish_reviewed_material(
             material_id=material_id,
             claimed_by=str(row["claimed_by"]),
@@ -339,52 +377,63 @@ def _build_personalized_material_graph(
                 for annotation in grammar
             ],
         }
+        await check_material_sources(row)
         await ensure_model_usage_available()
-        try:
-            result = await asyncio.to_thread(
-                reviewer.review,
-                ContentReviewRequest(
-                    content_type="matched_reading",
-                    source_item={
-                        "title": "learner-supplied reading"
-                        if row["source_kind"] == "imported"
-                        else "learning goal",
-                        "difficulty": adaptation_profile,
-                        "generation_boundary": (
-                            "The article is supplied by the learner and is kept verbatim. "
-                            "Review the text, questions and grammar activities. "
-                            "Any proposed repairs must preserve the supplied text."
+        with capture_review_attempts() as provider_attempts:
+            try:
+                result = await asyncio.to_thread(
+                    reviewer.review,
+                    ContentReviewRequest(
+                        content_type="matched_reading",
+                        source_item={
+                            "title": "learner-supplied reading"
                             if row["source_kind"] == "imported"
-                            else "Review the generated article and exercises as a single package."
-                        ),
-                    },
-                    candidate_item=candidate,
-                ),
-            )
-        except Exception as exc:
-            balance_error = provider_balance_error_from(
-                exc,
-                provider=str(getattr(reviewer, "name", get_settings().model_adapter)),
-            )
-            if balance_error is not None:
-                raise balance_error from exc
-            raise
+                            else "learning goal",
+                            "difficulty": adaptation_profile,
+                            "generation_boundary": (
+                                "The article is supplied by the learner and is kept verbatim. "
+                                "Review the text, questions and grammar activities. "
+                                "Any proposed repairs must preserve the supplied text."
+                                if row["source_kind"] == "imported"
+                                else "Review the generated article and exercises together."
+                            ),
+                        },
+                        candidate_item=candidate,
+                    ),
+                )
+            except Exception as exc:
+                balance_error = provider_balance_error_from(
+                    exc,
+                    provider=str(getattr(reviewer, "name", get_settings().model_adapter)),
+                )
+                if balance_error is not None:
+                    raise balance_error from exc
+                raise
+            finally:
+                for attempt in provider_attempts:
+                    await record_provider_attempt(attempt)
+        provider_attempt = provider_attempts[-1] if provider_attempts else None
         input_tokens, output_tokens, counting_method = provider_token_usage(
-            {},
+            provider_attempt.usage if provider_attempt is not None else None,
             request_payload=candidate,
             output=result.model_dump_json(),
         )
         settings = get_settings()
         reviewer_provider = str(getattr(reviewer, "name", settings.model_adapter))
+        requested_model = (
+            provider_attempt.requested_model
+            if provider_attempt is not None
+            else {
+                "ollama": settings.ollama_chat_model,
+                "deepseek": settings.deepseek_chat_model,
+                "longcat": settings.longcat_chat_model,
+            }.get(reviewer_provider, reviewer_provider)
+        )
         await record_model_usage(
             provider=reviewer_provider,
-            model=(
-                settings.ollama_chat_model
-                if reviewer_provider == "ollama"
-                else settings.deepseek_chat_model
-                if reviewer_provider == "deepseek"
-                else settings.longcat_chat_model
-            ),
+            model=(provider_attempt.usage.model if provider_attempt is not None else None)
+            or requested_model,
+            requested_model=requested_model,
             operation="personalized_content_review",
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -392,6 +441,11 @@ def _build_personalized_material_graph(
                 str(getattr(reviewer, "estimated_cost_usd", settings.model_estimated_cost_usd))
             ),
             counting_method=counting_method,
+        )
+        result = await _blind_check_reviewed_questions(
+            result,
+            candidate,
+            repaired_indices=state.get("repaired_question_indices", []),
         )
         return build_personalized_review_validation(
             state=state,
@@ -415,6 +469,73 @@ def _build_personalized_material_graph(
         publisher=publish,
         checkpointer=checkpointer,
         graph_version=str(row["graph_version"] or GRAPH_VERSION),
+    )
+
+
+async def _blind_check_reviewed_questions(
+    result: ContentReviewResult,
+    candidate: dict[str, Any],
+    *,
+    repaired_indices: list[int],
+) -> ContentReviewResult:
+    if not result.passes_release_gate():
+        return result
+
+    questions = candidate["question_bank"]
+    paragraphs = {item["paragraph_id"]: item["text"] for item in candidate["paragraphs"]}
+    blind_inputs = [
+        {
+            "question_index": index,
+            "evidence": (
+                question["evidence_quote"]
+                if index in repaired_indices
+                else paragraphs[question["evidence_paragraph"]]
+            ),
+            "stem": question["prompt"],
+            "options": [
+                {"option_id": option["option_id"], "text": option["text"]}
+                for option in question["options"]
+            ],
+        }
+        for index, question in enumerate(questions)
+        if index in repaired_indices
+        or evidence_has_ambiguous_relationship(question["evidence_quote"])
+    ]
+    if not blind_inputs:
+        return result
+    adapter = personalized_assessment_adapter(get_settings())
+    if adapter is None:
+        raise RuntimeError("personalized_blind_review_model_unavailable")
+    review = await adapter.blind_review_questions(blind_inputs)
+    expected_indices = {question["question_index"] for question in blind_inputs}
+    if {item.question_index for item in review.questions} != expected_indices or len(
+        review.questions
+    ) != len(expected_indices):
+        raise ValueError("personalized_blind_review_scope_mismatch")
+
+    issues = [
+        ContentReviewIssue(
+            severity="high",
+            field_path=f"question_bank[{item.question_index}].correct_answer",
+            explanation=item.reason,
+            required_fix="Replace the question with one answer that follows from its evidence.",
+        )
+        for item in review.questions
+        if item.supported_option_ids != [questions[item.question_index]["correct_answer"]]
+    ]
+    if not issues:
+        return result
+    return result.model_copy(
+        update={
+            "verdict": "revise",
+            "scores": result.scores.model_copy(
+                update={"answerability": 3, "evidence_grounding": 3}
+            ),
+            "issues": [*issues, *result.issues][:8],
+            "summary": (
+                "Blind review did not confirm the marked answer as the sole supported choice."
+            ),
+        }
     )
 
 
@@ -551,7 +672,9 @@ async def review_personalized_material(
     reason: str,
     repair_scope: str | None = None,
 ) -> dict[str, Any]:
-    row, contexts, adaptation_profile = await _personalized_graph_context(material_id)
+    row, contexts, adaptation_profile, requeued = await _personalized_graph_context(material_id)
+    if requeued:
+        return dict(row)
     if row["status"] not in {"awaiting_review", "ready", "rejected"}:
         raise ValueError("personalized_material_not_reviewable")
     if row["status"] == "ready" and row["quality_status"] == "semantic_reviewed":
@@ -596,7 +719,13 @@ async def review_personalized_material(
             )
 
     try:
-        await run_with_material_lease(material_id, review_claim, resume_review())
+        with (
+            learner_usage_scope(str(claimed_row["learner_id"]), workflow_run_id=material_id),
+            model_input_guard(lambda: check_material_sources(claimed_row)),
+        ):
+            await run_with_material_lease(material_id, review_claim, resume_review())
+    except MaterialSourcesChanged:
+        await requeue_after_source_change(claimed_row)
     finally:
         await _release_personalized_review_claim(
             material_id=material_id,

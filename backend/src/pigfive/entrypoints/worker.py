@@ -16,6 +16,8 @@ from pigfive.integrations.obsidian.asset_exporter import (
 from pigfive.integrations.obsidian.knowledge_organization_service import (
     process_next_knowledge_organization,
 )
+from pigfive.integrations.obsidian.study_publication import process_next_study_publication
+from pigfive.integrations.obsidian.study_topics import process_next_study_topic
 from pigfive.materials.personalized_queue import (
     enqueue_due_personalized_material,
     process_next_personalized_material,
@@ -73,7 +75,14 @@ async def run_worker(*, stop_event: asyncio.Event | None = None, once: bool = Fa
         await prepare_level_assessment_runtime(runtime)
         await requeue_interrupted_asset_exports()
         logger.info("pigfive worker ready")
-        schedulers = (learner_scheduler, material_scheduler)
+        schedulers = (
+            learner_scheduler,
+            material_scheduler,
+            BackgroundScheduler(
+                (BackgroundHandler("note_publication", process_next_study_publication),)
+            ),
+            BackgroundScheduler((BackgroundHandler("note_topic", process_next_study_topic),)),
+        )
         if once:
             for scheduler in schedulers:
                 await scheduler.maintain()

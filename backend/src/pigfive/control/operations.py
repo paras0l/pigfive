@@ -90,7 +90,7 @@ def _active_learner_sessions(now: datetime) -> Select[Any]:
     redemptions = tables.experience_code_redemptions
     codes = tables.experience_codes
     return (
-        sa.select(sa.func.count())
+        sa.select(sa.func.count().label("active_sessions"))
         .select_from(
             sessions.join(learners, learners.c.learner_id == sessions.c.learner_id)
             .outerjoin(redemptions, redemptions.c.learner_id == learners.c.learner_id)
@@ -254,25 +254,51 @@ async def get_overview() -> Overview:
 
 
 @router.get("/v1/users")
-async def list_users(offset: Offset = 0, limit: Limit = 25) -> Page[UserRow]:
+async def list_users(
+    offset: Offset = 0,
+    limit: Limit = 25,
+    q: Annotated[str, Query(max_length=255, pattern=r"^[^\x00]*$")] = "",
+    account_type: AccountType | None = None,
+    session_status: Literal["active", "inactive"] | None = None,
+) -> Page[UserRow]:
     learners = tables.learners
-    page_learners = learners.alias("page_learner")
-    active_sessions = (
+    session_owner = tables.learner_sessions.c.learner_id
+    counts = (
         _active_learner_sessions(utc_now())
-        .where(tables.learner_sessions.c.learner_id == page_learners.c.learner_id)
-        .correlate(page_learners)
-        .scalar_subquery()
+        .add_columns(session_owner)
+        .group_by(session_owner)
+        .cte("valid_session_counts")
     )
-    page = sa.select(
-        page_learners.c.learner_id,
-        page_learners.c.nickname,
-        page_learners.c.account_type,
-        page_learners.c.created_at,
-        active_sessions.label("active_sessions"),
-    ).order_by(page_learners.c.created_at.desc(), page_learners.c.learner_id)
+    query = sa.select(
+        learners.c.learner_id,
+        learners.c.nickname,
+        learners.c.account_type,
+        learners.c.created_at,
+        sa.func.coalesce(counts.c.active_sessions, 0).label("active_sessions"),
+    ).select_from(learners.outerjoin(counts, counts.c.learner_id == learners.c.learner_id))
+    term = q.strip()
+    if term:
+        query = query.where(
+            sa.or_(
+                learners.c.learner_id.icontains(term, autoescape=True),
+                learners.c.nickname.icontains(term, autoescape=True),
+                sa.and_(
+                    learners.c.account_type == "registered",
+                    learners.c.email.icontains(term, autoescape=True),
+                ),
+            )
+        )
+    if account_type is not None:
+        query = query.where(learners.c.account_type == account_type)
+    if session_status is not None:
+        present = counts.c.learner_id.is_not(None)
+        query = query.where(present if session_status == "active" else ~present)
+
+    users = query.subquery()
+    page = sa.select(users).order_by(users.c.created_at.desc(), users.c.learner_id)
     async with get_engine().connect() as connection:
         rows, total = await _read_page(
-            connection, page, learners, "learner_id", offset=offset, limit=limit
+            connection, page, users, "learner_id", offset=offset, limit=limit
         )
     return Page[UserRow](
         items=[UserRow.model_validate(row) for row in rows], total=total, offset=offset, limit=limit

@@ -1,7 +1,7 @@
 .training-queue {
   margin: 1.25rem 0;
-  padding: 1.25rem;
-  border: 1px solid var(--theme-line);
+  padding: var(--home-section-padding, var(--ui-space-5));
+  border: var(--home-section-frame, 1px) solid var(--theme-line);
   border-radius: var(--theme-card-radius);
   background: color-mix(in srgb, var(--theme-surface-raised) 92%, var(--theme-accent-soft));
 }
@@ -29,6 +29,80 @@
   display: grid;
   justify-items: start;
   min-width: min(15rem, 100%);
+}
+
+.material-generation-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1.25rem, 4vw, 1.75rem);
+  border: 1px solid var(--theme-line-strong);
+  overflow-y: auto;
+}
+
+.material-generation-dialog h2 {
+  margin-block: 0 var(--ui-space-4);
+  font-size: 1.25rem;
+}
+
+.material-generation-dialog form {
+  display: grid;
+  gap: var(--ui-space-4);
+}
+
+.material-generation-goal {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.material-generation-dialog fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.material-generation-dialog legend {
+  padding: 0;
+}
+
+.material-generation-goal > label,
+.material-generation-dialog legend {
+  font-size: var(--ui-font-control);
+  font-weight: 650;
+}
+
+.material-note-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ui-space-4);
+  margin-block: var(--ui-space-1);
+}
+
+.material-note-types label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  min-block-size: var(--ui-control-compact);
+  cursor: pointer;
+}
+
+.material-note-types input {
+  margin: 0;
+  accent-color: var(--theme-accent-strong);
+}
+
+.material-generation-dialog p {
+  margin: 0;
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+  line-height: 1.6;
+}
+
+.training-queue-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
 }
 
 .training-queue-action-result {
@@ -84,13 +158,16 @@
 
 .personalized-generation-options > label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   margin-top: 0.8rem;
 }
 
+.material-generation-goal input,
 .personalized-generation-options > label input,
 .personalized-generation-options > label textarea {
   width: 100%;
+  min-width: 0;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--theme-line);
   border-radius: calc(var(--theme-card-radius) * 0.5);
@@ -101,6 +178,10 @@
 .personalized-generation-options > label textarea {
   resize: vertical;
   font: inherit;
+}
+
+.imported-article-options[open] > :not(summary) {
+  margin-inline-start: var(--ui-space-4);
 }
 
 .imported-article-options > button {
@@ -117,21 +198,6 @@
 
 .imported-article-options [aria-invalid="true"] {
   border-color: var(--theme-danger, #a54242);
-}
-
-.personalized-generation-options fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin: 0.8rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.personalized-generation-options legend {
-  width: 100%;
-  margin-bottom: 0.4rem;
-  color: var(--theme-ink-muted);
 }
 
 .personalized-generation-options p {
@@ -281,10 +347,6 @@
     text-box: trim-both cap alphabetic;
   }
 
-  .training-queue .training-queue-obsidian {
-    margin-block: var(--ui-space-1) var(--ui-space-3);
-  }
-
   .training-queue .training-queue-generate .training-queue-action-result {
     justify-content: end;
   }
@@ -339,9 +401,10 @@
     padding-block-end: var(--ui-space-4);
   }
 
-  .training-queue .personalized-generation-options[open] > :not(summary) {
+  .training-queue .imported-article-options[open] > :not(summary) {
     max-inline-size: 42rem;
-    margin-inline: var(--ui-space-2);
+    /* Align the form with the text after the disclosure caret. */
+    margin-inline: calc(var(--ui-space-2) + var(--ui-font-control) + var(--ui-space-2)) var(--ui-space-2);
   }
 
   .training-queue .personalized-generation-options > label {

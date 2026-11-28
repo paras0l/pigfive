@@ -77,7 +77,7 @@ export function useWorkspaceInteractionActions(context: WorkspaceInteractionActi
 
   const promptUncertainSelection = () => {
     setAnnotationKind("uncertain");
-    setProgressMessage("先在左侧选中看不懂的原文，再点选区旁的“仍没看懂”。");
+    setProgressMessage("选中原文中卡住的词句，再从选区菜单选择需要的帮助。");
     materialRef.current?.focus();
   };
 

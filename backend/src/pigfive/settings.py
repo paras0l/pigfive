@@ -1,9 +1,9 @@
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     model_adapter: Literal["auto", "deterministic_fixture", "ollama", "deepseek", "longcat"] = (
         "deterministic_fixture"
     )
+    model_operation_overrides: dict[
+        str, Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    ] = Field(default_factory=dict)
     enable_remote_model_calls: bool | None = None
     model_timeout_seconds: int = 20
     model_max_tokens_per_workflow: int = Field(default=120_000, ge=1)
@@ -68,12 +71,15 @@ class Settings(BaseSettings):
     model_max_tokens: int = 900
     annotation_analysis_timeout_seconds: int = Field(default=90, ge=1, le=285)
     annotation_analysis_max_tokens: int = 2400
+    annotation_analysis_module_parallelism: int | None = Field(default=None, ge=1, le=2)
+    annotation_analysis_defer_intensive_details: bool = False
     annotation_analysis_max_calls_per_slice: int = 20
     annotation_analysis_max_cost_usd_per_slice: Decimal = Decimal("1.00")
     content_generation_timeout_seconds: int = 180
     content_generation_max_tokens: int = 16000
     content_review_timeout_seconds: int = 180
     content_review_max_tokens: int = 8000
+    personalized_compact_prompts_enabled: bool = False
     content_worker_poll_seconds: float = 2.0
     level_assessment_execution_mode: Literal[
         "explicit_state_machine", "shadow", "primary_write"
@@ -92,6 +98,7 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_api_key: SecretStr | None = None
     deepseek_chat_model: str = "deepseek-chat"
+    deepseek_off_peak_automatic_reviews: bool = False
     longcat_base_url: str = "https://api.longcat.chat/openai"
     longcat_api_key: SecretStr | None = None
     longcat_chat_model: str = "LongCat-2.0"

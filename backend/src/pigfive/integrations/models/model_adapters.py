@@ -27,15 +27,25 @@ from pigfive.agent.language.annotation_output_evidence import (
 )
 from pigfive.agent.runtime.model import (
     AnnotationAnalysisAdapter,
+    FollowUpAnswerOutput,
+    IntensiveComponentMapOutput,
+    IntensiveComponentsOutput,
+    IntensiveGrammarPointsOutput,
+    IntensiveKnowledgeCardsOutput,
+    IntensiveReferenceOutput,
+    IntensiveTranslationOutput,
 )
 from pigfive.agent.runtime.model_errors import ModelProviderRequestError
 from pigfive.agent.runtime.prompt_runtime import prompt_runtime
 from pigfive.agent.workflows.personalized_model_outputs import (
+    BlindQuestionReviewsOutput,
     PersonalizedAssessmentOutput,
     PersonalizedGrammarOutput,
     PersonalizedQuestionOptionOutput,
     PersonalizedQuestionOutput,
+    PersonalizedQuestionRepairsOutput,
     PersonalizedReadingOutput,
+    PersonalizedSentenceRewriteOutput,
 )
 from pigfive.integrations.models.model_prompting import (
     annotation_analysis_system_prompt as _annotation_analysis_system_prompt,
@@ -43,6 +53,10 @@ from pigfive.integrations.models.model_prompting import (
 from pigfive.integrations.models.model_prompting import (
     annotation_analysis_user_prompt as _annotation_analysis_user_prompt,
 )
+from pigfive.integrations.models.model_prompting import (
+    intensive_module_user_prompt as _intensive_module_user_prompt,
+)
+from pigfive.integrations.models.model_prompting import personalized_note_context
 from pigfive.integrations.models.model_prompting import (
     policy_float as _policy_float,
 )
@@ -157,6 +171,38 @@ class DeterministicInboxClassificationAdapter:
 
 
 class PersonalizedReadingAdapter(_RemoteModelAdapterBase):
+    async def rewrite_repeated_concession(self, *, paragraph: str, sentence: str) -> str:
+        schema = PersonalizedSentenceRewriteOutput.model_json_schema()
+        rendered = await self._resolve_prompt(
+            "personalized_reading.repair_repeated_concession",
+            {"output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":"))},
+        )
+        payload = self._structured_payload(
+            messages=[
+                {"role": "system", "content": rendered.text},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {"paragraph": paragraph, "sentence": sentence}, ensure_ascii=False
+                    ),
+                },
+            ],
+            schema=schema,
+            temperature=_policy_float(rendered, "temperature", 0.45, minimum=0.0, maximum=1.0),
+            max_tokens=_policy_int(rendered, "max_tokens", 1800, minimum=200, maximum=4000),
+            thinking_mode="disabled",
+        )
+        response = await self._generate_payload(
+            payload,
+            trace_name="personalized.reading.repair_repeated_concession.provider",
+            trace_metadata={
+                "operation": "personalized_article_sentence_repair",
+                "prompt_id": "personalized_reading.repair_repeated_concession",
+                "prompt_version": rendered.prompt_version,
+            },
+        )
+        return PersonalizedSentenceRewriteOutput.model_validate(response.payload).replacement
+
     async def generate(
         self,
         contexts: tuple[dict[str, Any], ...],
@@ -179,17 +225,12 @@ class PersonalizedReadingAdapter(_RemoteModelAdapterBase):
                 "output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":")),
             },
         )
-        source = json.dumps(
-            [
-                {
-                    "kind": str(item["kind"])[:48],
-                    "title": str(item["title"])[:240],
-                    "excerpt": str(item["excerpt"])[:900],
-                }
-                for item in contexts[:12]
-            ],
-            ensure_ascii=False,
-            separators=(",", ":"),
+        source, sent_titles = personalized_note_context(
+            contexts,
+            required_grammar_targets=required_grammar_targets or [],
+            byte_budget=_policy_int(
+                rendered, "note_context_bytes", 4096, minimum=1024, maximum=16384
+            ),
         )
         messages = [
             {
@@ -256,12 +297,17 @@ class PersonalizedReadingAdapter(_RemoteModelAdapterBase):
             trace_name="personalized.reading.generate.provider",
             trace_metadata={
                 "operation": "personalized_reading_generation",
-                "context_count": len(contexts),
+                "available_context_count": len(contexts),
+                "sent_context_title_count": len(sent_titles),
+                "sent_context_bytes": len(source.encode("utf-8")),
                 "prompt_id": "personalized_reading.generate",
                 "prompt_version": rendered.prompt_version,
             },
         )
-        return PersonalizedReadingOutput.model_validate(response.payload)
+        output = PersonalizedReadingOutput.model_validate(response.payload)
+        if set(output.source_titles).difference(sent_titles):
+            raise ValueError("personalized_source_titles_invalid")
+        return output
 
 
 def _reading_validation_instruction(feedback: str | None) -> str:
@@ -279,6 +325,98 @@ def _reading_validation_instruction(feedback: str | None) -> str:
 
 
 class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
+    async def repair_questions(
+        self, *, request: dict[str, Any]
+    ) -> PersonalizedQuestionRepairsOutput:
+        schema = PersonalizedQuestionRepairsOutput.model_json_schema()
+        item = schema["$defs"]["PersonalizedQuestionRepair"]["properties"]
+        allowed = sorted(int(index) for index in request["evidence_by_index"])
+        count = len(allowed) if request["indexed_feedback"] else 1
+        schema["properties"]["questions"].update(minItems=count, maxItems=count)
+        item["question_type"]["enum"] = ["detail_comprehension", "inference", "evidence_reasoning"]
+        item["options"]["maxItems"] = 3
+        item["question_index"] = {"type": "integer", "enum": allowed}
+        option = schema["$defs"]["PersonalizedQuestionOptionOutput"]
+        option["required"].append("error_mechanism")
+        option["properties"]["error_mechanism"] = {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 300,
+        }
+        payload = await self._question_payload(
+            "personalized_reading.repair_questions",
+            schema=schema,
+            request={**request, "allowed_question_indices": allowed},
+            default_temperature=0.2,
+            default_max_tokens=2400,
+            model_route=(
+                "personalized_reading.repair_questions_retry"
+                if request.get("review_feedback", {}).get("attempt", 0) >= 2
+                else None
+            ),
+        )
+        return PersonalizedQuestionRepairsOutput.model_validate(payload)
+
+    async def blind_review_questions(
+        self, questions: list[dict[str, Any]]
+    ) -> BlindQuestionReviewsOutput:
+        schema = BlindQuestionReviewsOutput.model_json_schema()
+        count = len(questions)
+        schema["properties"]["questions"].update(minItems=count, maxItems=count)
+        item = schema["$defs"]["BlindQuestionReview"]["properties"]
+        item["question_index"] = {
+            "type": "integer",
+            "enum": [question["question_index"] for question in questions],
+        }
+        payload = await self._question_payload(
+            "personalized_reading.blind_question_review",
+            schema=schema,
+            request={"questions": questions},
+            default_temperature=0.0,
+            default_max_tokens=1200,
+        )
+        return BlindQuestionReviewsOutput.model_validate(payload)
+
+    async def _question_payload(
+        self,
+        prompt_id: str,
+        *,
+        schema: dict[str, Any],
+        request: dict[str, Any],
+        default_temperature: float,
+        default_max_tokens: int,
+        model_route: str | None = None,
+    ) -> object:
+        rendered = await self._resolve_prompt(
+            prompt_id,
+            {"output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":"))},
+        )
+        payload = self._structured_payload(
+            messages=[
+                {"role": "system", "content": rendered.text},
+                {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
+            ],
+            schema=schema,
+            temperature=_policy_float(
+                rendered, "temperature", default_temperature, minimum=0.0, maximum=1.0
+            ),
+            max_tokens=_policy_int(
+                rendered, "max_tokens", default_max_tokens, minimum=200, maximum=5000
+            ),
+            thinking_mode="disabled",
+        )
+        response = await self._generate_payload(
+            payload,
+            model_route=model_route,
+            trace_name=f"{prompt_id}.provider",
+            trace_metadata={
+                "operation": prompt_id,
+                "prompt_id": prompt_id,
+                "prompt_version": rendered.prompt_version,
+            },
+        )
+        return response.payload
+
     async def generate(
         self,
         *,
@@ -286,6 +424,7 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
         paragraphs: list[str],
         objective_bundle: dict[str, Any],
         repair_instruction: Mapping[str, Any] | None = None,
+        compact_objective: bool = False,
     ) -> object:
         schema = PersonalizedAssessmentOutput.model_json_schema()
         schema["properties"]["questions"]["maxItems"] = 3
@@ -294,6 +433,17 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
         schema["properties"]["grammar_annotations"].update(
             minItems=grammar_count, maxItems=grammar_count
         )
+        if compact_objective:
+            learning_constraints = {
+                key: value
+                for key, value in objective_bundle.items()
+                if key not in {"objective_bundle_id", "learner_id", "source_asset_ids", "version"}
+            }
+            objective_json = json.dumps(
+                learning_constraints, ensure_ascii=False, separators=(",", ":")
+            )
+        else:
+            objective_json = json.dumps(objective_bundle, ensure_ascii=False)
         rendered = await self._resolve_prompt(
             "personalized_reading.assess",
             {
@@ -333,7 +483,7 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
                     "<article>"
                     f"{json.dumps({'title': title, 'paragraphs': paragraphs}, ensure_ascii=False)}"
                     "</article>\n<objective_bundle>"
-                    f"{json.dumps(objective_bundle, ensure_ascii=False)}"
+                    f"{objective_json}"
                     "</objective_bundle>"
                 ),
             },
@@ -368,6 +518,7 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
             trace_metadata={
                 "operation": "personalized_assessment_generation",
                 "paragraph_count": len(paragraphs),
+                "compact_objective": compact_objective,
                 "prompt_id": "personalized_reading.assess",
                 "prompt_version": rendered.prompt_version,
             },
@@ -376,6 +527,24 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
 
 
 def _annotation_schema(request: AnnotationAnalysisRequest) -> dict[str, Any]:
+    if request.intensive_module == "components":
+        if request.defer_intensive_details:
+            schema = IntensiveComponentMapOutput.model_json_schema()
+        else:
+            schema = IntensiveComponentsOutput.model_json_schema()
+            schema["required"].extend(["grammar_points", "knowledge_cards"])
+        candidate = schema["$defs"]["IntensiveComponentCandidate"]["properties"]
+        del candidate["start"], candidate["end"]
+        return schema
+    if request.intensive_module == "reference":
+        schema = IntensiveReferenceOutput.model_json_schema()
+        definition = schema["properties"]["reference_translation"]
+        schema["properties"]["reference_translation"] = next(
+            variant for variant in definition["anyOf"] if variant.get("type") == "string"
+        )
+        return schema
+    if request.intensive_module == "translation":
+        return IntensiveTranslationOutput.model_json_schema()
     schema = AnnotationAnalysisOutput.model_json_schema()
     properties = schema["properties"]
     properties["selection_scope"]["enum"] = [request.selection_scope]
@@ -399,6 +568,12 @@ def _annotation_schema(request: AnnotationAnalysisRequest) -> dict[str, Any]:
 
 class RemoteAnnotationAnalysisAdapter(_RemoteModelAdapterBase):
     async def generate(self, request: AnnotationAnalysisRequest) -> ModelAdapterResponse:
+        if request.intensive_detail is not None:
+            return await self._generate_intensive_detail(request)
+        if request.intensive_module is not None:
+            return await self._generate_intensive_module(request)
+        if request.follow_up_question is not None:
+            return await self._generate_follow_up(request)
         repair_deadline = asyncio.get_running_loop().time() + self._timeout_seconds - 2
         schema = _annotation_schema(request)
         rendered = await self._resolve_prompt(
@@ -521,6 +696,192 @@ class RemoteAnnotationAnalysisAdapter(_RemoteModelAdapterBase):
             prompt_version=rendered.prompt_version,
         )
 
+    async def _generate_follow_up(self, request: AnnotationAnalysisRequest) -> ModelAdapterResponse:
+        schema = FollowUpAnswerOutput.model_json_schema()
+        schema["properties"]["evidence_quotes"]["minItems"] = 1
+        schema["required"].append("evidence_quotes")
+        prompt_id = "reading.intensive_follow_up"
+        rendered = await self._resolve_prompt(
+            prompt_id,
+            {"output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":"))},
+        )
+        facts = {
+            "selected_span": request.selected_text,
+            "target_kind": request.follow_up_target_kind,
+            "target_label": request.follow_up_target_label,
+            "target_content": request.follow_up_target_content,
+            "question": request.follow_up_question,
+        }
+        if request.follow_up_target_kind == "translation_issue":
+            facts["learner_translation"] = request.learner_translation
+        if request.follow_up_target_kind == "sentence":
+            paragraph = request.paragraph_context
+            start = paragraph.find(request.selected_text)
+            if start >= 0 and paragraph.count(request.selected_text) == 1:
+                end = start + len(request.selected_text)
+                facts["before"] = paragraph[max(0, start - 240) : start]
+                facts["after"] = paragraph[end : end + 240]
+        payload = self._structured_payload(
+            messages=[
+                {"role": "system", "content": rendered.text},
+                {"role": "user", "content": json.dumps(facts, ensure_ascii=False)},
+            ],
+            schema=schema,
+            temperature=_policy_float(rendered, "temperature", 0.1, minimum=0.0, maximum=1.0),
+            max_tokens=_policy_int(rendered, "max_tokens", 600, minimum=200, maximum=1200),
+            thinking_mode="disabled",
+            include_learning_skill=False,
+        )
+        response = await self._generate_payload(
+            payload,
+            attempts=1,
+            trace_name="reading.intensive_follow_up.provider",
+            trace_metadata={
+                "operation": "intensive_reading_follow_up",
+                "prompt_id": prompt_id,
+                "prompt_version": rendered.prompt_version,
+            },
+        )
+        answer = FollowUpAnswerOutput.model_validate(response.payload)
+        return ModelAdapterResponse(
+            payload={
+                "schema_version": "1.3.0",
+                "selection_scope": request.selection_scope,
+                "focus": "mixed",
+                "translation": None,
+                "vocabulary_note": None,
+                "grammar_structure": [],
+                "diagnosis": request.fallback_diagnosis,
+                "breakdown": list(request.fallback_breakdown),
+                "next_check": request.fallback_next_check,
+                "evidence_quote": next(
+                    (quote for quote in answer.evidence_quotes if quote in request.selected_text),
+                    "",
+                ),
+                "follow_up_answer": answer.model_dump(mode="json"),
+            },
+            actual_cost_usd=response.actual_cost_usd,
+            prompt_version=rendered.prompt_version,
+        )
+
+    async def _generate_intensive_module(
+        self, request: AnnotationAnalysisRequest
+    ) -> ModelAdapterResponse:
+        module = request.intensive_module
+        assert module is not None
+        component_map_only = module == "components" and request.defer_intensive_details
+        prompt_id = f"reading.intensive_{module}{'_core' if component_map_only else ''}"
+        schema = _annotation_schema(request)
+        if self._provider == "ollama":
+            output_schema = {
+                "components": (
+                    "evidence_quote，sentence_components（role、text_quote、explanation、"
+                    "同一引文重复时提供 occurrence），"
+                    + (
+                        ""
+                        if component_map_only
+                        else (
+                            "grammar_points（text_quote、explanation），"
+                            "knowledge_cards（category、title、source_quote、rule、explanation、"
+                            "check_question），"
+                        )
+                    )
+                    + "next_check"
+                ),
+                "reference": "reference_translation（所选英语整句的中文译文）、evidence_quote。",
+                "translation": (
+                    "evidence_quote、meaning_match、translation_review（summary、strengths、issues）；"
+                    "issues 包含 kind、source_quote、learner_excerpt、explanation、suggestion。"
+                ),
+            }[module]
+        else:
+            output_schema = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+        rendered = await self._resolve_prompt(
+            prompt_id,
+            {"output_schema": output_schema},
+        )
+        messages = [
+            {"role": "system", "content": rendered.text},
+            {"role": "user", "content": _intensive_module_user_prompt(request)},
+        ]
+        max_tokens = {"components": 1600, "reference": 600, "translation": 800}[module]
+        payload = self._structured_payload(
+            messages=messages,
+            schema=schema,
+            temperature=_policy_float(rendered, "temperature", 0.1, minimum=0.0, maximum=1.0),
+            max_tokens=_policy_int(rendered, "max_tokens", max_tokens, minimum=200, maximum=4000),
+            thinking_mode="disabled",
+            include_learning_skill=False,
+        )
+        response = await self._generate_payload(
+            payload,
+            trace_name="learning.reading.intensive_module.provider",
+            trace_metadata={
+                "operation": f"intensive_reading_{module}",
+                "workflow_run_id": request.workflow_run_id,
+                "task_id": request.task_id,
+                "prompt_id": prompt_id,
+                "prompt_version": rendered.prompt_version,
+                "intensive_module": module,
+            },
+            attempts=1,
+            reserve_module_tokens=True,
+        )
+        return ModelAdapterResponse(
+            payload=response.payload,
+            actual_cost_usd=response.actual_cost_usd,
+            prompt_version=rendered.prompt_version,
+        )
+
+    async def _generate_intensive_detail(
+        self, request: AnnotationAnalysisRequest
+    ) -> ModelAdapterResponse:
+        kind = request.intensive_detail
+        assert kind is not None
+        output = (
+            IntensiveKnowledgeCardsOutput
+            if kind == "knowledge_cards"
+            else IntensiveGrammarPointsOutput
+        )
+        schema = output.model_json_schema()
+        prompt_id = f"reading.intensive_{kind}"
+        if self._provider == "ollama":
+            output_schema = (
+                "evidence_quote、knowledge_cards（category、title、source_quote、rule、"
+                "explanation、check_question）。"
+                if kind == "knowledge_cards"
+                else "evidence_quote、grammar_points（text_quote、explanation）。"
+            )
+        else:
+            output_schema = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+        rendered = await self._resolve_prompt(prompt_id, {"output_schema": output_schema})
+        payload = self._structured_payload(
+            messages=[
+                {"role": "system", "content": rendered.text},
+                {"role": "user", "content": json.dumps({"selected_span": request.selected_text})},
+            ],
+            schema=schema,
+            temperature=_policy_float(rendered, "temperature", 0.1, minimum=0.0, maximum=1.0),
+            max_tokens=_policy_int(rendered, "max_tokens", 650, minimum=200, maximum=1200),
+            thinking_mode="disabled",
+            include_learning_skill=False,
+        )
+        response = await self._generate_payload(
+            payload,
+            trace_name="reading.intensive_detail.provider",
+            trace_metadata={
+                "operation": f"intensive_reading_{kind}",
+                "prompt_id": prompt_id,
+                "prompt_version": rendered.prompt_version,
+            },
+            attempts=1,
+        )
+        return ModelAdapterResponse(
+            payload=response.payload,
+            actual_cost_usd=response.actual_cost_usd,
+            prompt_version=rendered.prompt_version,
+        )
+
 
 def _remote_adapter[RemoteAdapterT: _RemoteModelAdapterBase](
     adapter_type: type[RemoteAdapterT],
@@ -560,6 +921,7 @@ def _remote_adapter[RemoteAdapterT: _RemoteModelAdapterBase](
         prompt_resolver=prompt_runtime,
         provider_admission=provider_admission_from_settings(settings),
         ollama_context_tokens=settings.ollama_context_tokens,
+        model_operation_overrides=settings.model_operation_overrides,
     )
 
 

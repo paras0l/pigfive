@@ -14,9 +14,11 @@ import {
   type SelectHTMLAttributes,
 } from "react";
 import { CaretDown, Check } from "@phosphor-icons/react";
+import { HintButton } from "./control-hint";
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   children: ReactNode;
+  hint?: string;
   wrapperClassName?: string;
 }
 
@@ -69,6 +71,7 @@ export function Select({
   className = "",
   defaultValue,
   disabled = false,
+  hint,
   id,
   name,
   onChange,
@@ -91,6 +94,7 @@ export function Select({
   const selectedOption = options[selectedIndex] ?? options.find((option) => !option.disabled);
   const [activeIndex, setActiveIndex] = useState(() => Math.max(selectedIndex, 0));
   const wrapperRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -109,6 +113,7 @@ export function Select({
       target: { name, value: option.value },
     } as ChangeEvent<HTMLSelectElement>);
     setIsOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
   };
 
   const open = () => {
@@ -133,7 +138,14 @@ export function Select({
       if (!isOpen) return open();
       const option = options[activeIndex];
       if (option) choose(option);
-    } else if (event.key === "Escape") {
+    } else if (isOpen && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault();
+      setActiveIndex(event.key === "Home"
+        ? nextEnabledIndex(options, 0, 1)
+        : nextEnabledIndex(options, options.length - 1, -1));
+    } else if (isOpen && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       setIsOpen(false);
     }
   };
@@ -143,13 +155,22 @@ export function Select({
       ref={wrapperRef}
       className={`app-select ${wrapperClassName}`}
       data-ui-anchor="select-control"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
     >
       {name ? <input type="hidden" name={name} value={selectedOption?.value ?? ""} /> : null}
-      <button
+      <HintButton
+        ref={triggerRef}
         id={triggerId}
         type="button"
+        role={props.role}
+        hint={isOpen ? undefined : hint}
         aria-label={props["aria-label"]}
         aria-labelledby={props["aria-labelledby"]}
+        aria-describedby={props["aria-describedby"]}
+        aria-activedescendant={props.role === "combobox" && isOpen && activeIndex >= 0
+          ? `${listboxId}-${activeIndex}` : undefined}
         aria-controls={listboxId}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
@@ -162,12 +183,12 @@ export function Select({
         <i aria-hidden="true">
           <CaretDown size={14} weight="bold" />
         </i>
-      </button>
+      </HintButton>
       {isOpen ? (
         <div
           id={listboxId}
           role="listbox"
-          aria-labelledby={triggerId}
+          aria-labelledby={props["aria-labelledby"] ?? triggerId}
           className="app-select-menu"
           data-ui-anchor="popover"
         >
@@ -176,8 +197,10 @@ export function Select({
             return (
               <button
                 key={`${option.value}-${option.label}`}
+                id={`${listboxId}-${index}`}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-disabled={option.disabled || undefined}
                 aria-selected={selected}
                 disabled={option.disabled}

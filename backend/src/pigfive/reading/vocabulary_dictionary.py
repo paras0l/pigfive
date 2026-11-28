@@ -37,8 +37,8 @@ _CONTEXTUAL_FAMILIAR_SENSE_RULES: dict[str, tuple[_ContextualFamiliarSenseRule, 
         _ContextualFamiliarSenseRule(
             selected_forms=("rule", "rules"),
             context_pattern=re.compile(
-                r"\b(?:remembered|learned)\s+rules?\b"
-                r"(?=.{0,120}\b(?:reading|knowledge|skills?|learning)\b)",
+                r"\b(?:remembered|learned)\s+(?P<word>rules?)\b"
+                r"[^.!?;\n]{0,120}?\b(?:reading|knowledge|skills?|learning)\b",
                 re.IGNORECASE,
             ),
             explanation=("这里不是必须遵守的规章命令, 而是能够迁移到新语境的原则或规律。"),
@@ -48,11 +48,11 @@ _CONTEXTUAL_FAMILIAR_SENSE_RULES: dict[str, tuple[_ContextualFamiliarSenseRule, 
         _ContextualFamiliarSenseRule(
             selected_forms=("transfer", "transfers", "transferred", "transferring"),
             context_pattern=re.compile(
-                r"\btransfer(?:s|red|ring)?\s+"
+                r"\b(?P<word>transfer(?:s|red|ring)?)\s+"
                 r"(?:(?:that|this|the|their|his|her|our|existing|prior|previous|new)\s+){0,2}"
                 r"(?:knowledge|skills?|learning)\b"
-                r"(?=.{0,180}\b(?:new|different|unfamiliar)\s+"
-                r"(?:context|contexts|situation|situations|setting|settings)\b)",
+                r"[^.!?;\n]{0,180}?\b(?:new|different|unfamiliar)\s+"
+                r"(?:contexts?|situations?|settings?)\b",
                 re.IGNORECASE,
             ),
             explanation=("这里不是把实体搬到别处, 而是把已有知识迁移应用到新的情境中。"),
@@ -62,7 +62,7 @@ _CONTEXTUAL_FAMILIAR_SENSE_RULES: dict[str, tuple[_ContextualFamiliarSenseRule, 
         _ContextualFamiliarSenseRule(
             selected_forms=("condition", "conditions"),
             context_pattern=re.compile(
-                r"\bconditions?\s+that\b.{0,120}"
+                r"\b(?P<word>conditions?)\s+that\b[^.!?;\n]{0,120}?"
                 r"\b(?:ignored|overlooked|missed|must|needs?|required|applies?|holds?)\b",
                 re.IGNORECASE,
             ),
@@ -81,25 +81,48 @@ class VocabularyDictionaryEntry:
     provider_ref: str
     familiar_sense_rules: tuple[_ContextualFamiliarSenseRule, ...] = ()
 
+    def reviewed_sense_at(self, word: str, context: str, start: int) -> tuple[str, str] | None:
+        for rule in self.familiar_sense_rules:
+            if word.casefold() in rule.selected_forms:
+                for match in rule.context_pattern.finditer(context):
+                    if match.start("word") == start:
+                        return match.group(), rule.explanation
+        return None
+
     def contextual_familiar_senses(
         self,
         selected_text: str,
         paragraph_context: str,
     ) -> tuple[tuple[str, str], ...]:
-        quote = _normalize_headword(selected_text)
-        folded_quote = quote.casefold()
-        if not quote or quote not in paragraph_context:
+        quote = dictionary_word(selected_text)
+        if not quote or paragraph_context.count(quote) != 1:
             return ()
-        return tuple(
-            (quote, rule.explanation)
-            for rule in self.familiar_sense_rules
-            if folded_quote in rule.selected_forms
-            and rule.context_pattern.search(paragraph_context)
-        )
+        sense = self.reviewed_sense_at(quote, paragraph_context, paragraph_context.index(quote))
+        return ((quote, sense[1]),) if sense else ()
 
 
-def _normalize_headword(selected_text: str) -> str:
-    return " ".join(selected_text.split()).strip('"“”‘’()[]{}.,;:!? ')
+def dictionary_word(selected_text: str) -> str | None:
+    word = selected_text.strip().strip("\"'“”‘’()[]{}.,;:!? ").strip()
+    return word if _HEADWORD_PATTERN.fullmatch(word) else None
+
+
+def _inflection_bases(word: str) -> set[str]:
+    if word.endswith(("ied", "ies")):
+        return {word[:-3] + "y", word[:-1]}
+    if word.endswith(("ing", "ed")):
+        stem = word.removesuffix("ing") if word.endswith("ing") else word[:-2]
+        bases = {stem, stem + "e"}
+        if len(stem) >= 2 and stem[-1] == stem[-2]:
+            bases.add(stem[:-1])
+        return bases
+    if word.endswith("s") and not word.endswith("ss"):
+        bases = {word[:-1]}
+        if word.endswith("ves"):
+            bases.update((word[:-3] + "f", word[:-3] + "fe"))
+        if word.endswith(("ches", "shes", "sses", "xes", "zes", "oes", "ses")):
+            bases.add(word[:-2])
+        return bases
+    return set()
 
 
 class VocabularyDictionary:
@@ -155,8 +178,8 @@ class VocabularyDictionary:
         self._contextual_aliases = contextual_aliases
 
     def lookup(self, selected_text: str) -> VocabularyDictionaryEntry | None:
-        normalized = _normalize_headword(selected_text)
-        if _HEADWORD_PATTERN.fullmatch(normalized) is None:
+        normalized = dictionary_word(selected_text)
+        if normalized is None:
             return None
         exact = self._exact.get(normalized)
         if exact is not None:
@@ -164,7 +187,13 @@ class VocabularyDictionary:
         candidates = self._folded.get(normalized.casefold(), [])
         if len(candidates) == 1:
             return candidates[0]
-        return self._contextual_aliases.get(normalized.casefold())
+        folded = normalized.casefold()
+        if candidates or folded in self._contextual_aliases:
+            return self._contextual_aliases.get(folded)
+        candidates = [
+            self._exact[base] for base in _inflection_bases(folded) if base in self._exact
+        ]
+        return candidates[0] if len(candidates) == 1 else None
 
 
 @lru_cache(maxsize=1)

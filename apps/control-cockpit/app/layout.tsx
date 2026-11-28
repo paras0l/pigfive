@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./styles.css";
+import "../../../shared/ui/floating-field.css";
 
 export const metadata: Metadata = {
   title: "PigEnglish 开发者控制舱",

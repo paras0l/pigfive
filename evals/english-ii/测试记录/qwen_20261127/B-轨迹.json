@@ -1,0 +1,827 @@
+{
+  "material": {
+    "material_id": "training_material_075ad891d7e2495294683fabfa676330",
+    "title": "正在生成个性化阅读",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "requested_goal": "考研英语二。参考公交笔记（bus delay, average, commuter），在新语境里练习用上下文判断词义，区分平均数和个人经历。",
+    "requested_kinds": [
+      "vocabulary",
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_ce83ddea370d6d466de5f84393909b1ed3d43a18",
+      "passage_5fa40573e81760b31b537ceddec02047a7c1c7cc",
+      "passage_c20465fd29980385487a74cc51a4aea4cda5ae33",
+      "passage_97c488a57e85b54f16d1cef3b575e642d05e0f41",
+      "passage_49c929118c930dbded7da44f1daffe855db4a828",
+      "passage_3b98ec8f8e74483bade40903a9b924e846a1f4fe"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": "automated_quality_review_rejected",
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_075ad891d7e2495294683fabfa676330",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 18:10:25.804054+00:00",
+    "updated_at": "2026-11-27 18:19:55.141098+00:00",
+    "paragraphs": [],
+    "question_bank": [],
+    "grammar_annotations": [],
+    "quality_reports": []
+  },
+  "view": {
+    "material_id": "training_material_075ad891d7e2495294683fabfa676330",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。参考公交笔记（bus delay, average, commuter），在新语境里练习用上下文判断词义，区分平均数和个人经历。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "failure_reason": "这份材料未通过质量审核。材料未进入训练。你可以重新准备。",
+    "generation_elapsed_ms": 569337,
+    "started_at": null,
+    "completed_at": "2026-11-27T18:19:55.141098Z",
+    "created_at": "2026-11-27T18:10:25.804054Z",
+    "updated_at": "2026-11-27T18:19:55.141098Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:10:25.804054+00:00",
+      "detail": {
+        "requested_kinds": [
+          "vocabulary",
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:10:26.157009+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:12:21.552118+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:15:20.247400+00:00",
+      "detail": {
+        "revision": 1,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:18:52.972037+00:00",
+      "detail": {
+        "revision": 2,
+        "reason_code": "question_contract_invalid",
+        "replaced_components": [
+          "question_bank"
+        ],
+        "article_content_hash": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:19:55.141098+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_075ad891d7e2495294683fabfa676330",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r0_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:19:55.141098+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "a0e29dd14aa303658400044250cddd4546ea412db22942c53be399a575b54baa",
+        "request_hash": "b4f47d4aec5ea12dc7f08c41af3550b2a36099121ab7dc652f170d6810e00963",
+        "invocation_key": "ea04565fbc5861c4990d1f3922d3a56c5ea95a72d288fee18b05fdd6f996800d",
+        "graph_thread_id": "personalized-content:training_material_075ad891d7e2495294683fabfa676330",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r0_v1"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 18:19:55.141098+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_075ad891d7e2495294683fabfa676330",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r1_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 18:19:55.141098+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "792cf8b78028ff4c5a9a96232d12ae803cce935ba9ae3e16629ff2e916d35b02",
+        "request_hash": "e0b34cbd052d9a9e4df62b7d79acce4b8a63625aa05f9e5ff1dedd399e793857",
+        "invocation_key": "593933e05d8a49329bf31f93cecde5d41cdea0e93125a316d56e071940a32718",
+        "graph_thread_id": "personalized-content:training_material_075ad891d7e2495294683fabfa676330",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r1_v1"
+      }
+    },
+    {
+      "event_type": "semantic_review_rejected",
+      "stage": "rejected",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:19:55.141098+00:00",
+      "detail": {
+        "reason": "文章主题清晰，逻辑连贯，但题目设计存在严重缺陷。主要问题在于所有题目均要求判断‘证据在段落中的功能’（如引入、发展、结论），导致认知操作高度重复且缺乏真正的区分度。此外，语法题的选项设置错误，正确答案与干扰项文本完全一致，无法验证。",
+        "exhausted": true,
+        "reason_code": "QUESTION_NOT_ANSWERABLE",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [
+          {
+            "scope": "question_bank",
+            "attempt": 1,
+            "summary": "文章结构清晰，但题目设计存在严重缺陷。第一题要求判断首段功能，选项 B 描述正确但缺乏具体文本证据支持（原文未明确提及'central situation developed by later paragraphs'这一抽象概念），导致答案依赖推理而非直接验证。第二题虽能定位引文，但属于机械性查找，认知深度不足。第三题关于整体发展的推断题，其正确选项 A 过于宽泛且无法通过原句唯一确定，存在多解风险。此外，语法题的选项设置不合理，所有干扰项均与正确答案逻辑不符，未能有效测试'although'的让步含义。",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "question_bank[0].options[1].text: Rewrite options to rely on explicit textual markers (e.g., 'It sets up a problem that is later complicated') or remove this question type.",
+              "question_bank[2].options[0].text: Modify the question or options to require specific textual evidence for the progression described.",
+              "question_bank[2].options[1].text: Ensure all options make distinct, verifiable claims about the text structure.",
+              "grammar_annotations[0].options: Provide distractors that plausibly confuse learners regarding concessive clauses."
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r0_v1"
+          },
+          {
+            "scope": "question_bank",
+            "attempt": 2,
+            "summary": "The reading text is coherent and linguistically appropriate for the 'developing' level. However, the exercise design fails to meet the requirement of unique answerability and evidence grounding. The questions rely on meta-discourse analysis (identifying sentence function) rather than direct textual verification, leading to ambiguity where multiple options could theoretically be argued based on different interpretations of 'function'. Additionally, the grammar question is flawed as it tests a concept ('concession') that cannot be verified by the provided text snippet alone.",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "question_bank[0].options[B]: Replace Option B with a description that clearly contradicts the text's explicit role (e.g., 'It summarizes the entire article rather than introducing the local claim') to ensure only A is defensible.",
+              "grammar_annotations[0]: Modify the question to ask for the semantic relationship explicitly stated in the text (e.g., 'The first clause presents a fact that contrasts with the second clause') or provide more context in the prompt to allow verification from the text alone.",
+              "question_bank[0].hints[h2]: Simplify the hint to focus on identifying the sentence as the opening statement of the paragraph, which is explicitly stated in the text structure.",
+              "question_bank[1].options[C]: Ensure all distractors are plausible based on common misconceptions about the text's content rather than arbitrary functions not present in the text."
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_075ad891d7e2495294683fabfa676330_article_review_agent_r1_v1"
+          }
+        ],
+        "repair_attempts": 2
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "1092186821759fad9608ca18182b082132c373b42cba95e284dc571e2fc26bdf"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "7593c56201e60cea25c83780a5be7a1c9ca53c212d9aeabedc953bd27fb40760"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "a0e29dd14aa303658400044250cddd4546ea412db22942c53be399a575b54baa"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "792cf8b78028ff4c5a9a96232d12ae803cce935ba9ae3e16629ff2e916d35b02"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_5fa40573e81760b31b537ceddec02047a7c1c7cc",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "英文原文",
+      "quote": "When a bus company replaced the timetable on Route Six, it promised a more reliable journey. Its first monthly report appeared to confirm the promise. The average delay had fallen from six minutes to four. At the eastern terminal, however, passengers continued to leave home early enough to miss breakfast. Their complaints puzzled the planner who had prepared the figures.",
+      "start_offset": 324
+    },
+    {
+      "passage_id": "passage_49c929118c930dbded7da44f1daffe855db4a828",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "英文原文",
+      "quote": "The company arranged a trial with shopkeepers and put the morning connection on its public chart. The average remained there too, since it described the experience of many riders. At the next public meeting a passenger could point to the particular line that described her journey. The disagreement about whose account to trust had become a question about which journey each account measured.",
+      "start_offset": 1539
+    },
+    {
+      "passage_id": "passage_3b98ec8f8e74483bade40903a9b924e846a1f4fe",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "限时自测",
+      "quote": "- B. To show that shopkeepers caused every delay.",
+      "start_offset": 2039
+    },
+    {
+      "passage_id": "passage_ce83ddea370d6d466de5f84393909b1ed3d43a18",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "随文复习",
+      "quote": "[[V02 公交站的平均数#reliable|reliable]]、[[V02 公交站的平均数#confirm|confirm]]、[[V02 公交站的平均数#average|average]]、[[V02 公交站的平均数#delay|delay]]、[[V02 公交站的平均数#terminal|terminal]]、[[V02 公交站的平均数#passenger|passenger]]、[[V02 公交站的平均数#planner|planner]]、[[V02 公交站的平均数#transfer|transfer]]、[[V02 公交站的平均数#vary|vary]]、[[V02 公交站的平均数#connection|connection]]、[[V02 公交站的平均数#commuter|commuter]]、[[V02 公交站的平均数#supervisor|supervisor]]、[[V02 公交站的平均数#identify|identify]]、[[V02 公交站的平均数#investigate|investigate]]、[[V02 公交站的平均数#establish|establish]]",
+      "start_offset": 2438
+    },
+    {
+      "passage_id": "passage_c20465fd29980385487a74cc51a4aea4cda5ae33",
+      "source_key": "BinnAgentX/01-Vocabulary/V02 公交站的平均数.md",
+      "heading": "average",
+      "quote": "> The average delay had fallen from six minutes to four.",
+      "start_offset": 638
+    },
+    {
+      "passage_id": "passage_97c488a57e85b54f16d1cef3b575e642d05e0f41",
+      "source_key": "BinnAgentX/01-Vocabulary/V02 公交站的平均数.md",
+      "heading": "delay",
+      "quote": "> The average delay had fallen from six minutes to four.",
+      "start_offset": 733
+    }
+  ],
+  "usage": [
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1201,
+      "output_tokens": 376,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2181,
+      "output_tokens": 1231,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1744,
+      "output_tokens": 779,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2548,
+      "output_tokens": 1447,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1833,
+      "output_tokens": 869,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2575,
+      "output_tokens": 1558,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1924,
+      "output_tokens": 808,
+      "counting_method": "estimated"
+    }
+  ],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "revise"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 6,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 7,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 8,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 9,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 10,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 11,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 12,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 13,
+      "updated_channels": [
+        "graph_version",
+        "repair_attempts",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "rejected",
+      "repairs": 2,
+      "review": "revise"
+    }
+  ],
+  "graph_article": {
+    "title": "The Illusion of Punctuality",
+    "paragraphs": [
+      "When a transport company replaced its old timetable, it promised a more reliable journey for everyone. Its first monthly report appeared to confirm the promise, stating that the average delay had fallen from six minutes to four. This statistic seemed to prove that the system was working perfectly.",
+      "However, at the eastern terminal, passengers continued to leave home early enough to miss breakfast. Their frustration puzzled the planner who had carefully prepared those figures. The company claimed the data represented the experience of many riders, yet individual commuters felt their specific journeys were ignored.",
+      "The disagreement about whose account to trust quickly became a question about which journey each number measured. A passenger could point to the particular line on the chart that described her route, but it did not reflect her actual wait time. The average remained there too, acting as an abstract concept rather than a practical solution.",
+      "Although the official figures looked correct on paper, they failed to capture the reality of daily life for regular users. The company's attempt to establish trust through statistics created confusion instead of clarity. Commuters found it difficult to identify patterns when their personal experiences contradicted the reported averages."
+    ],
+    "focus_points": [
+      "Use context clues to distinguish between statistical averages and personal experiences.",
+      "Practice using 'although' to connect contrasting facts in concession clauses.",
+      "Understand how abstract data can mislead readers about real-world situations.",
+      "Learn vocabulary related to public transport: delay, terminal, commuter, connection.",
+      "Recognize the difference between what is reported and what is actually experienced."
+    ],
+    "source_titles": [
+      "The Bus That Was On Time on Paper"
+    ],
+    "source_asset_ids": [
+      "asset_obs_251365497f48c59ed6119b6f"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 4,
+        "answerability": 5,
+        "evidence_grounding": 3,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 4,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].options[1].text",
+          "explanation": "The correct answer 'It introduces the central situation developed by the later paragraphs' cannot be verified directly from the text. The opening paragraph states a promise and a report, but does not explicitly label itself as introducing a 'central situation'. This makes the question unanswerable without external inference.",
+          "required_fix": "Rewrite options to rely on explicit textual markers (e.g., 'It sets up a problem that is later complicated') or remove this question type."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[2].options[0].text",
+          "explanation": "Option A ('The passage moves from an initial situation through development to a concluding implication') is too vague. Multiple interpretations could fit, and the final sentence does not explicitly state a 'concluding implication' in a way that excludes other possibilities.",
+          "required_fix": "Modify the question or options to require specific textual evidence for the progression described."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[2].options[1].text",
+          "explanation": "The error mechanism for Option B ('ignores the progression') is logically flawed because the option itself describes ignoring progression, yet it is presented as a distractor. This creates confusion about what the option actually claims.",
+          "required_fix": "Ensure all options make distinct, verifiable claims about the text structure."
+        },
+        {
+          "severity": "medium",
+          "field_path": "grammar_annotations[0].options",
+          "explanation": "All incorrect options (A, C, D) describe functions that are clearly wrong for 'although', while B is correct. This fails to test the nuance of concession versus other relations effectively.",
+          "required_fix": "Provide distractors that plausibly confuse learners regarding concessive clauses."
+        }
+      ],
+      "summary": "文章结构清晰，但题目设计存在严重缺陷。第一题要求判断首段功能，选项 B 描述正确但缺乏具体文本证据支持（原文未明确提及'central situation developed by later paragraphs'这一抽象概念），导致答案依赖推理而非直接验证。第二题虽能定位引文，但属于机械性查找，认知深度不足。第三题关于整体发展的推断题，其正确选项 A 过于宽泛且无法通过原句唯一确定，存在多解风险。此外，语法题的选项设置不合理，所有干扰项均与正确答案逻辑不符，未能有效测试'although'的让步含义。",
+      "limitations": [
+        "Question 1 lacks verifiable textual evidence for its correct answer.",
+        "Question 2 is mechanically focused rather than cognitively demanding.",
+        "Question 3's correct option is too broad and not uniquely supported by the text.",
+        "Grammar question options do not effectively distinguish between similar logical relations."
+      ]
+    },
+    {
+      "revision": 1,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 4,
+        "answerability": 3,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].options[B]",
+          "explanation": "Option B claims the sentence resolves a final issue. While the text does not explicitly state this, in meta-linguistic questions about 'function', distinguishing between 'introducing' and 'resolving' is often subjective without clear textual markers like 'conclusion' or 'summary'. This creates ambiguity.",
+          "required_fix": "Replace Option B with a description that clearly contradicts the text's explicit role (e.g., 'It summarizes the entire article rather than introducing the local claim') to ensure only A is defensible."
+        },
+        {
+          "severity": "high",
+          "field_path": "grammar_annotations[0]",
+          "explanation": "The prompt asks for the function of 'Although' (concession). Options A, C, and D describe causal, temporal, and conditional relations. However, the text snippet 'Although the official figures looked correct on paper, they failed...' does not contain enough context to definitively rule out a nuanced interpretation of 'condition' or 'cause' without external knowledge of grammar rules rather than textual evidence.",
+          "required_fix": "Modify the question to ask for the semantic relationship explicitly stated in the text (e.g., 'The first clause presents a fact that contrasts with the second clause') or provide more context in the prompt to allow verification from the text alone."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[0].hints[h2]",
+          "explanation": "The hint suggests distinguishing between 'introducing' and 'resolving'. This is a high-level discourse analysis task that may exceed the 'developing' level's ability to verify answers solely from text evidence.",
+          "required_fix": "Simplify the hint to focus on identifying the sentence as the opening statement of the paragraph, which is explicitly stated in the text structure."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[1].options[C]",
+          "explanation": "Option C suggests the sentence gives a 'final recommendation'. The text does not contain recommendations, making this option factually incorrect but potentially confusing for learners who might infer intent.",
+          "required_fix": "Ensure all distractors are plausible based on common misconceptions about the text's content rather than arbitrary functions not present in the text."
+        }
+      ],
+      "summary": "The reading text is coherent and linguistically appropriate for the 'developing' level. However, the exercise design fails to meet the requirement of unique answerability and evidence grounding. The questions rely on meta-discourse analysis (identifying sentence function) rather than direct textual verification, leading to ambiguity where multiple options could theoretically be argued based on different interpretations of 'function'. Additionally, the grammar question is flawed as it tests a concept ('concession') that cannot be verified by the provided text snippet alone.",
+      "limitations": [
+        "Questions require meta-linguistic analysis rather than direct evidence verification from the text.",
+        "Grammar question options are indistinguishable based on the provided text context.",
+        "Answerability scores are low due to reliance on inference about 'function' rather than explicit textual markers."
+      ]
+    },
+    {
+      "revision": 2,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 4,
+        "answerability": 5,
+        "evidence_grounding": 3,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 4,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].options[1].text",
+          "explanation": "The option B text ('It resolves the final issue after all supporting evidence is weighed') describes a function that contradicts the evidence's actual role (introducing a situation). However, the error mechanism description is generic and does not clearly explain why this specific text is wrong compared to A.",
+          "required_fix": "Ensure each option presents a distinct plausible function of the sentence. Clearly articulate why Option B is incorrect by contrasting it with the actual function described in Option A."
+        },
+        {
+          "severity": "critical",
+          "field_path": "grammar_annotations[0].options",
+          "explanation": "Both Option A ('Cause and Effect') and Option C ('Addition or Emphasis') have identical text for the correct and incorrect answers. This makes the question unanswerable and unverifiable.",
+          "required_fix": "Replace the incorrect option with a distinct semantic relationship (e.g., 'Time Sequence' or 'Condition') that is clearly different from the correct answer."
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[1].options",
+          "explanation": "Option B ('It serves as the article title...') and Option C ('It gives a final recommendation...') are functionally similar to the error mechanisms described in other questions, creating redundancy. The distinction between 'title' and 'recommendation' is not clearly tested against the evidence.",
+          "required_fix": "Create options that test different aspects of sentence function (e.g., providing evidence vs. stating a conclusion) rather than just labeling them as titles or recommendations."
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[2].options",
+          "explanation": "Option B ('It introduces a new topic...') and Option C ('It repeats a supporting detail...') are vague. The evidence clearly concludes the paragraph, but the options do not offer strong enough distractors to test inference skills.",
+          "required_fix": "Provide specific examples of what would constitute 'introducing a new topic' or 'repeating a detail' in this context to make the distinction clear."
+        }
+      ],
+      "summary": "文章主题清晰，逻辑连贯，但题目设计存在严重缺陷。主要问题在于所有题目均要求判断‘证据在段落中的功能’（如引入、发展、结论），导致认知操作高度重复且缺乏真正的区分度。此外，语法题的选项设置错误，正确答案与干扰项文本完全一致，无法验证。",
+      "limitations": [
+        "All three reading comprehension questions follow the exact same pattern (identifying the function of a specific sentence in its paragraph), resulting in low cognitive diversity.",
+        "The grammar question has identical text for both correct and incorrect options, making it impossible to verify or answer correctly.",
+        "Difficulty progression is weak; all reading questions are framed as 'foundation' or 'standard' level functional analysis without increasing cognitive load."
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "Consider this opening evidence — “When a transport company replaced its old timetable, it promised a more reliable journey for everyone” — which description best matches its role in the opening paragraph?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It establishes the local situation or claim introduced in the opening.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It resolves the final issue after all supporting evidence is weighed.",
+            "error_mechanism": "assigns a final resolving function to opening evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It reverses an earlier position that the paragraph has already defended.",
+            "error_mechanism": "invents an earlier defended position inside the opening"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39",
+            "start": 0,
+            "end": 101,
+            "text_quote": "When a transport company replaced its old timetable, it promised a more reliable journey for everyone"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this middle-paragraph evidence — “However, at the eastern terminal, passengers continued to leave home early enough to miss breakfast” — which description of the sentence's local reasoning job is supported?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It develops the paragraph's current point with information the reader must consider.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It serves as the article title before the reading begins.",
+            "error_mechanism": "assigns a different discourse relationship to the evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It gives a final recommendation after the paragraph's discussion has ended.",
+            "error_mechanism": "assigns an unsupported local function to the evidence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39",
+            "start": 0,
+            "end": 99,
+            "text_quote": "However, at the eastern terminal, passengers continued to leave home early enough to miss breakfast"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this final-paragraph evidence — “Commuters found it difficult to identify patterns when their personal experiences contradicted the reported averages.” — which conclusion about its local role is warranted?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It states the final paragraph's concluding implication.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It introduces a new topic unrelated to the final paragraph.",
+            "error_mechanism": "treats the closing implication as an unrelated topic"
+          },
+          {
+            "option_id": "C",
+            "text": "It repeats a supporting detail without drawing a local conclusion.",
+            "error_mechanism": "ignores the concluding role of the closing sentence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_04",
+            "source_version": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39",
+            "start": 221,
+            "end": 338,
+            "text_quote": "Commuters found it difficult to identify patterns when their personal experiences contradicted the reported averages."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_04",
+          "source_version": "304b4d2418f25a7ac8fca0981a9e261825f1b10198cd56eaa7b446347e8d8b39",
+          "start": 0,
+          "end": 122,
+          "text_quote": "Although the official figures looked correct on paper, they failed to capture the reality of daily life for regular users."
+        }
+      }
+    ]
+  }
+}

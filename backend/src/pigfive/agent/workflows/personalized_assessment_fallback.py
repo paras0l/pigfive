@@ -32,7 +32,7 @@ def deterministic_assessment(
     paragraphs = [str(value) for value in article["paragraphs"]]
     if len(paragraphs) < 3:
         raise ValueError("personalized_assessment_requires_three_paragraphs")
-    if repair_scope not in {None, "question_bank", "grammar_annotations"}:
+    if repair_scope not in {None, "grammar_annotations"}:
         raise ValueError("personalized_assessment_repair_scope_invalid")
     if repair_scope is None and repair_attempt != 0:
         raise ValueError("personalized_assessment_repair_attempt_without_scope")
@@ -47,7 +47,6 @@ def deterministic_assessment(
         objective=objective,
         repair_scope=repair_scope,
         repair_attempt=repair_attempt,
-        repair_issue_code=repair_issue_code,
     )
 
 
@@ -57,7 +56,6 @@ def _deterministic_grounded_assessment(
     objective: LearningObjectiveBundle,
     repair_scope: str | None,
     repair_attempt: int,
-    repair_issue_code: str | None,
 ) -> PersonalizedAssessmentOutput:
     paragraphs = [str(value) for value in article["paragraphs"]]
     opening_evidence = _evidence_excerpt(paragraphs[0])
@@ -174,13 +172,6 @@ def _deterministic_grounded_assessment(
             ),
         ),
     ]
-    if repair_scope == "question_bank":
-        questions = _revised_grounded_questions(
-            questions,
-            repair_attempt=repair_attempt,
-            repair_issue_code=str(repair_issue_code),
-        )
-
     if article["artifact"].get("producer_version") == "imported-reading-v1":
         target_plan, correct_text, incorrect_text, paragraph_index = imported_article_target_plan(
             paragraphs
@@ -228,259 +219,6 @@ def _deterministic_grounded_assessment(
         questions=questions,
         grammar_annotations=[grammar],
     )
-
-
-def _revised_grounded_questions(
-    questions: list[PersonalizedQuestionOutput],
-    *,
-    repair_attempt: int,
-    repair_issue_code: str,
-) -> list[PersonalizedQuestionOutput]:
-    """Return a bounded evidence-focused rewrite, not a random reshuffle."""
-
-    opening_quote = questions[0].evidence_quote
-    middle_quote = questions[1].evidence_quote
-    closing_quote = questions[2].evidence_quote
-    middle_stem, middle_options, middle_explanation = _middle_evidence_repair(
-        middle_quote,
-        repair_attempt=repair_attempt,
-    )
-    stems = (
-        (
-            _evidence_bound_stem(
-                "Using only this opening evidence",
-                opening_quote,
-                "what local function does the sentence serve there?",
-            ),
-            middle_stem,
-            _evidence_bound_stem(
-                "Using only this final-paragraph evidence",
-                closing_quote,
-                "what local function does the sentence serve there?",
-            ),
-        )
-        if repair_attempt == 1
-        else (
-            _evidence_bound_stem(
-                "Consider this opening evidence",
-                opening_quote,
-                "which description best matches its role in the opening paragraph?",
-            ),
-            middle_stem,
-            _evidence_bound_stem(
-                "Consider this final-paragraph evidence",
-                closing_quote,
-                "which conclusion about its local role is warranted?",
-            ),
-        )
-    )
-    evidence_issue = any(
-        marker in repair_issue_code.upper()
-        for marker in ("ANSWER", "EVIDENCE", "GROUND", "QUESTION_NOT_ANSWERABLE")
-    )
-    final_hints = (
-        (
-            "Keep the answer within what the cited paragraph can establish."
-            if repair_attempt == 1
-            else "Reject any option that makes a stronger claim than the quoted evidence."
-        )
-        if evidence_issue
-        else (
-            "Compare the distinct reasoning job performed by each answer choice."
-            if repair_attempt == 1
-            else "Check that the correct choice answers this question rather than another type."
-        )
-    )
-    explanations = (
-        (
-            "In the opening paragraph, the cited sentence establishes the local situation or "
-            "claim that the paragraph introduces.",
-            middle_explanation,
-            "Within the final paragraph, the cited sentence states the concluding implication "
-            "rather than opening a new topic.",
-        )
-        if repair_attempt == 1
-        else (
-            "The cited opening evidence introduces the paragraph's local situation; it neither "
-            "resolves the final issue nor reverses an earlier claim.",
-            middle_explanation,
-            "The final paragraph supports the bounded conclusion that its closing sentence "
-            "states a local implication, not a claim about uncited paragraphs.",
-        )
-    )
-    revised = [
-        question.model_copy(
-            update={
-                "stem": stems[index],
-                "hints": [*question.hints[:3], final_hints],
-                "public_explanation": explanations[index],
-            }
-        )
-        for index, question in enumerate(questions)
-    ]
-    revised[0] = revised[0].model_copy(
-        update={
-            "options": [
-                PersonalizedQuestionOptionOutput(
-                    option_id="A",
-                    text="It establishes the local situation or claim introduced in the opening.",
-                ),
-                PersonalizedQuestionOptionOutput(
-                    option_id="B",
-                    text="It resolves the final issue after all supporting evidence is weighed.",
-                    error_mechanism="assigns a final resolving function to opening evidence",
-                ),
-                PersonalizedQuestionOptionOutput(
-                    option_id="C",
-                    text="It reverses an earlier position that the paragraph has already defended.",
-                    error_mechanism="invents an earlier defended position inside the opening",
-                ),
-            ],
-            "answer_option_id": "A",
-            "hints": [
-                "Read the embedded evidence as part of the opening paragraph only.",
-                "Distinguish introducing a local situation from resolving a later issue.",
-                "Reject a choice that assumes an earlier argument not present in this paragraph.",
-                final_hints,
-            ],
-        }
-    )
-    revised[1] = revised[1].model_copy(
-        update={
-            "options": middle_options,
-            "answer_option_id": "A",
-            "hints": [
-                "Read the embedded middle-paragraph evidence word for word.",
-                "Identify the relationship or local reasoning job expressed by the sentence.",
-                "Reject choices that add a relationship the sentence does not signal.",
-                final_hints,
-            ],
-        }
-    )
-    revised[2] = revised[2].model_copy(
-        update={
-            "options": [
-                PersonalizedQuestionOptionOutput(
-                    option_id="A",
-                    text="It states the final paragraph's concluding implication.",
-                ),
-                PersonalizedQuestionOptionOutput(
-                    option_id="B",
-                    text="It introduces a new topic unrelated to the final paragraph.",
-                    error_mechanism="treats the closing implication as an unrelated topic",
-                ),
-                PersonalizedQuestionOptionOutput(
-                    option_id="C",
-                    text="It repeats a supporting detail without drawing a local conclusion.",
-                    error_mechanism="ignores the concluding role of the closing sentence",
-                ),
-            ],
-            "answer_option_id": "A",
-            "hints": [
-                "Focus only on the cited sentence and its surrounding final paragraph.",
-                "Decide whether the sentence concludes, opens, or abandons the local idea.",
-                "Do not infer a relationship with a paragraph that is not cited here.",
-                final_hints,
-            ],
-        }
-    )
-    return revised
-
-
-def _middle_evidence_repair(
-    evidence_quote: str,
-    *,
-    repair_attempt: int,
-) -> tuple[str, list[PersonalizedQuestionOptionOutput], str]:
-    """Build a local comprehension task from a relationship explicitly signalled in evidence."""
-
-    relationship = next(
-        (
-            value
-            for marker, value in (
-                (r"\balthough\b", "concession"),
-                (r"\bbecause\b", "cause"),
-                (r"\bwhen\b", "time"),
-                (r"\bif\b", "condition"),
-            )
-            if re.search(marker, evidence_quote, flags=re.IGNORECASE)
-        ),
-        "development",
-    )
-    descriptions = {
-        "concession": (
-            "It qualifies an expectation by presenting a contrast.",
-            "It states that one event directly causes the other.",
-            "It lists two events only in chronological order.",
-            "The embedded evidence explicitly signals a concession: it qualifies an expectation "
-            "with a contrasting point.",
-        ),
-        "cause": (
-            "It gives a reason that explains the local claim or result.",
-            "It presents a contrast that concedes the opposite expectation.",
-            "It states a future condition that may or may not occur.",
-            "The embedded evidence explicitly supplies a cause or reason for the local claim.",
-        ),
-        "time": (
-            "It locates the local event or claim in a stated time relationship.",
-            "It gives the sole cause of the event described in the paragraph.",
-            "It concedes that an opposite expectation is also correct.",
-            "The embedded evidence explicitly expresses a time relationship within the paragraph.",
-        ),
-        "condition": (
-            "It states a condition under which the local claim or result applies.",
-            "It reports a result that is certain under every circumstance.",
-            "It gives a past cause rather than a condition on the claim.",
-            "The embedded evidence explicitly limits the local claim by stating a condition.",
-        ),
-        "development": (
-            "It develops the paragraph's current point with information the reader must consider.",
-            "It serves as the article title before the reading begins.",
-            "It gives a final recommendation after the paragraph's discussion has ended.",
-            "The embedded evidence develops the middle paragraph's current point rather than "
-            "acting as a title or an uncited final recommendation.",
-        ),
-    }
-    correct, distractor_b, distractor_c, explanation = descriptions[relationship]
-    stem = (
-        _evidence_bound_stem(
-            "Using only this middle-paragraph evidence",
-            evidence_quote,
-            "what relationship or local reading role does the sentence express?",
-        )
-        if repair_attempt == 1
-        else _evidence_bound_stem(
-            "Consider this middle-paragraph evidence",
-            evidence_quote,
-            "which description of the sentence's local reasoning job is supported?",
-        )
-    )
-    return (
-        stem,
-        [
-            PersonalizedQuestionOptionOutput(option_id="A", text=correct),
-            PersonalizedQuestionOptionOutput(
-                option_id="B",
-                text=distractor_b,
-                error_mechanism="assigns a different discourse relationship to the evidence",
-            ),
-            PersonalizedQuestionOptionOutput(
-                option_id="C",
-                text=distractor_c,
-                error_mechanism="assigns an unsupported local function to the evidence",
-            ),
-        ],
-        explanation,
-    )
-
-
-def _evidence_bound_stem(prefix: str, evidence_quote: str, question: str) -> str:
-    """Embed exact evidence with punctuation-safe delimiters and preserve the output limit."""
-
-    stem = f"{prefix} — “{evidence_quote}” — {question}"
-    if len(stem) > 800:
-        raise ValueError("personalized_repair_question_stem_too_long")
-    return stem
 
 
 def _revised_grounded_grammar(

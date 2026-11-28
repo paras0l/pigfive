@@ -1,5 +1,9 @@
+import asyncio
+import json
 import os
+from collections import Counter
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any
@@ -9,6 +13,14 @@ import httpx2
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
+from pigfive.agent.policies.budget import ModelBudget
+from pigfive.agent.runtime.model import (
+    AnnotationAnalysisGateway,
+    AnnotationAnalysisRequest,
+    AnnotationAnalysisResult,
+    GatewayOutcome,
+)
+from pigfive.agent.runtime.model_errors import ProviderBalanceInsufficientError
 from pigfive.materials.personalized_operations import new_material_job
 from pigfive.materials.personalized_queue import process_personalized_material
 from pigfive.materials.personalized_reading_content import (
@@ -22,6 +34,7 @@ from pigfive.persistence import tables
 from pigfive.persistence.database import dispose_engine, get_engine
 from pigfive.progress.learner_level_service import process_next_level_assessment
 from pigfive.reading.content_catalog import LocalContentCatalog
+from pigfive.reading.intensive_delivery import COMPONENT_MAP_REVISION_KEY
 from pigfive.settings import get_settings
 
 pytestmark = pytest.mark.integration
@@ -132,6 +145,500 @@ async def _inspect_sentence(
     assert payload["agent_plan"]["protocol_version"] == "1.0.0"
     assert payload["agent_plan"]["ui_components"]
     return payload
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["eager", "deferred"])
+async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_once(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    client, other = isolated_clients
+    monkeypatch.setenv(
+        "PIGFIVE_ANNOTATION_ANALYSIS_DEFER_INTENSIVE_DETAILS", str(mode == "deferred").lower()
+    )
+    get_settings.cache_clear()
+    for learner in (client, other):
+        assert (await learner.post(f"{LEARNER}/auth/guest-login")).status_code == 201
+    run = await _command(client, "/runs", f"details-{uuid4().hex}", {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    source = CATALOG.learner_item(workspace["material"]["content_version_id"])
+    span = _first_sentence_span(source)
+    first = span["text_quote"].split()[0]
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+    started = {
+        "expected_version": task["version"],
+        "span": span,
+        "analysis_mode": "intensive_reading",
+        "learner_question": "Compare the sentence and my translation.",
+    }
+    calls: Counter[str] = Counter()
+    original = AnnotationAnalysisGateway.generate
+
+    async def generate(
+        self: AnnotationAnalysisGateway, request: AnnotationAnalysisRequest, budget: ModelBudget
+    ) -> AnnotationAnalysisResult:
+        result = await original(self, request, budget)
+        outcomes = replace(result, outcome=GatewayOutcome.VALIDATED_MODEL)
+        if request.intensive_detail:
+            calls[request.intensive_detail] += 1
+            assert not request.learner_memory and request.learner_translation is None
+            return replace(outcomes, grammar_points=((first, "Evidence for this construction."),))
+        if request.intensive_module == "components":
+            calls["components"] += 1
+            assert request.defer_intensive_details == (mode == "deferred")
+            return replace(
+                outcomes,
+                sentence_components=(("subject", 0, len(first), first, "Component evidence."),),
+                component_map_status="complete",
+                grammar_points=() if mode == "deferred" else ((first, "Existing grammar detail."),),
+            )
+        return outcomes
+
+    monkeypatch.setattr(AnnotationAnalysisGateway, "generate", generate)
+    response = await client.post(
+        endpoint,
+        headers={"Accept": "text/event-stream"},
+        json={
+            **started, "delivery": "modules", "learner_translation": "我的译文草稿。",
+            "learner_component_marks": [
+                {"role": "subject", "start": 0, "end": len(first), "text_quote": first}
+            ],
+        },
+    )
+    assert response.status_code == 200
+    events = [
+        json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+    ]
+    assert events[-1]["type"] == "RUN_FINISHED", events[-1]
+    analysis = next(
+        event["snapshot"]["result"] for event in events if event["type"] == "STATE_SNAPSHOT"
+    )
+    assert analysis["translation_review"] is not None
+    assert analysis["component_map_status"] == "complete"
+    assert analysis["intensive_details"]["grammar_points"] == mode
+    assert bool(analysis["grammar_points"]) == (mode == "eager")
+    assert calls == {"components": 1}
+    detail_body = {
+        **started,
+        "intensive_detail": {"kind": "grammar_points", "analysis_id": analysis["analysis_id"]},
+    }
+    assert (await other.post(endpoint, json=detail_body)).status_code == 404
+    wrong_span = {
+        **span, "end": len(first), "text_quote": first,
+        "text_hash": sha256(first.encode()).hexdigest(),
+    }
+    rejected = await client.post(endpoint, json={**detail_body, "span": wrong_span})
+    assert rejected.status_code >= 400
+    first_open = _json(await client.post(endpoint, json=detail_body))
+    replay = _json(await client.post(endpoint, json={**detail_body, "learner_question": "Other"}))
+    assert first_open["grammar_points"][0]["text_quote"] == first
+    assert replay["grammar_points"] == first_open["grammar_points"]
+    assert calls["grammar_points"] == (1 if mode == "deferred" else 0)
+
+    usage = tables.intensive_detail_usage.c
+    answers = tables.intensive_answer_events.c
+    async with get_engine().connect() as connection:
+        rows = (await connection.execute(sa.select(usage).where(
+            usage.task_id == task["task_id"],
+        ))).mappings().all()
+        counts = await connection.execute(sa.select(answers.answer_kind).where(
+            answers.task_id == task["task_id"],
+        ))
+    assert {row["detail_kind"] for row in rows if row["first_opened_at"]} == {"grammar_points"}
+    assert len(rows) == (2 if mode == "deferred" else 1)
+    assert counts.scalars().all() == ["initial"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure", ["translation_timeout", "component_map_invalid", "old_component_map", "balance"]
+)
+async def test_intensive_stream_retries_only_the_failed_module(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    client, _ = isolated_clients
+    assert (await client.post(f"{LEARNER}/auth/guest-login")).status_code == 201
+    run = await _command(client, "/runs", f"intensive-{uuid4().hex}", {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    span = _first_sentence_span(CATALOG.learner_item(workspace["material"]["content_version_id"]))
+    mark = span["text_quote"].split()[0]
+    body = {
+        "delivery": "modules",
+        "expected_version": task["version"],
+        "span": span,
+        "learner_question": "Compare my translation and sentence components.",
+        "analysis_mode": "intensive_reading",
+        "learner_translation": "我的原句译文。",
+        "learner_component_marks": [
+            {"role": "subject", "start": 0, "end": len(mark), "text_quote": mark}
+        ],
+    }
+    calls: Counter[str | None] = Counter()
+    original_generate = AnnotationAnalysisGateway.generate
+    recovery_started = asyncio.Event()
+    release_recovery = asyncio.Event()
+
+    async def timeout_once(
+        self: AnnotationAnalysisGateway, request: AnnotationAnalysisRequest, budget: ModelBudget
+    ) -> AnnotationAnalysisResult:
+        module = request.intensive_module
+        calls[module] += 1
+        if failure == "balance":
+            raise ProviderBalanceInsufficientError("fixture")
+        result = await original_generate(self, request, budget)
+        if failure == "translation_timeout" and module == "translation" and calls[module] == 1:
+            return replace(
+                result, outcome=GatewayOutcome.TIMEOUT_FALLBACK, reason_code="model_timeout"
+            )
+        if failure in {"component_map_invalid", "old_component_map"} and module == "components":
+            reasons = ("clause_subject_missing:0",)
+            if calls[module] == 2:
+                assert request.intensive_component_repair_codes == reasons
+            if failure == "old_component_map" and calls[module] == 3:
+                recovery_started.set()
+                await release_recovery.wait()
+                subject = request.selected_text.split()[0]
+                predicate = request.selected_text.split()[1]
+                start = request.selected_text.index(predicate, len(subject))
+                return replace(
+                    result,
+                    outcome=GatewayOutcome.VALIDATED_MODEL,
+                    component_map_status="complete",
+                    component_map_reason_codes=(),
+                    sentence_components=(
+                        ("subject", 0, len(subject), subject, "Anchored model subject."),
+                        (
+                            "predicate",
+                            start,
+                            start + len(predicate),
+                            predicate,
+                            "Anchored predicate.",
+                        ),
+                    ),
+                )
+            return replace(
+                result,
+                outcome=GatewayOutcome.INVALID_OUTPUT_FALLBACK,
+                rejection_code="component_map_invalid",
+                component_map_reason_codes=reasons,
+            )
+        if failure == "old_component_map" and module == "translation":
+            return replace(result, outcome=GatewayOutcome.VALIDATED_MODEL)
+        return result
+
+    monkeypatch.setattr(AnnotationAnalysisGateway, "generate", timeout_once)
+
+    async def submit() -> list[dict[str, Any]]:
+        response = await client.post(
+            f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze",
+            headers={"Accept": "text/event-stream, application/json"},
+            json=body,
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/event-stream")
+        return [
+            json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+        ]
+
+    if failure == "balance":
+        error = (await submit())[-1]
+        assert error["type"] == "RUN_ERROR"
+        assert error["metadata"]["publicError"]["reason"] == "provider_balance_insufficient"
+        telemetry = tables.intensive_answer_events.c
+        async with get_engine().connect() as connection:
+            assert (
+                await connection.execute(
+                    sa.select(telemetry.skill_id, telemetry.failure_reason).where(
+                        telemetry.task_id == task["task_id"]
+                    )
+                )
+            ).one() == (None, "provider_balance_insufficient")
+        return
+    if failure == "translation_timeout":
+        partial = await submit()
+        assert partial[0]["type"] == "RUN_STARTED"
+        assert partial[-1]["type"] == "RUN_ERROR"
+        assert {event["value"]["module"]: event["value"]["status"] for event in partial[1:-1]} == {
+            "components": "omitted",
+            "translation": "failed",
+        }
+        complete = await submit()
+        assert complete[0] == partial[0]
+    else:
+        complete = await submit()
+        assert {event["value"]["module"]: event["value"]["status"] for event in complete[1:-2]} == {
+            "components": "omitted",
+            "translation": "ready",
+            "teaching": "ready",
+        }
+    assert complete[-3]["value"]["module"] == "teaching"
+    result = complete[-2]["snapshot"]["result"]
+    assert result["analysis_id"] == complete[0]["runId"]
+    assert result["agent_plan"]["protocol_version"] == "1.0.0"
+    assert result["component_map_status"] == "omitted"
+    assert complete[-1]["type"] == "RUN_FINISHED"
+    replay = await submit()
+    assert [event["type"] for event in replay] == ["RUN_STARTED", "STATE_SNAPSHOT", "RUN_FINISHED"]
+    assert replay[1]["snapshot"]["result"] == {**result, "replayed": True}
+    if failure == "translation_timeout":
+        assert calls == {"components": 1, "reference": 1, "translation": 2}
+    else:
+        assert calls == {"components": 2, "reference": 1, "translation": 1}
+    if failure == "old_component_map":
+        assert result["source"] == "model"
+        assert result["component_map_reason_codes"]
+        assert COMPONENT_MAP_REVISION_KEY not in result
+        ledger = tables.model_invocation_ledger
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                ledger.update()
+                .where(
+                    ledger.c.invocation_key
+                    == result["analysis_id"].removeprefix("annotation_analysis_")
+                )
+                .values(response_payload=result)
+            )
+
+        pending = asyncio.create_task(submit())
+        try:
+            await asyncio.wait_for(recovery_started.wait(), timeout=5)
+            concurrent = await submit()
+            assert concurrent[1]["snapshot"]["result"]["component_retry_available"] is True
+        finally:
+            release_recovery.set()
+        recovered = await pending
+        assert recovered[0] == complete[0]
+        assert recovered[1]["value"]["module"] == "translation"
+        recovered_result = recovered[-2]["snapshot"]["result"]
+        assert recovered_result["component_map_status"] == "complete"
+        assert recovered_result["component_retry_available"] is False
+        assert recovered_result["translation"] == result["translation"]
+        assert (await submit())[1]["snapshot"]["result"] == {**recovered_result, "replayed": True}
+        assert calls == {"components": 3, "reference": 1, "translation": 1}
+
+    telemetry = tables.intensive_answer_events.c
+    async with get_engine().connect() as connection:
+        attempts = (
+            await connection.execute(
+                sa.select(telemetry.skill_id, telemetry.failure_reason)
+                .where(telemetry.task_id == task["task_id"])
+                .order_by(telemetry.occurred_at)
+            )
+        ).all()
+    if failure == "translation_timeout":
+        assert attempts[0] == (None, "model_timeout")
+        assert len(attempts) == 2
+    elif failure == "old_component_map":
+        assert [item.skill_id for item in attempts] == [
+            result["agent_plan"]["skill_id"],
+            recovered_result["agent_plan"]["skill_id"],
+        ]
+    else:
+        assert len(attempts) == 1
+    assert attempts[-1].skill_id is not None
+
+
+@pytest.mark.asyncio
+async def test_answer_statistics_counts_json_answers_and_skips_standard_analysis_and_replays(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = isolated_clients
+    token = "intensive-answer-statistics-integration-test"
+    monkeypatch.setenv("PIGFIVE_CONTROL_TOKEN", token)
+    get_settings.cache_clear()
+
+    async def statistics() -> dict[str, Any]:
+        return dict(
+            _json(
+                await client.get(
+                    "/control/v1/statistics", headers={"Authorization": f"Bearer {token}"}
+                )
+            )["intensive_reading"]
+        )
+
+    baseline = await statistics()
+    await client.post(f"{LEARNER}/auth/guest-login")
+    run = await _command(client, "/runs", uuid4().hex, {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+    span = _first_sentence_span(CATALOG.learner_item(workspace["material"]["content_version_id"]))
+    word = span["text_quote"].split()[0]
+    body = {"expected_version": task["version"], "span": span, "learner_question": "核对我的译文"}
+    _json(await client.post(endpoint, json=body))
+    body.update(
+        analysis_mode="intensive_reading",
+        learner_translation="我的译文",
+        learner_component_marks=[
+            {"role": "subject", "start": 0, "end": len(word), "text_quote": word}
+        ],
+    )
+    generate = AnnotationAnalysisGateway.generate
+
+    async def answer(
+        self: AnnotationAnalysisGateway, req: AnnotationAnalysisRequest, budget: ModelBudget
+    ) -> AnnotationAnalysisResult:
+        result = await generate(self, req, budget)
+        return replace(result, outcome=GatewayOutcome.VALIDATED_MODEL, translation="参考译文")
+
+    monkeypatch.setattr(AnnotationAnalysisGateway, "generate", answer)
+    initial = _json(await client.post(endpoint, json=body))
+    assert _json(await client.post(endpoint, json=body))["replayed"] is True
+    follow_up = {
+        **body,
+        "follow_up": {
+            "target_kind": "sentence",
+            "target_label": "原句",
+            "target_content": span["text_quote"],
+            "question": "请解释这处判断",
+        },
+    }
+    follow = _json(await client.post(endpoint, json=follow_up))
+    assert follow["follow_up_answer"]
+    assert _json(await client.post(endpoint, json=follow_up))["replayed"] is True
+    invalid = await client.post(endpoint, json={**body, "expected_version": task["version"] + 1})
+    assert invalid.status_code == 409
+    current = await statistics()
+    assert current["succeeded"] == baseline["succeeded"] + 2
+    assert current["failed"] == baseline["failed"] + 1
+    assert current["initial"]["failed"] == baseline["initial"]["failed"] + 1
+    for kind in ("initial", "follow_up"):
+        assert current[kind]["succeeded"] == baseline[kind]["succeeded"] + 1
+    counts = Counter({row["skill_id"]: row["count"] for row in current["skills"]})
+    counts.subtract({row["skill_id"]: row["count"] for row in baseline["skills"]})
+    assert +counts == Counter(
+        [initial["agent_plan"]["skill_id"], follow["agent_plan"]["skill_id"], None]
+    )
+    reasons = Counter({row["reason"]: row["count"] for row in current["failures"]})
+    reasons.subtract({row["reason"]: row["count"] for row in baseline["failures"]})
+    assert +reasons == {"expected_version_mismatch": 1}
+    assert current["success_rate"] == current["succeeded"] / (
+        current["succeeded"] + current["failed"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("same_meaning_and_wording", [False, True])
+async def test_cached_contradiction_rechecks_only_translation_and_streams_the_reference(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+    same_meaning_and_wording: bool,
+) -> None:
+    client, _ = isolated_clients
+    await client.post(f"{LEARNER}/auth/guest-login")
+    run = await _command(client, "/runs", f"echo-{uuid4().hex}", {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    span = _first_sentence_span(CATALOG.learner_item(workspace["material"]["content_version_id"]))
+    mark = span["text_quote"].split()[0]
+    reference = "这是依据英语原句独立生成的译文。"
+    learner = reference[:-1] if same_meaning_and_wording else "非常复古"
+    body = {
+        "delivery": "modules",
+        "analysis_mode": "intensive_reading",
+        "expected_version": task["version"],
+        "span": span,
+        "learner_question": "请核对这一次的译文。",
+        "learner_translation": learner,
+        "learner_component_marks": [
+            {"role": "subject", "start": 0, "end": len(mark), "text_quote": mark}
+        ],
+    }
+
+    async def submit() -> list[dict[str, Any]]:
+        response = await client.post(
+            f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze",
+            headers={"Accept": "text/event-stream"},
+            json=body,
+        )
+        return [
+            json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+        ]
+
+    fixture = (await submit())[-2]["snapshot"]["result"]
+    old = {
+        **fixture,
+        "source": "model",
+        "component_map_status": "complete",
+        "component_map_reason_codes": [],
+        "sentence_components": [
+            {
+                "role": "subject",
+                "text_quote": mark,
+                "start": 0,
+                "end": len(mark),
+                "explanation": "原句主语。",
+            }
+        ],
+        "translation": learner,
+        "translation_review": {
+            "summary": "译文与原文所表达的意思完全无关。",
+            "strengths": [],
+            "issues": [
+                {
+                    "kind": "logic",
+                    "source_quote": mark,
+                    "learner_excerpt": None,
+                    "explanation": "译文与原文所表达的意思无关。",
+                    "suggestion": "先译出原句核心动作。",
+                }
+            ],
+        },
+    }
+    del old["translation_retry_available"]
+    ledger = tables.model_invocation_ledger
+    # Simulate a persisted pre-upgrade run with no independent reference/diagnosis stages.
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            ledger.delete().where(
+                ledger.c.task_id == task["task_id"],
+                ledger.c.tool_name == "reading.analyze_selection.module.v1",
+            )
+        )
+        await connection.execute(
+            ledger.update()
+            .where(
+                ledger.c.invocation_key == old["analysis_id"].removeprefix("annotation_analysis_")
+            )
+            .values(response_payload=old)
+        )
+    calls: list[str | None] = []
+    generate = AnnotationAnalysisGateway.generate
+
+    async def answer(
+        self: AnnotationAnalysisGateway, req: AnnotationAnalysisRequest, budget: ModelBudget
+    ) -> AnnotationAnalysisResult:
+        calls.append(req.intensive_module)
+        result = await generate(self, req, budget)
+        if req.intensive_module == "reference":
+            return replace(result, outcome=GatewayOutcome.VALIDATED_MODEL, translation=reference)
+        assert (
+            req.intensive_module == "translation"
+            and req.intensive_reference_translation == reference
+        )
+        return replace(result, outcome=GatewayOutcome.VALIDATED_MODEL)
+
+    monkeypatch.setattr(AnnotationAnalysisGateway, "generate", answer)
+    events = await submit()
+    assert [event["value"]["module"] for event in events if event["type"] == "CUSTOM"] == [
+        "components",
+        "reference",
+        "translation",
+        "teaching",
+    ]
+    assert events[2]["value"]["result"] == {"translation": reference}
+    final = events[-2]["snapshot"]["result"]
+    assert final["translation"] == reference and final["translation_retry_available"] is False
+    assert final["sentence_components"] == old["sentence_components"]
+    assert (await submit())[1]["snapshot"]["result"] == {**final, "replayed": True}
+    assert calls == (["reference"] if same_meaning_and_wording else ["reference", "translation"])
 
 
 async def _finish_reading(
@@ -365,6 +872,7 @@ async def test_guest_context_lab_to_progress_and_next_reading(
     assert run["stage"] == "completed" and run["completion_gaps"] == []
     history = _json(await client.get(f"{LEARNER}/training-history"))
     assert history["items"][0]["workflow_run_id"] == run_id
+    assert history["items"][0]["material_title"] == workspace["material"]["title"]
     assert history["summary"] == {
         "completed_sessions": 1,
         "independent_sessions": 0,
@@ -445,6 +953,73 @@ async def test_guest_context_lab_to_progress_and_next_reading(
 
 
 @pytest.mark.asyncio
+async def test_word_analysis_uses_selected_occurrence_and_replays_the_lookup(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+) -> None:
+    client, _ = isolated_clients
+    _json(await client.post(f"{LEARNER}/auth/guest-login"), 201)
+    paragraph = "The town opened a bank account to fund a garden on the river bank."
+    article = "\n\n".join(
+        [
+            paragraph,
+            "Although the soil was poor, volunteers improved it over several seasons.",
+            "The garden now gives neighbors a reason to spend time outdoors together.",
+        ]
+    )
+    material = _json(
+        await client.post(
+            f"{LEARNER}/training-materials/imported",
+            json={"title": "A Shared Garden", "content": article},
+        ),
+        202,
+    )
+    material_id = material["material_id"]
+    assert await process_personalized_material(material_id) == "ready"
+    workspace = await _command(
+        client, f"/runs/personalized/{material_id}", f"word-{uuid4().hex}", {}, 201
+    )
+    task = workspace["task"]
+    task_path = f"/tasks/{task['task_id']}"
+    paragraph_id = workspace["material"]["paragraphs"][0]["paragraph_id"]
+    for index, meaning, count in (
+        (paragraph.index("bank"), "银行账户", 1),
+        (paragraph.rindex("bank"), "河岸", 2),
+    ):
+        span = {
+            "paragraph_id": paragraph_id,
+            "start": index,
+            "end": index + 4,
+            "text_quote": "bank",
+            "text_hash": sha256(b"bank").hexdigest(),
+        }
+        query = {
+            "expected_version": task["version"],
+            "span": span,
+            "learner_question": "请解释这个词。",
+        }
+        endpoint = f"{LEARNER}{task_path}/annotations/analyze"
+        result = _json(await client.post(endpoint, json=query))
+        assert result["source"] == "local_dictionary" and result["analysis_status"] == "resolved"
+        assert meaning in result["vocabulary_note"] and result["learning_count"] == count
+        replay = _json(await client.post(endpoint, json=query))
+        assert replay["replayed"] and replay["learning_count"] == count
+    await _command(
+        client,
+        f"{task_path}/annotations",
+        f"word-note-{uuid4().hex}",
+        {
+            "expected_version": task["version"],
+            "kind": "vocabulary",
+            "span": span,
+            "user_explanation": "river 说明这里是河岸。",
+            "analysis": result,
+        },
+    )
+    recommendation = _json(await client.get(f"{LEARNER}{task_path}/learning-skill"))
+    assert recommendation["skill_id"] == "reading.word_analysis"
+
+
+@pytest.mark.asyncio
 async def test_imported_article_can_be_the_first_reading_session(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
 ) -> None:
@@ -456,6 +1031,7 @@ async def test_imported_article_can_be_the_first_reading_session(
     )
     history = _json(await client.get(f"{LEARNER}/training-history"))
     assert history["summary"]["completed_sessions"] == 1
+    assert history["items"][0]["material_title"] == "A Shared Garden"
 
 
 @pytest.mark.asyncio

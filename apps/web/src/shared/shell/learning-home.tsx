@@ -1,21 +1,21 @@
-import { CalendarDots, ChartLineUp, MoonStars, Sparkle, SunHorizon } from "@phosphor-icons/react";
+import { MoonStars, SunHorizon } from "@phosphor-icons/react";
+import { HintButton } from "../ui/control-hint";
+import { ReadingHistoryList } from "./reading-history-list";
 
 import type { PersonalizedTrainingMaterial, TrainingHistoryPage } from "../api/api";
 import type { LearnerWorkspaceView } from "../api/contracts";
 import type { CompletedSessionRecord } from "../../features/account/experience-storage";
 import type { ThemeCollectorMode } from "../theme/contracts";
-import { TrainingTaskQueue } from "../../features/materials/training-task-queue";
-import type { useArticleImportDraft } from "../../features/materials/use-material-drafts";
+import { TrainingTaskQueue, type MaterialGenerationConnection } from "../../features/materials/training-task-queue";
+import type { useArticleImportDraft, useMaterialGenerationDraft } from "../../features/materials/use-material-drafts";
 import type { MaterialQueueActions, MaterialQueueLoadState } from "../../features/materials/use-training-material-queue";
 import {
   difficultyLabel,
-  formatSessionDate,
   recommendationFor,
   TRAINING_STAGE_LABELS,
 } from "../../features/progress/learning-experience-display";
 
 export interface LearningHomeProps {
-  temporaryTasksCompleted: number;
   trainingHistory: TrainingHistoryPage;
   latestCompletedSession: CompletedSessionRecord | null;
   isHistoryPending: boolean;
@@ -25,13 +25,14 @@ export interface LearningHomeProps {
   resumableWorkspace: LearnerWorkspaceView | null;
   hasCachedWorkspace: boolean;
   trainingMaterials: PersonalizedTrainingMaterial[];
+  generationDraft: ReturnType<typeof useMaterialGenerationDraft>;
   articleImportDraft: ReturnType<typeof useArticleImportDraft>;
   materialQueueLoadState: MaterialQueueLoadState;
   isMaterialQueueRefreshing: boolean;
   refreshTrainingMaterials: () => void;
   syncedContextCount: number;
-  obsidianConfigurationChecked: boolean;
-  obsidianConfigured: boolean;
+  obsidianConnection: MaterialGenerationConnection;
+  onRetryObsidianStatus: () => void;
   materialQueueActions: MaterialQueueActions;
   onResume: () => void;
   onContinueSession: (session: CompletedSessionRecord) => void;
@@ -44,7 +45,6 @@ export interface LearningHomeProps {
 }
 
 export function LearningHome({
-  temporaryTasksCompleted,
   trainingHistory,
   latestCompletedSession,
   isHistoryPending,
@@ -54,13 +54,14 @@ export function LearningHome({
   resumableWorkspace,
   hasCachedWorkspace,
   trainingMaterials,
+  generationDraft,
   articleImportDraft,
   materialQueueLoadState,
   isMaterialQueueRefreshing,
   refreshTrainingMaterials,
   syncedContextCount,
-  obsidianConfigurationChecked,
-  obsidianConfigured,
+  obsidianConnection,
+  onRetryObsidianStatus,
   materialQueueActions,
   onResume,
   onContinueSession,
@@ -73,8 +74,6 @@ export function LearningHome({
 }: LearningHomeProps) {
   const sessions = trainingHistory.items;
   const latest = latestCompletedSession;
-  const hasHistorySummary = !historyLoadFailed && !isHistoryPending;
-  const independentSessions = trainingHistory.summary.independentSessions;
   const hasResumableTask = hasCachedWorkspace || Boolean(resumableWorkspace);
   const currentReading = hasCachedWorkspace ? null : resumableWorkspace;
   const resumableStage = currentReading
@@ -83,14 +82,11 @@ export function LearningHome({
   const resumableTitle = currentReading?.material?.title.trim();
   const resumeLocation = resumableTitle ? `《${resumableTitle}》` : (resumableStage ?? "当前阅读");
   const savedAnnotations = currentReading?.task?.annotation_count ?? 0;
-  const recentReadings = trainingHistory.summary.completedLast7Days;
+  const lastDifficulty = difficultyLabel(latest?.difficultyRating ?? null);
   const heroDetails = hasResumableTask
     ? [resumableStage, savedAnnotations > 0 ? `已保存 ${savedAnnotations} 条标注` : null]
     : latest
-      ? [
-          latest.difficultyRating ? difficultyLabel(latest.difficultyRating) : null,
-          hasHistorySummary && recentReadings > 0 ? `近 7 天已收尾 ${recentReadings} 次` : null,
-        ]
+      ? [lastDifficulty ? `上次反馈${lastDifficulty}` : null]
       : ["阅读文章", "标注原文", "回顾理解"];
   const openSystemTask = () =>
     hasResumableTask ? onResume() : latest ? onContinueSession(latest) : onStartReading();
@@ -122,56 +118,43 @@ export function LearningHome({
                 : "从一篇英文文章开始"}
           </h2>
           {resumableTitle ? <p className="home-hero-article-title" lang="en">{resumableTitle}</p> : null}
-          <p className="home-hero-description">
-            {hasCachedWorkspace
-              ? "阅读进度已保留，可以重新打开文章。"
-              : resumableWorkspace
-                ? (
-                    <>
-                      <span className={resumableTitle || resumableStage ? "home-hero-inline-title" : undefined}>
-                        {`上次停在${resumeLocation}，`}
-                      </span>
-                      已提交的进度会随账号恢复。
-                    </>
-                  )
-                : latest
-                  ? recommendationFor(latest.difficultyRating)
-                  : "在文章语境中积累词汇、理解句子，并按需练习阅读理解。"}
-          </p>
+          {hasCachedWorkspace ? <p className="home-hero-description">阅读进度已保留。</p>
+            : resumableWorkspace && !resumableTitle ? <p className="home-hero-description">上次停在{resumeLocation}。</p>
+            : !hasResumableTask && latest ? <p className="home-hero-description">{recommendationFor(latest.difficultyRating)}</p>
+            : null}
           {heroDetails.some(Boolean) ? (
             <ul className="home-hero-details" role="list">
               {heroDetails.map((detail) => detail ? <li key={detail}>{detail}</li> : null)}
             </ul>
           ) : null}
-          <button
+          <HintButton
             className="primary-button strong-action"
             type="button"
+            hint={hasResumableTask ? "已提交的进度会随账号恢复。" : undefined}
             onClick={openSystemTask}
             disabled={isPending}
           >
             {isPending ? "正在打开阅读…" : hasResumableTask ? "继续阅读" : "开始阅读"}
-          </button>
+          </HintButton>
         </div>
       </section>
 
       <TrainingTaskQueue
         materials={trainingMaterials}
+        generationDraft={generationDraft}
         importDraft={articleImportDraft}
         loadState={materialQueueLoadState}
         isRefreshing={isMaterialQueueRefreshing}
         onRefresh={refreshTrainingMaterials}
         syncedContextCount={syncedContextCount}
-        obsidianConfigurationChecked={obsidianConfigurationChecked}
-        obsidianConfigured={obsidianConfigured}
+        obsidianConnection={obsidianConnection}
+        onRetryObsidianStatus={onRetryObsidianStatus}
         actions={materialQueueActions}
         systemPending={isPending}
         systemTask={{
           title: hasResumableTask
             ? (resumableWorkspace?.material?.title ?? "继续上次阅读")
             : "推荐文章",
-          description: hasResumableTask
-            ? "可以从原位置继续。"
-            : "阅读一篇英文文章，按需使用标注和提示。",
           actionLabel: hasResumableTask ? "继续读这篇" : "打开推荐文章",
           statusLabel: hasResumableTask ? "进行中" : "可阅读",
         }}
@@ -179,43 +162,6 @@ export function LearningHome({
         onOpenSystemTask={openSystemTask}
         onOpenMaterial={onOpenTrainingMaterial}
       />
-
-      <section className="home-grid" data-ui-anchor="primary-actions">
-        <article className="weekly-card">
-          <CalendarDots className="home-card-icon" size={28} weight="duotone" aria-hidden="true" />
-          <div className="weekly-heading">
-            <h2>近 7 天阅读</h2>
-          </div>
-          <div className="evidence-numbers">
-            <span>
-              <strong>{hasHistorySummary ? trainingHistory.summary.completedLast7Days : "—"}</strong>
-              次已收尾
-            </span>
-          </div>
-        </article>
-        <article className="evidence-card">
-          <ChartLineUp className="home-card-icon" size={28} weight="duotone" aria-hidden="true" />
-          <h2 className="step-label">阅读记录</h2>
-          <div className="evidence-numbers">
-            <span>
-              <strong>{hasHistorySummary ? trainingHistory.summary.completedSessions : "—"}</strong>
-              次已收尾
-            </span>
-            <span>
-              <strong>{hasHistorySummary ? independentSessions : "—"}</strong>次全程独立
-            </span>
-          </div>
-        </article>
-        <article className="intelligence-card">
-          <Sparkle className="home-card-icon" size={28} weight="duotone" aria-hidden="true" />
-          <h2 className="step-label">辅助练习</h2>
-          <div className="evidence-numbers">
-            <span>
-              <strong>{temporaryTasksCompleted}</strong>次临时练习
-            </span>
-          </div>
-        </article>
-      </section>
 
       <section className="history-section" aria-labelledby="history-title">
         <span data-theme-slot="history-easter-egg" aria-hidden="true" />
@@ -233,38 +179,7 @@ export function LearningHome({
           </div>
         ) : null}
         {sessions.length > 0 ? (
-          <div className="history-list">
-            {sessions.slice(0, 5).map((session, index) => (
-              <article key={session.workflowRunId}>
-                <span className="history-index">
-                  {String(
-                    trainingHistory.totalItems -
-                      (trainingHistory.page - 1) * trainingHistory.pageSize -
-                      index,
-                  ).padStart(2, "0")}
-                </span>
-                <div>
-                  <h3>
-                    阅读练习
-                  </h3>
-                  <p>
-                    {formatSessionDate(session.completedAt)} ·{" "}
-                    {difficultyLabel(session.difficultyRating)}
-                  </p>
-                </div>
-                <div className="history-evidence">
-                  <span>{session.completedTaskCount} 个任务</span>
-                  <span>
-                    {session.completedTaskCount === 0
-                      ? "无完整作答"
-                      : session.supportedTaskCount > 0
-                        ? `${session.supportedTaskCount} 个任务用过帮助`
-                        : "完整作答未用提示"}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
+          <ReadingHistoryList sessions={sessions} />
         ) : !historyLoadFailed ? (
           <div className="empty-history">
             {isHistoryPending
@@ -308,11 +223,11 @@ export function CollectorModeSwitch({
   return (
     <div className="collector-mode-switch" role="group" aria-label="典藏昼夜模式">
       <button type="button" aria-pressed={mode === "day"} onClick={() => onChange("day")}>
-        <SunHorizon size={15} weight={mode === "day" ? "fill" : "regular"} />
+        <SunHorizon size={15} weight={mode === "day" ? "fill" : "regular"} aria-hidden="true" />
         白昼
       </button>
       <button type="button" aria-pressed={mode === "night"} onClick={() => onChange("night")}>
-        <MoonStars size={15} weight={mode === "night" ? "fill" : "regular"} />
+        <MoonStars size={15} weight={mode === "night" ? "fill" : "regular"} aria-hidden="true" />
         月夜
       </button>
     </div>

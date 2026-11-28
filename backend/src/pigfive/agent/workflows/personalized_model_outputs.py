@@ -21,6 +21,12 @@ class PersonalizedReadingOutput(BaseModel):
     source_titles: list[str] = Field(default_factory=list, max_length=6)
 
 
+class PersonalizedSentenceRewriteOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    replacement: str = Field(min_length=6, max_length=600)
+
+
 class PersonalizedQuestionOptionOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -29,7 +35,7 @@ class PersonalizedQuestionOptionOutput(BaseModel):
     error_mechanism: str | None = Field(default=None, max_length=300)
 
 
-class PersonalizedQuestionOutput(BaseModel):
+class PersonalizedQuestionContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_type: Literal[
@@ -42,10 +48,13 @@ class PersonalizedQuestionOutput(BaseModel):
     stem: str = Field(min_length=10, max_length=800)
     options: list[PersonalizedQuestionOptionOutput] = Field(min_length=3, max_length=5)
     answer_option_id: str = Field(pattern=r"^[A-E]$")
-    evidence_paragraph_index: int = Field(ge=0, le=5)
-    evidence_quote: str = Field(min_length=6, max_length=600)
     hints: list[str] = Field(min_length=4, max_length=4)
     public_explanation: str = Field(min_length=20, max_length=1000)
+
+
+class PersonalizedQuestionOutput(PersonalizedQuestionContent):
+    evidence_paragraph_index: int = Field(ge=0, le=5)
+    evidence_quote: str = Field(min_length=6, max_length=600)
 
     @model_validator(mode="before")
     @classmethod
@@ -66,6 +75,30 @@ class PersonalizedQuestionOutput(BaseModel):
                 ),
             ]
         return migrated
+
+
+class PersonalizedQuestionRepair(PersonalizedQuestionContent):
+    question_index: int = Field(ge=0, le=4)
+
+
+class PersonalizedQuestionRepairsOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questions: list[PersonalizedQuestionRepair] = Field(min_length=1, max_length=5)
+
+
+class BlindQuestionReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_index: int = Field(ge=0, le=4)
+    supported_option_ids: list[Literal["A", "B", "C", "D", "E"]] = Field(max_length=5)
+    reason: str = Field(min_length=8, max_length=500)
+
+
+class BlindQuestionReviewsOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questions: list[BlindQuestionReview] = Field(min_length=1, max_length=5)
 
 
 class PersonalizedGrammarOutput(BaseModel):
@@ -132,9 +165,12 @@ class PersonalizedAssessmentOutput(BaseModel):
 
 
 __all__ = [
+    "BlindQuestionReviewsOutput",
     "PersonalizedAssessmentOutput",
     "PersonalizedGrammarOutput",
     "PersonalizedQuestionOptionOutput",
     "PersonalizedQuestionOutput",
+    "PersonalizedQuestionRepairsOutput",
     "PersonalizedReadingOutput",
+    "PersonalizedSentenceRewriteOutput",
 ]

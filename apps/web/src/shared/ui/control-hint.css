@@ -1,0 +1,46 @@
+[interestfor] {
+  --interest-delay-start: 0.32s;
+  --interest-delay-end: 0.14s;
+  interest-delay-start: var(--interest-delay-start);
+  interest-delay-end: var(--interest-delay-end);
+}
+
+:root .control-hint[popover][role="tooltip"] {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: min(18rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: 0.6rem;
+  color: var(--theme-ink);
+  background: var(--theme-popover-background);
+  box-shadow: var(--theme-shadow-sm);
+  font: 500 0.8125rem/1.55 var(--theme-font-ui);
+  letter-spacing: normal;
+  text-align: start;
+  text-wrap: pretty;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@supports (position-area: top) {
+  :root .control-hint[popover][role="tooltip"] {
+    position-area: top;
+    position-try-fallbacks: flip-block, top span-right, top span-left, bottom span-right, bottom span-left;
+    margin-block: 6px;
+  }
+
+  :root .control-hint[popover][role="tooltip"][data-placement="right"] {
+    position-area: right;
+    position-try-fallbacks: flip-inline, bottom span-right, bottom span-left, top span-right, top span-left;
+    margin: 6px;
+  }
+}
+
+:root .control-hint[popover]:not(:is(:popover-open, .\:popover-open)) {
+  display: none;
+}

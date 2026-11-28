@@ -3,6 +3,7 @@
 import { CheckCircle } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 
+import { HintButton } from "../../shared/ui/control-hint";
 import { conciseQuestionPrompt, readingOptionLabel } from "./workspace-domain";
 import { ThinkingGuide } from "./task-evidence-panels";
 import {
@@ -112,7 +113,6 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
             <span aria-hidden="true">↗</span>
             <span>
               <strong id="thinking-scaffold-title">不知道怎么想？打开思考起点</strong>
-              <small>只给起步动作，不给当前题答案</small>
             </span>
             <span aria-hidden="true">{showThinkingGuide ? "收起" : "展开"}</span>
           </button>
@@ -200,7 +200,7 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
           <div>
             <p className="step-label">反馈与纠偏 · 可选最小帮助</p>
             <h3 id="h1-offer-title">看一条反馈，再修改作答</h3>
-            <p>反馈会指出一个值得检查的地方。领取后需要提交修改版。</p>
+            <p>领取后需要提交修改版。</p>
           </div>
           <button
             type="button"
@@ -224,27 +224,28 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
             <h3 id="reading-help-escalation-title">
               下一层 H{task.highest_hint_level + 1} 会更具体，但仍要求你亲自重写
             </h3>
-            <p>H2 聚焦局部关系，H3 提供候选线索比较，H4 给最小示范并转成迁移任务。</p>
           </div>
-          <button
+          <HintButton
             type="button"
             className="secondary-button"
+            hint="H2 聚焦局部关系，H3 提供候选线索比较，H4 给最小示范并转成迁移任务。"
             onClick={requestMoreReadingHelp}
             disabled={isPending}
           >
             我仍需要 H{task.highest_hint_level + 1}
-          </button>
+          </HintButton>
         </section>
       ) : null}
 
       {revisionEditorCollapsed ? null : (
         <div className="action-footer">
           <p className="progress-message" aria-live="polite">
-            {progressMessage ?? "提示不会预先展示。先选择、标记并解释你认为关键的原文。"}
+            {progressMessage}
           </p>
-          <button
+          <HintButton
             className="primary-button"
             type="button"
+            hint={hasAttempt ? undefined : "先选择答案，标记你认为关键的原文，再写下解释。"}
             onClick={submitTask}
             disabled={isPending || isGrammarPending}
           >
@@ -261,7 +262,7 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
                       : latestIntervention
                         ? "确认作答并完成本步"
                         : "不看提示，直接完成本步"}
-          </button>
+          </HintButton>
         </div>
       )}
 

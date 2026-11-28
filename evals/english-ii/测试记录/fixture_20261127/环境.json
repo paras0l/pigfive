@@ -1,0 +1,10 @@
+{
+  "database": "pigfive_en2_fixture_20261127_test",
+  "model_adapter": "deterministic_fixture",
+  "model": null,
+  "generation_timeout_s": 300,
+  "review_timeout_s": 180,
+  "web_runtime": "Next.js dev --webpack",
+  "web_source_sha256": "000e2c2418cd77fa3e461b143b88d53a22500f2c1021cd28ea75328a057f2998",
+  "learner_id": "learner_63e2bdd82a3148cb840028a9102ae3a6"
+}

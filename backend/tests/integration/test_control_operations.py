@@ -1,7 +1,9 @@
 import os
+from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import httpx2
@@ -9,7 +11,8 @@ import pytest
 import pytest_asyncio
 import sqlalchemy as sa
 from fastapi import FastAPI
-from pigfive.control import operations
+from pigfive.agent.workflows.personalized_generation import _handle_langgraph_generation_failure
+from pigfive.control import operations, statistics
 from pigfive.identity.learner_auth import hash_session_token, issue_session
 from pigfive.materials.personalized_operations import new_material_job
 from pigfive.persistence import tables
@@ -21,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 def _app() -> FastAPI:
     app = FastAPI()
     app.include_router(operations.router)
+    app.include_router(statistics.router)
     return app
 
 
@@ -52,10 +56,186 @@ async def test_rejects_unbounded_pages_and_invalid_job_kind() -> None:
         for url in (
             "/v1/users?offset=-1",
             "/v1/users?limit=101",
+            "/v1/users?account_type=unknown",
+            "/v1/users?session_status=unknown",
+            "/v1/users?q=%00",
+            "/v1/users?q=" + "a" * 256,
             "/v1/jobs?limit=0",
             "/v1/jobs?kind=unsupported",
         ):
             assert (await api_client.get(url)).status_code == 422
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_filtered_user_directory(client: httpx2.AsyncClient) -> None:
+    tag = uuid4().hex
+    now = datetime.now(UTC)
+    learners = tables.learners
+    ids = [f"{tag}-{i}" for i in range(5)]
+    mailbox = f"team+{tag}@example.invalid"
+    placeholder = f"placeholder+{tag}@pigfive.invalid"
+    names = [f"青山_{tag}%", f"青山A{tag}X", "蓝海", "林间", "晴空"]
+    types = ["registered", "registered", "guest", "experience", "guest"]
+
+    async def matches(**filters: str | int) -> tuple[list[str], int]:
+        page = await client.get("/v1/users", params=filters)
+        assert page.status_code == 200, page.text
+        data = page.json()
+        return [row["learner_id"] for row in data["items"]], data["total"]
+
+    try:
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                learners.insert(),
+                [
+                    {
+                        "learner_id": learner_id,
+                        "nickname": name,
+                        "account_type": kind,
+                        "email": mailbox if kind == "registered" else placeholder,
+                        "invite_code": uuid4().hex,
+                        "created_at": now,
+                        "updated_at": now,
+                    }
+                    for learner_id, name, kind in zip(ids, names, types, strict=True)
+                ],
+            )
+            await issue_session(connection, ids[0], now)
+            await issue_session(connection, ids[0], now)
+            await issue_session(connection, ids[1], now, expires_at=now - timedelta(hours=1))
+            await issue_session(connection, ids[2], now)
+            # An experience account also needs a valid redemption for its session to count.
+            await issue_session(connection, ids[3], now)
+            revoked = await issue_session(connection, ids[4], now)
+            await connection.execute(
+                tables.learner_sessions.update()
+                .where(tables.learner_sessions.c.token_hash == hash_session_token(revoked))
+                .values(revoked_at=now)
+            )
+
+        assert await matches(q=f" 山_{tag}% ") == ([ids[0]], 1)
+        assert await matches(q=f"{tag.upper()}-2") == ([ids[2]], 1)
+        assert await matches(q=f"TEAM+{tag}@EXAMPLE") == (ids[:2], 2)
+        assert await matches(q=placeholder) == ([], 0)
+        assert await matches(q=tag, account_type="registered", session_status="active") == (
+            [ids[0]],
+            1,
+        )
+        assert await matches(q=tag, session_status="inactive") == ([ids[1], ids[3], ids[4]], 3)
+        assert await matches(q=tag, session_status="active", limit=1, offset=1) == ([ids[2]], 2)
+        assert await matches(q=tag, session_status="active", limit=1, offset=2) == ([], 2)
+    finally:
+        async with get_engine().begin() as connection:
+            await connection.execute(learners.delete().where(learners.c.learner_id.in_(ids)))
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_statistics_distinguishes_materials_from_failure_occurrences(
+    client: httpx2.AsyncClient,
+) -> None:
+    async def read() -> dict[str, Any]:
+        response = await client.get("/v1/statistics")
+        assert response.status_code == 200, response.text
+        assert "private diagnostic text" not in response.text
+        return dict(response.json()["materials"])
+
+    def occurrences(report: dict[str, Any]) -> Counter[tuple[str, str, str]]:
+        return Counter(
+            {
+                (stage["stage"], cause["reason"], kind): cause[kind]
+                for stage in report["failures"]
+                for cause in stage["causes"]
+                for kind in ("terminal", "retry", "repair")
+            }
+        )
+
+    baseline = await read()
+    now = datetime.now(UTC)
+    learner = uuid4().hex
+    jobs = tables.personalized_training_materials
+    events = tables.personalized_material_events
+    # Include published materials already in use and a rejected legacy job with no events.
+    states = ("ready", "in_progress", "completed", "generating", "rejected", "awaiting_review")
+    records = {
+        state: new_material_job(
+            material_id=uuid4().hex,
+            learner_id=learner,
+            title="private diagnostic text",
+            paragraphs=[],
+            focus_points=[],
+            goal="fixture",
+            origin="learner_generated",
+            now=now,
+        )
+        | {"status": state}
+        for state in states
+    }
+    failed = records["generating"]
+    failed.update(claimed_by="test-worker", generation_attempt_count=3)
+    records["rejected"]["generation_error_code"] = "human_semantic_review_rejected"
+    try:
+        async with get_engine().begin() as connection:
+            for record in records.values():
+                await connection.execute(jobs.insert().values(record))
+            for event, detail in (
+                (
+                    "generation_retry_scheduled",
+                    {
+                        "failed_node": "article",
+                        "error_code": "ValueError:personalized_paragraph_duplicate:1",
+                    },
+                ),
+                ("reading_candidate_retried", {"reason_code": "personalized_paragraph_duplicate"}),
+                ("checkpoint_resume_started", {"failed_node": "article"}),
+            ):
+                await connection.execute(
+                    events.insert().values(
+                        material_id=failed["material_id"],
+                        event_type=event,
+                        stage="generating",
+                        message="private diagnostic text",
+                        detail=detail,
+                        occurred_at=now,
+                    )
+                )
+        await _handle_langgraph_generation_failure(
+            failed,
+            ValueError("personalized_paragraph_duplicate:private diagnostic text"),
+            failed_node="article",
+        )
+        current = await read()
+        assert current["succeeded"] == baseline["succeeded"] + 3
+        assert current["failed"] == baseline["failed"] + 2
+        assert current["pending"] == baseline["pending"] + 1
+        assert current["success_rate"] == current["succeeded"] / (
+            current["succeeded"] + current["failed"]
+        )
+        assert occurrences(current) - occurrences(baseline) == {
+            ("article", "personalized_paragraph_duplicate", "terminal"): 1,
+            ("article", "personalized_paragraph_duplicate", "retry"): 1,
+            ("article", "personalized_paragraph_duplicate", "repair"): 1,
+            ("review", "human_semantic_review_rejected", "terminal"): 1,
+        }
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                jobs.update()
+                .where(jobs.c.material_id == failed["material_id"])
+                .values(status="ready")
+            )
+        recovered = await read()
+        assert recovered["succeeded"] == current["succeeded"] + 1
+        assert recovered["failed"] == current["failed"] - 1
+        assert occurrences(recovered) == occurrences(current)
+    finally:
+        async with get_engine().begin() as connection:
+            await connection.execute(jobs.delete().where(jobs.c.learner_id == learner))
+
+
+def test_statistics_distinguishes_no_answers_from_all_answers_failing() -> None:
+    assert statistics.Outcomes().success_rate is None
+    assert statistics.Outcomes(failed=2).success_rate == 0
 
 
 @pytest.mark.integration

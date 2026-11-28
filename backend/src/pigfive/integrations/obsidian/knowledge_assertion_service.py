@@ -48,6 +48,20 @@ async def commit_reviewed_proposal_assertion(
         source_record_id=str(candidate["source_record_id"]),
     )
     action = str(proposal["action"])
+    if (
+        source_revision is not None
+        and source_revision["provider"] == "learning_asset_capture"
+        and action != "MARK_CONFLICT"
+    ):
+        # Capture extraction and its reviewed assertions commit together.
+        await connection.execute(
+            tables.memory_source_streams.update()
+            .where(
+                tables.memory_source_streams.c.source_stream_id
+                == source_revision["source_stream_id"]
+            )
+            .values(retrievable_head_revision_id=source_revision["source_revision_id"])
+        )
     retrievable = source_revision is not None and action != "MARK_CONFLICT"
     lifecycle = (
         "ACCEPTED" if retrievable else ("CONFLICT" if action == "MARK_CONFLICT" else "PROPOSED")
@@ -197,10 +211,10 @@ async def _retrievable_source_revision(
     return (
         (
             await connection.execute(
-                sa.select(tables.memory_source_revisions)
+                sa.select(tables.memory_source_revisions, tables.memory_source_streams.c.provider)
                 .join(
                     tables.memory_source_streams,
-                    tables.memory_source_streams.c.retrievable_head_revision_id
+                    tables.memory_source_streams.c.observed_head_revision_id
                     == tables.memory_source_revisions.c.source_revision_id,
                 )
                 .join(
@@ -217,8 +231,12 @@ async def _retrievable_source_revision(
                     tables.memory_source_revisions.c.content_hash == source_record["content_hash"],
                     tables.memory_source_revisions.c.source_key == source_record["source_key"],
                     tables.memory_source_revisions.c.revision_status == "OBSERVED",
+                    tables.memory_source_streams.c.provider == source_record["provider"],
+                    tables.memory_source_streams.c.connection_id == source_record["connection_id"],
+                    tables.memory_source_streams.c.in_scope.is_(True),
                     tables.memory_source_streams.c.tombstoned_at.is_(None),
                 )
+                .with_for_update(of=tables.memory_source_streams)
                 .order_by(tables.memory_source_revisions.c.observed_at.desc())
                 .limit(1)
             )

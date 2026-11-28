@@ -13,6 +13,7 @@ from pigfive.agent.runtime.langgraph_runtime import (
     GRAPH_VERSION,
     require_graph_version,
 )
+from pigfive.agent.workflows.personalized_question_repair import QuestionRepairUnavailable
 from pigfive.materials.content_quality import (
     ContentArtifact,
     GrammarAnalysisArtifact,
@@ -67,6 +68,7 @@ class PersonalizedContentState(TypedDict, total=False):
     questions: list[dict[str, Any]]
     grammar_annotations: list[dict[str, Any]]
     question_revision: int
+    repaired_question_indices: list[int]
     grammar_revision: int
     quality_reports: list[dict[str, Any]]
     review_decision: dict[str, Any]
@@ -140,20 +142,40 @@ def build_personalized_content_graph(
         article_id = ContentArtifact.model_validate(article["artifact"]).artifact_id
         repair_attempt = int(state.get("repair_attempts", 0))
         key = f"question:{objective.objective_bundle_id}:{article_id}:r{repair_attempt}"
-        generated = await _invoke_generator(
-            question_generator,
-            objective,
-            article,
-            key,
-            repair_instruction=_repair_for_assessment(state),
-        )
+        instruction = _repair_for_assessment(state)
+        try:
+            generated = await _invoke_generator(
+                question_generator,
+                objective,
+                article,
+                key,
+                repair_instruction=instruction,
+                previous_question_revision=state.get("question_revision"),
+            )
+        except QuestionRepairUnavailable:
+            if instruction is None or instruction["scope"] != "question_bank":
+                raise
+            fault("question", "after")
+            return {"workflow_status": "question_repair_unavailable"}
         questions = generated if isinstance(generated, tuple) else (generated,)
         if not questions:
             raise ValueError("question_generator_must_return_questions")
+        values = [question.model_dump(mode="json") for question in questions]
+        previous = state.get("questions", [])
+        repaired_indices = (
+            [
+                index
+                for index, value in enumerate(values)
+                if index >= len(previous) or value != previous[index]
+            ]
+            if instruction is not None and instruction["scope"] == "question_bank"
+            else []
+        )
         fault("question", "after")
         return {
-            "questions": [question.model_dump(mode="json") for question in questions],
+            "questions": values,
             "question_revision": repair_attempt,
+            "repaired_question_indices": repaired_indices,
             "workflow_status": "question_generated",
             "graph_version": graph_version,
         }
@@ -161,6 +183,9 @@ def build_personalized_content_graph(
     async def language_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("language", "before")
+        if "grammar_revision" in state and _repair_for_scope(state, "question_bank") is not None:
+            fault("language", "after")
+            return {}
         objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
         article = dict(state["article"])
         article_id = ContentArtifact.model_validate(article["artifact"]).artifact_id
@@ -187,6 +212,9 @@ def build_personalized_content_graph(
     async def quality_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("quality", "before")
+        if state.get("workflow_status") == "question_repair_unavailable":
+            fault("quality", "after")
+            return {}
         objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
         questions = tuple(
             ReadingQuestionArtifact.model_validate(item) for item in state["questions"]
@@ -389,17 +417,26 @@ async def _invoke_generator[T](
     generator: Callable[..., MaybeAwaitable[T]],
     *args: Any,
     repair_instruction: RepairInstruction | None,
+    **optional_kwargs: Any,
 ) -> T:
     """Pass repair control data to upgraded generators while preserving old checkpoints/tests."""
 
     signature = inspect.signature(generator)
-    accepts_feedback = "repair_instruction" in signature.parameters or any(
+    accepts_kwargs = any(
         parameter.kind is inspect.Parameter.VAR_KEYWORD
         for parameter in signature.parameters.values()
     )
-    if accepts_feedback:
-        return await _resolve(generator(*args, repair_instruction=repair_instruction))
-    return await _resolve(generator(*args))
+    kwargs = {"repair_instruction": repair_instruction, **optional_kwargs}
+    return await _resolve(
+        generator(
+            *args,
+            **{
+                name: value
+                for name, value in kwargs.items()
+                if accepts_kwargs or name in signature.parameters
+            },
+        )
+    )
 
 
 def _repair_for_scope(

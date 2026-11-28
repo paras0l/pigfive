@@ -14,7 +14,9 @@ from pigfive.agent.skills.catalog import (
 from pigfive.agent.tools import runtime_registry
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
+from pigfive.reading.models import AnnotationKind
 from pigfive.reading.repository import VerticalSliceRepository
+from pigfive.reading.vocabulary_dictionary import dictionary_word
 
 learning_skill_router = APIRouter(prefix="/v1", tags=["learning-skills"])
 
@@ -36,11 +38,18 @@ async def recommend_learning_skill(task_id: str) -> LearningSkillSummary | None:
         )
     if not isinstance(stage, str):
         return None
+    annotations = task.current_annotations
+    latest = annotations[-1] if annotations else None
     return _skill_registry.recommend(
         LearningSkillContext(
             task_kind=task.task_type.value,
             stage=stage,
-            annotation_kinds=tuple(item.kind.value for item in task.current_annotations),
+            annotation_kinds=tuple(item.kind.value for item in annotations),
+            word_analysis_requested=(
+                latest is not None
+                and latest.kind is AnnotationKind.VOCABULARY
+                and dictionary_word(latest.span.text_quote) is not None
+            ),
             attempt_count=len(task.current_attempts),
             intervention_count=len(task.interventions),
             revision_count=len(task.revisions),

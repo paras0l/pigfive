@@ -32,6 +32,57 @@ model_invocations = sa.Table(
     sa.Index("ix_model_invocations_task_created", "task_id", "created_at"),
 )
 
+model_provider_attempts = sa.Table(
+    "model_provider_attempts",
+    metadata,
+    sa.Column("attempt_id", sa.Uuid(), primary_key=True),
+    sa.Column("workflow_run_id", sa.String(128), nullable=False),
+    sa.Column("invocation_key", sa.String(128)),
+    sa.Column("provider", sa.String(64), nullable=False),
+    sa.Column("requested_model", sa.String(160), nullable=False),
+    sa.Column("reported_model", sa.String(160)),
+    sa.Column("operation", sa.String(160), nullable=False),
+    sa.Column("attempt_number", sa.Integer(), nullable=False),
+    sa.Column("outcome", sa.String(24), nullable=False),
+    sa.Column("wall_ms", sa.BigInteger(), nullable=False),
+    sa.Column("usage", postgresql.JSONB(), nullable=False),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Index("ix_model_provider_attempts_workflow_time", "workflow_run_id", "occurred_at"),
+    sa.Index("ix_model_provider_attempts_time", "occurred_at"),
+)
+
+intensive_answer_events = sa.Table(
+    "intensive_answer_events",
+    metadata,
+    sa.Column("event_id", sa.Uuid(), primary_key=True),
+    sa.Column("task_id", sa.String(128), nullable=False),
+    sa.Column("answer_kind", sa.String(16), nullable=False),
+    sa.Column("skill_id", sa.String(160)),
+    sa.Column("failure_reason", sa.String(96)),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("answer_kind IN ('initial', 'follow_up')", name="ck_intensive_answer_kind"),
+)
+
+intensive_detail_usage = sa.Table(
+    "intensive_detail_usage",
+    metadata,
+    sa.Column("analysis_id", sa.String(128), primary_key=True),
+    sa.Column("detail_kind", sa.String(24), primary_key=True),
+    sa.Column("task_id", sa.String(128), nullable=False),
+    sa.Column("task_version", sa.Integer(), nullable=False),
+    sa.Column("span_digest", sa.String(64), nullable=False),
+    sa.Column("parent_invocation_key", sa.String(64), nullable=False),
+    sa.Column("delivery_mode", sa.String(16), nullable=False),
+    sa.Column("offered_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("first_opened_at", sa.DateTime(timezone=True)),
+    sa.CheckConstraint(
+        "detail_kind IN ('knowledge_cards', 'grammar_points')", name="ck_intensive_detail_kind"
+    ),
+    sa.CheckConstraint(
+        "delivery_mode IN ('eager', 'deferred')", name="ck_intensive_detail_mode"
+    ),
+)
+
 model_invocation_ledger = sa.Table(
     "model_invocation_ledger",
     metadata,
@@ -153,7 +204,10 @@ __all__ = [
     "control_prompts",
     "control_tool_policies",
     "idempotency_records",
+    "intensive_answer_events",
+    "intensive_detail_usage",
     "model_invocation_ledger",
     "model_invocations",
+    "model_provider_attempts",
     "tool_usage_ledger",
 ]

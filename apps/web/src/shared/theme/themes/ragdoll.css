@@ -280,22 +280,12 @@
   color: #71354f;
 }
 
-:root[data-theme="ragdoll"] .history-section {
-  border-color: #e5cad6;
-  background: linear-gradient(160deg, #fffaf8, #faf4fb);
-}
-
 :root[data-theme="ragdoll"] [data-theme-slot="history-easter-egg"] {
   right: 28px;
   bottom: 22px;
   color: #a85f7e;
   opacity: 0.22;
   transform: rotate(14deg);
-}
-
-:root[data-theme="ragdoll"] .history-list article {
-  border-color: #ead6de;
-  background: rgb(255 255 255 / 62%);
 }
 
 :root[data-theme="ragdoll"] [data-ui-anchor="titlebar"] {
@@ -359,10 +349,7 @@
   [data-ui-anchor="task-workspace"]
   .workspace-tabs
   button[aria-selected="true"] {
-  border-color: #d9b5c4;
   color: #71344f;
-  background: #fffdfb;
-  box-shadow: 0 5px 12px rgb(116 63 88 / 8%);
 }
 
 :root[data-theme="ragdoll"] [data-ui-anchor="app-shell"] .workspace-footer {

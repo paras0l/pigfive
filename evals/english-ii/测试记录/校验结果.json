@@ -1,0 +1,332 @@
+{
+  "corpus": {
+    "unique_words": 300,
+    "grammar_points": 30,
+    "original_articles": 20,
+    "article_word_counts": [
+      266,
+      267,
+      270,
+      257,
+      266,
+      273,
+      264,
+      265,
+      256,
+      269,
+      259,
+      265,
+      262,
+      260,
+      268,
+      256,
+      258,
+      263,
+      257,
+      268
+    ],
+    "reading_first_answers_correct": 14,
+    "linked_examples_verified": 330,
+    "sync_note_count": 70,
+    "corpus_sha256": "2a6c6d637b1b9f2fbfa854d4d3c871b7b06a781ae222ef42e6e1a5515774f0fe"
+  },
+  "batches": {
+    "qwen_20261127": {
+      "A1": {
+        "status": "rejected",
+        "quality": "rejected",
+        "source_passages": 6,
+        "source_notes": 4,
+        "worker_attempts": 1,
+        "repair_rounds": 2,
+        "candidate_retries": 0,
+        "queue_retries": 0,
+        "assessment_fallbacks": 3,
+        "review_reason_codes": [
+          "QUESTION_NOT_ANSWERABLE"
+        ],
+        "repair_scopes": [
+          "question_bank",
+          "question_bank"
+        ],
+        "article_words": 0,
+        "candidate_words": 148,
+        "candidate_reuses_studied_title": true,
+        "verbatim_studied_sentences": [
+          "although few readers stayed until nine, the final hour changed what they could do earlier in the evening.",
+          "under the proposed timetable he would lose the entire visit.",
+          "his brief presence had made the service look less valuable in the original count."
+        ],
+        "declared_source_titles": [
+          "The Last Hour at the Library"
+        ],
+        "questions": 0,
+        "grammar": 0,
+        "elapsed_ms": 556236,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "rejected"
+        ]
+      },
+      "A2": {
+        "status": "rejected",
+        "quality": "rejected",
+        "source_passages": 6,
+        "source_notes": 5,
+        "worker_attempts": 1,
+        "repair_rounds": 2,
+        "candidate_retries": 1,
+        "queue_retries": 0,
+        "assessment_fallbacks": 3,
+        "review_reason_codes": [
+          "QUESTION_NOT_ANSWERABLE"
+        ],
+        "repair_scopes": [
+          "question_bank",
+          "question_bank"
+        ],
+        "article_words": 0,
+        "candidate_words": 154,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [
+          "under the proposed timetable he would lose the entire visit.",
+          "his brief presence had made the service look less valuable in the original count.",
+          "the figures could identify a time and place to investigate, although they could hardly establish that every delivery held up a bus."
+        ],
+        "declared_source_titles": [
+          "The Last Hour at the Library"
+        ],
+        "questions": 0,
+        "grammar": 0,
+        "elapsed_ms": 558129,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "rejected"
+        ]
+      },
+      "A3": {
+        "status": "rejected",
+        "quality": "rejected",
+        "source_passages": 6,
+        "source_notes": 4,
+        "worker_attempts": 1,
+        "repair_rounds": 2,
+        "candidate_retries": 0,
+        "queue_retries": 0,
+        "assessment_fallbacks": 3,
+        "review_reason_codes": [
+          "QUESTION_NOT_ANSWERABLE"
+        ],
+        "repair_scopes": [
+          "question_bank",
+          "question_bank"
+        ],
+        "article_words": 0,
+        "candidate_words": 186,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [],
+        "declared_source_titles": [
+          "The Last Hour at the Library"
+        ],
+        "questions": 0,
+        "grammar": 0,
+        "elapsed_ms": 603083,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "rejected"
+        ]
+      },
+      "B": {
+        "status": "rejected",
+        "quality": "rejected",
+        "source_passages": 6,
+        "source_notes": 2,
+        "worker_attempts": 1,
+        "repair_rounds": 2,
+        "candidate_retries": 0,
+        "queue_retries": 0,
+        "assessment_fallbacks": 3,
+        "review_reason_codes": [
+          "QUESTION_NOT_ANSWERABLE"
+        ],
+        "repair_scopes": [
+          "question_bank",
+          "question_bank"
+        ],
+        "article_words": 0,
+        "candidate_words": 198,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [],
+        "declared_source_titles": [
+          "The Bus That Was On Time on Paper"
+        ],
+        "questions": 0,
+        "grammar": 0,
+        "elapsed_ms": 569337,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "rejected"
+        ]
+      },
+      "C": {
+        "status": "ready",
+        "quality": "semantic_reviewed",
+        "source_passages": 6,
+        "source_notes": 4,
+        "worker_attempts": 1,
+        "repair_rounds": 0,
+        "candidate_retries": 1,
+        "queue_retries": 0,
+        "assessment_fallbacks": 1,
+        "review_reason_codes": [],
+        "repair_scopes": [],
+        "article_words": 191,
+        "candidate_words": 191,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [
+          "those who attended had every right to choose, but they could speak only for themselves.",
+          "nor could the committee assume that every absent resident wanted a covered seat.",
+          "the attendance sheet recorded neither their preferences nor the reasons for their absence.",
+          "people could express a preference only if they could reach the hall before the doors closed."
+        ],
+        "declared_source_titles": [
+          "Two Votes for One Courtyard"
+        ],
+        "questions": 3,
+        "grammar": 1,
+        "elapsed_ms": 186393,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "completed"
+        ]
+      }
+    },
+    "default_20261127": {
+      "D": {
+        "status": "ready",
+        "quality": "semantic_reviewed",
+        "source_passages": 6,
+        "source_notes": 4,
+        "worker_attempts": 2,
+        "repair_rounds": 1,
+        "candidate_retries": 2,
+        "queue_retries": 1,
+        "assessment_fallbacks": 2,
+        "review_reason_codes": [],
+        "repair_scopes": [
+          "question_bank"
+        ],
+        "article_words": 201,
+        "candidate_words": 201,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [],
+        "declared_source_titles": [
+          "although 引导的让步状语从句",
+          "The Last Hour at the Library"
+        ],
+        "questions": 3,
+        "grammar": 1,
+        "elapsed_ms": 410141,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "repair_requested",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "completed"
+        ]
+      }
+    },
+    "fixture_20261127": {
+      "A1": {
+        "status": "ready",
+        "quality": "semantic_reviewed",
+        "source_passages": 6,
+        "source_notes": 4,
+        "worker_attempts": 1,
+        "repair_rounds": 0,
+        "candidate_retries": 0,
+        "queue_retries": 0,
+        "assessment_fallbacks": 0,
+        "review_reason_codes": [],
+        "repair_scopes": [],
+        "article_words": 101,
+        "candidate_words": 101,
+        "candidate_reuses_studied_title": false,
+        "verbatim_studied_sentences": [],
+        "declared_source_titles": [
+          "although 引导的让步状语从句",
+          "although 引导的让步状语从句",
+          "The Last Hour at the Library"
+        ],
+        "questions": 3,
+        "grammar": 1,
+        "elapsed_ms": 14943,
+        "trace_states": [
+          "queued",
+          "article_generated",
+          "question_generated",
+          "language_generated",
+          "quality_evaluated",
+          "completed"
+        ]
+      }
+    }
+  }
+}

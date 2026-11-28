@@ -14,16 +14,16 @@ import type { ComponentProps } from "react";
 import type { PersonalizedTrainingMaterial } from "../../shared/api/api";
 import { TrainingTaskQueue } from "./training-task-queue";
 import { useTrainingMaterialQueue } from "./use-training-material-queue";
-import { useArticleImportDraft } from "./use-material-drafts";
+import { useArticleImportDraft, useMaterialGenerationDraft } from "./use-material-drafts";
 
-function TrainingQueueHarness({ visible = true, ...props }: Omit<ComponentProps<typeof TrainingTaskQueue>, "importDraft"> & { visible?: boolean }) {
+function TrainingQueueHarness({ visible = true, ...props }: Omit<ComponentProps<typeof TrainingTaskQueue>, "importDraft" | "generationDraft"> & { visible?: boolean }) {
   const importDraft = useArticleImportDraft();
-  return visible ? <TrainingTaskQueue {...props} importDraft={importDraft} /> : null;
+  const generationDraft = useMaterialGenerationDraft();
+  return visible ? <TrainingTaskQueue {...props} importDraft={importDraft} generationDraft={generationDraft} /> : null;
 }
 
 const systemTask = {
   title: "推荐阅读",
-  description: "阅读一篇英文文章",
   actionLabel: "开始阅读",
   statusLabel: "系统推荐",
 };
@@ -50,36 +50,92 @@ const material: PersonalizedTrainingMaterial = {
 const baseProps = {
   materials: [],
   syncedContextCount: 0,
-  obsidianConfigurationChecked: true,
-  obsidianConfigured: false,
+  obsidianConnection: "needs-setup" as const,
+  onRetryObsidianStatus: vi.fn(),
   systemTask,
   onConfigureObsidian: vi.fn(),
   onOpenSystemTask: vi.fn(),
   onOpenMaterial: vi.fn(),
 };
 
-describe("TrainingTaskQueue article import", () => {
+describe("TrainingTaskQueue", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it("queues pasted article text through the import callback", async () => {
+  it("checks the connection before generating and keeps setup optional to dismiss", () => {
+    const actions = { generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} };
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <TrainingQueueHarness {...baseProps} actions={actions} obsidianConnection="checking" />,
+    );
+    const trigger = screen.getByRole("button", { name: "正在检查 Obsidian 连接…" });
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(trigger);
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} obsidianConnection="unavailable" onRetryObsidianStatus={onRetry} />);
+    fireEvent.click(screen.getByRole("button", { name: "重试检查 Obsidian 连接" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} />);
+    expect(screen.queryByRole("button", { name: "去配置 Obsidian" })).not.toBeInTheDocument();
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "生成阅读材料" });
+    expect(dialog).toHaveAccessibleDescription(/连接 Obsidian 同步插件/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(actions.generate).not.toHaveBeenCalled();
+    expect(baseProps.onConfigureObsidian).not.toHaveBeenCalled();
+  });
+
+  it("keeps generation options in the dialog and submits them only on confirmation", () => {
+    const actions = { generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} };
+    const { rerender } = render(
+      <TrainingQueueHarness {...baseProps} actions={actions} obsidianConnection="connected" />,
+    );
+    const trigger = screen.getByRole("button", { name: "由 AI 生成阅读材料" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.queryByLabelText("练习目标（可选）")).not.toBeInTheDocument();
+    trigger.focus();
+    fireEvent.click(trigger);
+    const first = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
+    expect(first.getByLabelText("练习目标（可选）")).toHaveFocus();
+    expect(first.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(actions.generate).not.toHaveBeenCalled();
+    fireEvent.click(first.getByRole("button", { name: "开始生成" }));
+    expect(actions.generate).toHaveBeenLastCalledWith({ goal: "巩固阅读理解", kinds: [] });
+    expect(trigger).toHaveFocus();
+
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} obsidianConnection="connected" syncedContextCount={2} />);
+    fireEvent.click(trigger);
+    const draft = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
+    fireEvent.change(draft.getByLabelText("练习目标（可选）"), { target: { value: "  练习让步结构  " } });
+    fireEvent.click(draft.getByRole("checkbox", { name: "语法" }));
+    fireEvent.click(draft.getByRole("button", { name: "取消" }));
+    expect(actions.generate).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    const reopened = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
+    expect(reopened.getByRole("checkbox", { name: "语法" })).toBeChecked();
+    expect(reopened.getByLabelText("练习目标（可选）")).toHaveValue("  练习让步结构  ");
+    fireEvent.click(reopened.getByRole("button", { name: "开始生成" }));
+    expect(actions.generate).toHaveBeenLastCalledWith({ goal: "练习让步结构", kinds: ["grammar"] });
+    expect(actions.generate).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("queues pasted article text without an Obsidian connection", async () => {
     const onImport = vi.fn();
-    const onGenerate = vi.fn();
     render(
       <TrainingQueueHarness
         {...baseProps}
-        actions={{ generate: onGenerate, importArticle: onImport, retry: vi.fn(), feedback: {} }}
+        actions={{ generate: vi.fn(), importArticle: onImport, retry: vi.fn(), feedback: {} }}
       />,
     );
-
-    fireEvent.click(screen.getByRole("button", { name: "由 AI 生成阅读材料" }));
-    expect(onGenerate).toHaveBeenCalledWith({
-      goal: "巩固阅读理解",
-      kinds: [],
-    });
-
     fireEvent.click(screen.getByText("导入已有文章"));
     fireEvent.change(screen.getByLabelText("文章标题"), {
       target: { value: "An Imported Reading" },
@@ -229,6 +285,8 @@ describe("TrainingTaskQueue article import", () => {
     expect(trigger).toHaveFocus();
     const [other, exact] = screen.getAllByRole("article", { name: queued.title });
     if (!other || !exact) throw new Error("Expected two cards with the same title");
+    expect(other.querySelector("[data-ai-skeleton]")).toBeNull();
+    expect(exact.querySelector("[data-ai-skeleton]")).toHaveAttribute("aria-hidden", "true");
     const scroll = vi.fn();
     Object.defineProperty(exact, "scrollIntoView", { value: scroll });
     expect(exact).not.toHaveAttribute("data-feedback-highlight");
@@ -249,7 +307,23 @@ describe("TrainingTaskQueue article import", () => {
     );
     expect(exact).toHaveFocus();
     expect(within(exact).getByText("正在生成")).toHaveAttribute("aria-live", "polite");
+    expect(exact.querySelector("[data-ai-skeleton]")).toBeInTheDocument();
+    expect(within(exact).queryByText("准备耗时")).not.toBeInTheDocument();
     expect(scroll).toHaveBeenCalledOnce();
+
+    rerender(
+      <TrainingQueueHarness
+        {...baseProps}
+        materials={[
+          original,
+          { ...queued, status: "ready", quality_status: "semantic_reviewed", generation_elapsed_ms: 2350 },
+        ]}
+        actions={{ ...actions, feedback }}
+      />,
+    );
+    expect(exact.querySelector("[data-ai-skeleton]")).toBeNull();
+    expect(within(exact).getByText("准备耗时")).toBeVisible();
+    expect(within(exact).getByText(/2\.4\s*秒/)).toHaveAttribute("datetime", "PT2.4S");
   });
 
   it("keeps an accepted queue card when an older list response arrives late", async () => {

@@ -25,7 +25,14 @@ from pigfive.materials.content_quality import (
     QualitySeverity,
     ReadingQuestionArtifact,
 )
-from pigfive.materials.personalized_operations import _insert_event, material_context_rows
+from pigfive.materials.personalized_operations import (
+    MaterialSourcesChanged,
+    _insert_event,
+    _selection,
+    check_sources_for_publish,
+    material_context_rows,
+    restart_with_available_sources,
+)
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.progress.learner_level_service import (
@@ -106,7 +113,7 @@ async def _release_personalized_review_claim(
 
 async def _personalized_graph_context(
     material_id: str,
-) -> tuple[sa.RowMapping, tuple[dict[str, Any], ...], dict[str, Any]]:
+) -> tuple[sa.RowMapping, tuple[dict[str, Any], ...], dict[str, Any], bool]:
     async with get_engine().begin() as connection:
         row = (
             (
@@ -121,7 +128,30 @@ async def _personalized_graph_context(
         )
         if row is None:
             raise LookupError("personalized_material_not_found")
-        context_rows = await material_context_rows(connection, row, record_injection=False)
+        requeued = False
+        context_rows = []
+        if row["status"] not in {"ready", "completed", "in_progress"}:
+            try:
+                context_rows = await material_context_rows(connection, row, record_injection=False)
+            except MaterialSourcesChanged:
+                if row["status"] not in {"awaiting_review", "generation_failed"}:
+                    raise
+                _, valid = await _selection(connection, row)
+                await restart_with_available_sources(
+                    connection, row, [c.assertion_version_id for c in valid], keep_claim=False
+                )
+                row = (
+                    (
+                        await connection.execute(
+                            sa.select(tables.personalized_training_materials).where(
+                                tables.personalized_training_materials.c.material_id == material_id
+                            )
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                requeued = True
         adaptation_profile = await generation_level_context_for_learner(
             connection, str(row["learner_id"])
         )
@@ -129,7 +159,7 @@ async def _personalized_graph_context(
             connection,
             str(row["learner_id"]),
         )
-    return row, tuple(context_rows), adaptation_profile
+    return row, tuple(context_rows), adaptation_profile, requeued
 
 
 async def _persist_objective(
@@ -217,6 +247,7 @@ async def _persist_review_candidate(
     )
     now = datetime.now(UTC)
     async with get_engine().begin() as connection:
+        await check_sources_for_publish(connection, row)
         updated = await connection.execute(
             tables.personalized_training_materials.update()
             .where(
@@ -324,6 +355,20 @@ async def _publish_reviewed_material(
     )
     now = datetime.now(UTC)
     async with get_engine().begin() as connection:
+        material = (
+            (
+                await connection.execute(
+                    sa.select(tables.personalized_training_materials).where(
+                        tables.personalized_training_materials.c.material_id == material_id
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+        if graph_thread_id and material["graph_thread_id"] != graph_thread_id:
+            raise MaterialLeaseLostError(material_id)
+        await check_sources_for_publish(connection, material)
         reviewed_annotations = _human_reviewed_grammar_annotations(
             persisted_annotations,
             reviewer_id=reviewer_id,
@@ -454,11 +499,17 @@ async def _reject_reviewed_material(
     claimed_by: str,
     reviewer_id: str,
     reason: str,
+    issue_code: str | None = None,
     repair_attempts: int = 0,
     repair_history: list[dict[str, Any]] | None = None,
     graph_thread_id: str | None = None,
 ) -> None:
     now = datetime.now(UTC)
+    rejection_code = (
+        "automated_quality_review_rejected"
+        if reviewer_id == "personalized_content_review_agent"
+        else "human_semantic_review_rejected"
+    )
     async with get_engine().begin() as connection:
         updated = await connection.execute(
             tables.personalized_training_materials.update()
@@ -469,11 +520,7 @@ async def _reject_reviewed_material(
             .values(
                 status="rejected",
                 quality_status="rejected",
-                generation_error_code=(
-                    "automated_quality_review_rejected"
-                    if reviewer_id == "personalized_content_review_agent"
-                    else "human_semantic_review_rejected"
-                ),
+                generation_error_code=rejection_code,
                 claimed_by=None,
                 lease_expires_at=None,
                 completed_at=now,
@@ -502,6 +549,7 @@ async def _reject_reviewed_material(
             detail={
                 "reviewer_id": reviewer_id,
                 "reason": reason,
+                "reason_code": issue_code or rejection_code,
                 "repair_attempts": repair_attempts,
                 "repair_history": repair_history or [],
                 "exhausted": repair_attempts >= 2,

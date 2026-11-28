@@ -7,9 +7,12 @@ from pigfive.persistence.identity_tables import *
 from pigfive.persistence.knowledge_tables import *
 from pigfive.persistence.learning_tables import *
 from pigfive.persistence.metadata import metadata
+from pigfive.persistence.study_tables import *
 
 __all__ = [
     "metadata",
+    "note_study_passages",
+    "note_study_topics",
     "learners",
     "learner_model_usage_events",
     "learner_usage_resets",
@@ -37,6 +40,9 @@ __all__ = [
     "attempt_versions",
     "ai_interventions",
     "model_invocations",
+    "model_provider_attempts",
+    "intensive_answer_events",
+    "intensive_detail_usage",
     "model_invocation_ledger",
     "tool_usage_ledger",
     "revision_events",

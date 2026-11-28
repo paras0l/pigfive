@@ -1,0 +1,588 @@
+{
+  "material": {
+    "material_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+    "title": "A Second Look at Familiar Ideas",
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "requested_goal": "考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+    "requested_kinds": [
+      "grammar",
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_a4eb501c296a25dd8ce9f54548fed89e5c9d56bf",
+      "passage_bee044c868277bb0980461b1eeb2b6913f589f3f",
+      "passage_84c390c44733140c2da3babacea9bda6dee990ee",
+      "passage_0ad098afcb363286b6bba505f6cf427922384ad1",
+      "passage_d2e72a959af399a9e8db8f710ea66ffc700e117b",
+      "passage_80350f4594b975c4cdad91f938b1d39a441d26e3"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": null,
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_98ed930e5355433a9c850bbac4ac7bc0",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 17:36:03.219371+00:00",
+    "updated_at": "2026-11-27 17:36:18.162477+00:00",
+    "paragraphs": [
+      "A learner may meet the same idea across very different settings. Recent notes about a familiar language pattern become more useful through testing in a new context instead of simple rereading.",
+      "Imagine a small research team changing its plan after an early result appears convincing. Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored.",
+      "The team does not discard earlier knowledge. Instead, the members transfer prior learning carefully, asking what still applies and what depends on the new situation. Deliberate comparison turns a remembered rule into a flexible reading skill."
+    ],
+    "question_bank": [
+      {
+        "hints": {
+          "h1": "Focus on the opening paragraph's role rather than one isolated word.",
+          "h2": "Compare the opening situation with what the later paragraphs develop.",
+          "h3": "Eliminate choices that describe a conclusion or an abandoned detail.",
+          "h4": "Choose the option that explains why the passage begins this way."
+        },
+        "prompt": "What function does the opening paragraph serve in the passage?",
+        "options": [
+          {
+            "text": "It presents the final conclusion after all evidence is considered.",
+            "option_id": "A",
+            "error_mechanism": "assigns a concluding function to the opening paragraph"
+          },
+          {
+            "text": "It introduces the central situation developed by the later paragraphs.",
+            "option_id": "B",
+            "error_mechanism": null
+          },
+          {
+            "text": "It adds an unrelated example that the passage immediately abandons.",
+            "option_id": "C",
+            "error_mechanism": "treats the opening situation as unrelated to the passage"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_01",
+          "content_hash": "d001b56966657f6c13418b6d1879631a39a1256428d8d8463b43d1b6a5765495",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_98ed930e5355433a9c850bbac4ac7bc0",
+          "generation_inputs_hash": "741468fa4a57723a8f4964b5bc9de8db26ad5c2e00e9b358b3df122d759002ca",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_01",
+        "reveal_gate": "after_independent_output",
+        "question_type": "detail_comprehension",
+        "correct_answer": "B",
+        "difficulty_tier": "foundation",
+        "minimum_evidence": {
+          "end": 63,
+          "start": 0,
+          "text_hash": "ebaf255b1eb3c9cdb1b69389f670b1bcf0ed3649e3ab5a74a7b1aae59a54d3ed",
+          "text_quote": "A learner may meet the same idea across very different settings",
+          "paragraph_id": "personalized_p_01"
+        },
+        "public_explanation": "The opening paragraph establishes the situation that the middle and final paragraphs continue to develop.",
+        "reading_artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article",
+        "common_error_candidates": [
+          "assigns a concluding function to the opening paragraph",
+          "treats the opening situation as unrelated to the passage"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Identify the exact quotation being checked.",
+          "h2": "Scan the second paragraph for its first distinctive words.",
+          "h3": "Compare the cited wording with the source word for word.",
+          "h4": "Choose the option that reports the verified source location."
+        },
+        "prompt": "A reader cites \"Imagine a small research team changing its plan after an early result appears convincing\". What does a source check show?",
+        "options": [
+          {
+            "text": "It comes from the opening paragraph.",
+            "option_id": "A",
+            "error_mechanism": "assigns the quotation to the wrong source location"
+          },
+          {
+            "text": "It is not present in the article and should not be cited.",
+            "option_id": "B",
+            "error_mechanism": "rejects a quotation that is present in the source"
+          },
+          {
+            "text": "It appears in the second paragraph exactly as cited.",
+            "option_id": "C",
+            "error_mechanism": null
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_02",
+          "content_hash": "6128df05fccc20debc52a28e45630fbc0f36ccc4cf6ba65446dca68ce91aa814",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_98ed930e5355433a9c850bbac4ac7bc0",
+          "generation_inputs_hash": "918bae3efdb53a81dc366e34033e48378ea4000a1741b154622948c181de0a53",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_02",
+        "reveal_gate": "after_independent_output",
+        "question_type": "evidence_reasoning",
+        "correct_answer": "C",
+        "difficulty_tier": "standard",
+        "minimum_evidence": {
+          "end": 88,
+          "start": 0,
+          "text_hash": "3ea5f2dd8709a79603128b7dcee4efb8484ed2838effc48f0c8af077d37aa108",
+          "text_quote": "Imagine a small research team changing its plan after an early result appears convincing",
+          "paragraph_id": "personalized_p_02"
+        },
+        "public_explanation": "The cited wording occurs verbatim in the second paragraph, so the source check confirms it.",
+        "reading_artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article",
+        "common_error_candidates": [
+          "assigns the quotation to the wrong source location",
+          "rejects a quotation that is present in the source"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Track how the passage changes from the opening to the final paragraph.",
+          "h2": "Identify what the intervening paragraphs add to the opening situation.",
+          "h3": "Decide whether the final sentence repeats, abandons, or concludes that development.",
+          "h4": "Choose the option that describes the complete progression."
+        },
+        "prompt": "What can a reader infer about the passage's overall development from the closing sentence \"Deliberate comparison turns a remembered rule into a flexible reading skill.\"?",
+        "options": [
+          {
+            "text": "The passage moves from an initial situation through development to a concluding implication.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "The passage repeats its opening without developing the idea.",
+            "option_id": "B",
+            "error_mechanism": "ignores the progression across the passage"
+          },
+          {
+            "text": "The passage ends with an unrelated detail rather than an implication.",
+            "option_id": "C",
+            "error_mechanism": "misreads the final sentence's concluding relationship"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_03",
+          "content_hash": "b6c3f4c8c6040046bf9484611664646d73dc17a52e822ac1b127cdb4dd05b790",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_98ed930e5355433a9c850bbac4ac7bc0",
+          "generation_inputs_hash": "9cc78730b653423ed695b898bab69fddb174494078f81ad779f392d2d47805b9",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_question_03",
+        "reveal_gate": "after_independent_output",
+        "question_type": "inference",
+        "correct_answer": "A",
+        "difficulty_tier": "advanced",
+        "minimum_evidence": {
+          "end": 242,
+          "start": 166,
+          "text_hash": "48e8b34147440262396797205312037c112d9bffa9eef5dc59b2e686fb0b45fa",
+          "text_quote": "Deliberate comparison turns a remembered rule into a flexible reading skill.",
+          "paragraph_id": "personalized_p_03"
+        },
+        "public_explanation": "The final sentence completes a progression from the opening situation through the passage's development to a concluding implication.",
+        "reading_artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article",
+        "common_error_candidates": [
+          "ignores the progression across the passage",
+          "misreads the final sentence's concluding relationship"
+        ],
+        "acceptable_alternative_evidence": []
+      }
+    ],
+    "grammar_annotations": [
+      {
+        "hint": "Use the surrounding clause to restore the wording from the source article.",
+        "prompt": "What relation or function does 'Although' express in this sentence?",
+        "review": {
+          "reviewed_at": "2026-11-27T17:36:18.162477+00:00",
+          "reviewer_id": "personalized_content_review_agent"
+        },
+        "options": [
+          {
+            "text": "It presents a cause or reason for the main proposition.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "It concedes a fact before asserting a counter-expectation.",
+            "option_id": "B",
+            "error_mechanism": null
+          },
+          {
+            "text": "It locates one event relative to another time or event.",
+            "option_id": "C",
+            "error_mechanism": null
+          },
+          {
+            "text": "It sets the condition under which the main proposition holds.",
+            "option_id": "D",
+            "error_mechanism": null
+          }
+        ],
+        "analysis": {
+          "use": "Manages counter-expectation and supports a concede-then-assert discourse move.",
+          "form": "although + finite subordinate clause, linked to a distinct main clause",
+          "span": {
+            "end": 222,
+            "start": 90,
+            "source_id": "personalized_p_02",
+            "text_quote": "Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored.",
+            "source_version": "e9f031376c44bcaa5cc93865dcec3e1bf1fc7c33f1bf94fe4b96fdd7f0080fbd"
+          },
+          "status": "resolved",
+          "meaning": "Acknowledges a fact while asserting a conclusion that runs against an expectation.",
+          "artifact": {
+            "version": 1,
+            "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_grammar_01",
+            "content_hash": "dd620824df19b727017cc25b611c74316484317d9b9adc6f92cdc6c363c7dfbd",
+            "source_spans": [
+              {
+                "end": 222,
+                "start": 90,
+                "source_id": "personalized_p_02",
+                "text_quote": "Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored.",
+                "source_version": "e9f031376c44bcaa5cc93865dcec3e1bf1fc7c33f1bf94fe4b96fdd7f0080fbd"
+              }
+            ],
+            "artifact_type": "grammar_annotation",
+            "quality_status": "not_evaluated",
+            "producer_version": "personalized-assessment-v1",
+            "quality_report_ids": [],
+            "objective_bundle_id": "objective_training_material_98ed930e5355433a9c850bbac4ac7bc0",
+            "generation_inputs_hash": "d6138477943b2a9e97d340abde916293c3203bded56d7224036ef884918aca9e",
+            "supersedes_artifact_id": null
+          },
+          "parser_id": "personalized_content_review_agent",
+          "confidence": 0.9,
+          "role_spans": [
+            {
+              "role": "concessive_clause",
+              "span": {
+                "end": 134,
+                "start": 90,
+                "source_id": "personalized_p_02",
+                "text_quote": "Although the first explanation seems natural",
+                "source_version": "e9f031376c44bcaa5cc93865dcec3e1bf1fc7c33f1bf94fe4b96fdd7f0080fbd"
+              }
+            },
+            {
+              "role": "main_clause",
+              "span": {
+                "end": 222,
+                "start": 136,
+                "source_id": "personalized_p_02",
+                "text_quote": "one member checks the evidence and notices a condition that everyone else has ignored.",
+                "source_version": "e9f031376c44bcaa5cc93865dcec3e1bf1fc7c33f1bf94fe4b96fdd7f0080fbd"
+              }
+            }
+          ],
+          "explanation": "This span occurs verbatim in the article and is reviewed in its original sentence context.",
+          "alternatives": [],
+          "target_facets": [
+            "meaning"
+          ],
+          "parser_version": "v1",
+          "construction_id": "clause.adverbial.concession.although.v1",
+          "parser_evidence": [
+            "advcl + mark(although)",
+            "root main clause with finite concessive dependent"
+          ],
+          "construction_version": 1
+        },
+        "task_kind": "relation_choice",
+        "error_type": "source_text_structure",
+        "challenge_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_grammar_01",
+        "correct_text": "Although",
+        "paragraph_id": "personalized_p_02",
+        "tested_facet": "meaning",
+        "incorrect_text": "Although",
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "expected_answer": "B",
+        "construction_version": 1,
+        "selection_reason_codes": [
+          "catalog_priority_without_existing_evidence"
+        ]
+      }
+    ],
+    "quality_reports": [
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article_structure_v2",
+        "confidence": 1.0,
+        "issue_code": null,
+        "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article",
+        "repair_scope": [],
+        "validator_id": "personalized_package_deterministic_gate",
+        "evidence_refs": [],
+        "validator_version": "v2"
+      },
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article_review_agent_fixture_v1",
+        "confidence": 1.0,
+        "issue_code": null,
+        "artifact_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0_article",
+        "repair_scope": [],
+        "validator_id": "personalized_content_review_agent_fixture",
+        "evidence_refs": [],
+        "validator_version": "v1"
+      }
+    ]
+  },
+  "view": {
+    "material_id": "training_material_98ed930e5355433a9c850bbac4ac7bc0",
+    "title": "A Second Look at Familiar Ideas",
+    "paragraphs": [
+      "A learner may meet the same idea across very different settings. Recent notes about a familiar language pattern become more useful through testing in a new context instead of simple rereading.",
+      "Imagine a small research team changing its plan after an early result appears convincing. Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored.",
+      "The team does not discard earlier knowledge. Instead, the members transfer prior learning carefully, asking what still applies and what depends on the new situation. Deliberate comparison turns a remembered rule into a flexible reading skill."
+    ],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+      "当前适配水平: developing",
+      "迁移复现: although 引导的让步状语从句",
+      "迁移复现: although 引导的让步状语从句",
+      "迁移复现: The Last Hour at the Library"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": true,
+    "start_block_reason": null,
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "failure_reason": null,
+    "generation_elapsed_ms": 14943,
+    "started_at": null,
+    "completed_at": "2026-11-27T17:36:18.162477Z",
+    "created_at": "2026-11-27T17:36:03.219371Z",
+    "updated_at": "2026-11-27T17:36:18.162477Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:36:03.219371+00:00",
+      "detail": {
+        "requested_kinds": [
+          "grammar",
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:36:17.699156+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "semantic_review_approved",
+      "stage": "ready",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:36:18.162477+00:00",
+      "detail": {
+        "reason": "automated_semantic_review_passed",
+        "publish_key": "publish:objective_training_material_98ed930e5355433a9c850bbac4ac7bc0:2b4250a054c475c0baa6d31a0adf24da8084a3562c3d2c45eda557b24395e61e",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [],
+        "repair_attempts": 0
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "896cb3fbd9240228c1a280d4254cc89532aff5974b57f19704ea63d8435233ee"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "d9292c9381ba6b41a997204fc76df59caa9e5c8b78a86c02d6ea6b7f5af60c3e"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_80350f4594b975c4cdad91f938b1d39a441d26e3",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "英文原文",
+      "quote": "The planner drew a line for each trip instead of adding every delay to a single column. She marked the journeys that would have missed the train even if the passenger had run. A pattern became visible. The unreliable trips tended to follow deliveries to a narrow shopping street. The figures could identify a time and place to investigate, although they could hardly establish that every delivery held up a bus.",
+      "start_offset": 1126
+    },
+    {
+      "passage_id": "passage_a4eb501c296a25dd8ce9f54548fed89e5c9d56bf",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "规则",
+      "quote": "although 引出作者承认的事实，主句承载作者要推进的判断。",
+      "start_offset": 278
+    },
+    {
+      "passage_id": "passage_bee044c868277bb0980461b1eeb2b6913f589f3f",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "核对与复习",
+      "quote": "回到原文　[[R01 The Last Hour at the Library|The Last Hour at the Library]]",
+      "start_offset": 717
+    },
+    {
+      "passage_id": "passage_84c390c44733140c2da3babacea9bda6dee990ee",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "英文原文",
+      "quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening. A father whose shift ended at seven could collect his daughter, choose two books and still catch the bus home. He rarely stayed longer than twenty minutes. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "start_offset": 714
+    },
+    {
+      "passage_id": "passage_0ad098afcb363286b6bba505f6cf427922384ad1",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "随文复习",
+      "quote": "[[G01 although 引导的让步状语从句|although 引导的让步状语从句]] · [[G02 whose 引导的所属关系定语从句|whose 引导的所属关系定语从句]]",
+      "start_offset": 2344
+    },
+    {
+      "passage_id": "passage_d2e72a959af399a9e8db8f710ea66ffc700e117b",
+      "source_key": "BinnAgentX/03-Reading/R03 A Pencil at the Repair Table.md",
+      "heading": "英文原文",
+      "quote": "The change began with a kettle whose switch could no longer be bought. To explain the failure, a volunteer drew the path of the current on a paper bag. The owner added a pencil mark beside the worn part. Three weeks later she brought a neighbour with a similar appliance. She could describe the symptom and ask for the appropriate replacement, although she still needed help with the repair itself.",
+      "start_offset": 680
+    }
+  ],
+  "usage": [],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:publish",
+        "graph_version",
+        "quality_reports",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "graph_version",
+        "published_content_id",
+        "workflow_status"
+      ],
+      "state": "completed",
+      "repairs": 0,
+      "review": null
+    }
+  ],
+  "graph_article": {
+    "title": "A Second Look at Familiar Ideas",
+    "paragraphs": [
+      "A learner may meet the same idea across very different settings. Recent notes about a familiar language pattern become more useful through testing in a new context instead of simple rereading.",
+      "Imagine a small research team changing its plan after an early result appears convincing. Although the first explanation seems natural, one member checks the evidence and notices a condition that everyone else has ignored.",
+      "The team does not discard earlier knowledge. Instead, the members transfer prior learning carefully, asking what still applies and what depends on the new situation. Deliberate comparison turns a remembered rule into a flexible reading skill."
+    ],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+      "当前适配水平: developing",
+      "迁移复现: although 引导的让步状语从句",
+      "迁移复现: although 引导的让步状语从句",
+      "迁移复现: The Last Hour at the Library"
+    ],
+    "source_titles": [
+      "although 引导的让步状语从句",
+      "although 引导的让步状语从句",
+      "The Last Hour at the Library"
+    ],
+    "source_asset_ids": [
+      "asset_obs_77e218a9caf62ad982d3513d",
+      "asset_obs_9ee082e19f68725d127d4202"
+    ]
+  },
+  "semantic_reviews": []
+}

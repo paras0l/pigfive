@@ -1,29 +1,45 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/ssr/ChartBar";
+import { FingerprintIcon } from "@phosphor-icons/react/dist/ssr/Fingerprint";
+import { ListMagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/ListMagnifyingGlass";
+import { QueueIcon } from "@phosphor-icons/react/dist/ssr/Queue";
+import { ShieldCheckIcon } from "@phosphor-icons/react/dist/ssr/ShieldCheck";
+import { SignOutIcon } from "@phosphor-icons/react/dist/ssr/SignOut";
+import { SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr/SlidersHorizontal";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/ssr/SquaresFour";
+import { UsersIcon } from "@phosphor-icons/react/dist/ssr/Users";
 
 import { logout } from "../actions";
 import { controlGet, ControlApiError } from "../control-api";
 import { AgentView } from "./agent";
-import { href, jobLabels, offsetParam, param } from "./format";
+import { href, isLearnerId, jobLabels, offsetParam, param, userFilters } from "./format";
 import { InvocationsView, JobsView, UsersView } from "./operations";
 import { OverviewView } from "./overview";
 import { RefreshButton } from "./refresh-button";
-import type { AgentCatalog, AgentSection, Invocation, InvocationKind, Job, JobKind, Overview, Page, SearchParams, User } from "./types";
+import { StatisticsView } from "./statistics";
+import { UserUsageUnavailable, UserUsageView } from "./user-usage";
+import type { AgentCatalog, AgentSection, Invocation, InvocationKind, Job, JobKind, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
 import "./dashboard.css";
+import "./analytics.css";
 
 const views = [
-  { key: "overview", label: "总览", title: "运行总览" },
-  { key: "users", label: "用户管理", title: "用户管理" },
-  { key: "jobs", label: "运行任务", title: "后台任务" },
-  { key: "agent", label: "Agent 配置", title: "Agent 配置" },
-  { key: "invocations", label: "调用审计", title: "调用审计" },
+  { key: "overview", label: "总览", title: "运行总览", group: "数据分析", icon: SquaresFourIcon },
+  { key: "statistics", label: "业务统计", title: "业务统计", group: "数据分析", icon: ChartBarIcon },
+  { key: "users", label: "用户管理", title: "用户管理", group: "运营管理", icon: UsersIcon },
+  { key: "jobs", label: "运行任务", title: "后台任务", group: "运营管理", icon: QueueIcon },
+  { key: "agent", label: "Agent 配置", title: "Agent 配置", group: "开发工具", icon: SlidersHorizontalIcon },
+  { key: "invocations", label: "调用审计", title: "调用审计", group: "开发工具", icon: ListMagnifyingGlassIcon },
 ] as const;
+const groups = Array.from(new Set(views.map((view) => view.group)));
 
 type View = (typeof views)[number]["key"];
 
 export default function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   const selected = views.find((view) => view.key === param(searchParams, "view")) ?? views[0];
-  const contentKey = [selected.key, param(searchParams, "kind"), param(searchParams, "section"), offsetParam(searchParams)].join(":");
+  const contentKey = JSON.stringify([selected.key, param(searchParams, "kind"), param(searchParams, "section"),
+    param(searchParams, "learner_id"), offsetParam(searchParams), selected.key === "users" && userFilters(searchParams)]);
 
   return (
     <div className="control-shell">
@@ -34,28 +50,37 @@ export default function Dashboard({ searchParams }: { searchParams: SearchParams
           <span><strong>PigEnglish</strong><span>开发者控制舱</span></span>
         </Link>
         <nav className="control-nav" aria-label="控制舱功能">
-          {views.map((view) => (
-            <Link
-              key={view.key}
-              href={view.key === "overview" ? "/" : href({ view: view.key })}
-              prefetch={false}
-              aria-current={view.key === selected.key ? "page" : undefined}
-            >
-              {view.label}
-            </Link>
+          {groups.map((group) => (
+            <div className="control-nav-group" key={group}>
+              <p>{group}</p>
+              {views.filter((view) => view.group === group).map((view) => (
+                <Link key={view.key} href={view.key === "overview" ? "/" : href({ view: view.key })}
+                  prefetch={false} aria-current={view.key === selected.key ? "page" : undefined}>
+                  <view.icon size={19} aria-hidden="true" />{view.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
-        <form className="control-logout" action={logout}><button type="submit">退出控制舱</button></form>
+        <form className="control-logout" action={logout}>
+          <button type="submit"><SignOutIcon size={18} aria-hidden="true" />退出控制舱</button>
+        </form>
       </aside>
-      <main className="control-main" id="control-main" tabIndex={-1}>
-        <header className="control-header">
-          <h1>{selected.title}</h1>
-          <RefreshButton />
+      <div className="control-workspace">
+        <header className="control-toolbar">
+          <div className="control-crumb"><FingerprintIcon size={19} aria-hidden="true" />
+            <Link href="/" prefetch={false}>开发者控制舱</Link>
+            <CaretRightIcon size={12} aria-hidden="true" /><span>{selected.group}</span>
+          </div>
+          <span className="control-session"><ShieldCheckIcon size={17} aria-hidden="true" />已验证会话</span>
         </header>
-        <Suspense key={contentKey} fallback={<p className="control-panel control-loading" role="status">正在读取数据…</p>}>
-          <DashboardContent view={selected.key} params={searchParams} />
-        </Suspense>
-      </main>
+        <main className="control-main" id="control-main" tabIndex={-1}>
+          <div className="control-header"><h1>{selected.title}</h1><RefreshButton searchParams={searchParams} /></div>
+          <Suspense key={contentKey} fallback={<p className="control-panel control-loading" role="status">正在读取数据…</p>}>
+            <DashboardContent view={selected.key} params={searchParams} />
+          </Suspense>
+        </main>
+      </div>
     </div>
   );
 }
@@ -65,8 +90,14 @@ async function DashboardContent({ view, params }: { view: View; params: SearchPa
   const notice = param(params, "notice");
 
   switch (result.view) {
+    case "statistics":
+      return <StatisticsView data={result.data} />;
     case "users":
-      return <UsersView page={result.page} notice={notice} revoked={param(params, "revoked")} />;
+      return <UsersView page={result.page} filters={result.filters} notice={notice} revoked={param(params, "revoked")} />;
+    case "user-usage":
+      return <UserUsageView usage={result.usage} offset={result.offset} filters={result.filters} notice={notice} />;
+    case "user-usage-unavailable":
+      return <UserUsageUnavailable offset={result.offset} filters={result.filters} message={result.message} />;
     case "jobs":
       return <JobsView page={result.page} kind={result.kind} />;
     case "agent":
@@ -85,9 +116,28 @@ async function readView(view: View, params: SearchParams) {
   const rawKind = param(params, "kind");
 
   switch (view) {
+    case "statistics": {
+      const data = await controlGet<Statistics>("/statistics");
+      return { view, data } as const;
+    }
     case "users": {
-      const page = await controlGet<Page<User>>(`/users?offset=${offset}`);
-      return { view, page } as const;
+      const learnerId = param(params, "learner_id");
+      const filters = userFilters(params);
+      if (learnerId !== undefined) {
+        if (!isLearnerId(learnerId)) {
+          return { view: "user-usage-unavailable", offset, filters, message: "请输入有效的账户 ID。" } as const;
+        }
+        try {
+          const usage = await controlGet<UserUsage>(`/users/${encodeURIComponent(learnerId)}/usage`);
+          return { view: "user-usage", offset, filters, usage } as const;
+        } catch (reason) {
+          if (!(reason instanceof ControlApiError) || reason.status !== 404) throw reason;
+          return { view: "user-usage-unavailable", offset, filters, message: "未找到该账户，请核对账户 ID。" } as const;
+        }
+      }
+      const query = new URLSearchParams({ ...filters, offset: String(offset) });
+      const page = await controlGet<Page<User>>(`/users?${query}`);
+      return { view, page, filters } as const;
     }
     case "jobs": {
       const kind = rawKind && Object.hasOwn(jobLabels, rawKind) ? rawKind as JobKind : undefined;

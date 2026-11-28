@@ -9,6 +9,8 @@ from starlette.responses import Response
 
 from pigfive.control.agent import router as agent_router
 from pigfive.control.operations import router as operations_router
+from pigfive.control.statistics import router as statistics_router
+from pigfive.control.user_usage import router as user_usage_router
 from pigfive.settings import get_settings
 
 _CONTROL_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,128}")
@@ -47,5 +49,7 @@ def create_control_app() -> FastAPI:
         return response
 
     app.include_router(operations_router)
+    app.include_router(statistics_router)
+    app.include_router(user_usage_router)
     app.include_router(agent_router)
     return app

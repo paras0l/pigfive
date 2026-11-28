@@ -24,9 +24,12 @@ export interface AnnotationView {
   created_at: string;
 }
 
+export type IntensiveDetailKind = "knowledge_cards" | "grammar_points";
+
 export interface AnnotationAnalysisView {
   analysis_id: string;
   replayed?: boolean;
+  elapsed_ms?: number | null;
   analysis_status: "resolved" | "abstained" | "review_required";
   confidence: number | null;
   provider_ref: string | null;
@@ -54,6 +57,8 @@ export interface AnnotationAnalysisView {
   }>;
   component_map_status?: "not_requested" | "complete" | "omitted";
   component_map_reason_codes?: string[];
+  component_retry_available?: boolean;
+  translation_retry_available?: boolean | null;
   grammar_points: Array<{ text_quote: string; explanation: string }>;
   collocations: Array<{ text_quote: string; explanation: string }>;
   familiar_word_senses: Array<{ text_quote: string; explanation: string }>;
@@ -76,6 +81,7 @@ export interface AnnotationAnalysisView {
     explanation: string;
     check_question: string;
   }>;
+  intensive_details?: Partial<Record<IntensiveDetailKind, "eager" | "deferred">>;
   follow_up_answer?: {
     answer: string;
     evidence_quotes: string[];

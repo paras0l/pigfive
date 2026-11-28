@@ -227,10 +227,11 @@ export function EmailChallengeFields({
 }) {
   return (
     <>
-      <label>
-        <span>邮箱</span>
+      <label className="pigfive-floating-field">
+        <span className="floating-label">邮箱</span>
         <input
           ref={emailRef}
+          name="email"
           type="email"
           autoComplete="email"
           value={challenge.email}
@@ -242,10 +243,12 @@ export function EmailChallengeFields({
         />
       </label>
       {challenge.codeRequested && !challenge.verificationToken ? (
-        <label>
-          <span>6 位验证码</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">6 位验证码</span>
           <input
             ref={codeRef}
+            name="verification-code"
+            placeholder=" "
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]{6}"
@@ -345,9 +348,11 @@ function AccountPicker(props: {
         }}
       >
         <h3>{props.accounts.length > 0 ? "创建另一个学习账号" : "创建学习账号"}</h3>
-        <label>
-          <span>昵称</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">昵称</span>
           <input
+            name="nickname"
+            placeholder=" "
             value={props.nickname}
             onChange={(event) => props.onNicknameChange(event.target.value)}
             autoComplete="nickname"
@@ -356,8 +361,8 @@ function AccountPicker(props: {
             readOnly={props.controlsDisabled}
           />
         </label>
-        <label>
-          <span>邀请码</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">邀请码</span>
           <input
             value={props.inviteCode}
             onChange={(event) => props.onInviteCodeChange(event.target.value.toUpperCase())}
@@ -433,8 +438,8 @@ export function ExperienceCodeLogin({
           if (!isPending) onSubmit();
         }}
       >
-        <label>
-          <span>体验码</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">体验码</span>
           <input
             value={experienceCode}
             onChange={(event) => onExperienceCodeChange(event.target.value.toUpperCase())}
@@ -446,9 +451,10 @@ export function ExperienceCodeLogin({
             autoFocus
           />
         </label>
-        <label>
-          <span>用户名</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">用户名</span>
           <input
+            name="username"
             value={username}
             onChange={(event) => onUsernameChange(event.target.value)}
             placeholder="例如：小林"

@@ -2,13 +2,26 @@
 """Prompt rendering and bounded normalization for learner-facing model adapters."""
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
 from pigfive.agent import (
     AnnotationAnalysisRequest,
 )
+from pigfive.agent.language.sentence_component_quality import component_map_requirements
 from pigfive.agent.skills.prompts import RenderedPrompt
+from pigfive.reading.grammar_ontology import resolve_construction_from_text
+
+_INTENSIVE_COMPONENT_REPAIRS = {
+    "component_map_missing": "尝试重新划分证据充分的整句。",
+    "clause_subject_missing": "为对应分句补上明确的主语。",
+    "clause_predicate_missing": "为对应区段单独标出限定谓语，勿用后面的不定式代替。",
+    "connector_missing": "把列出的分句连接词原样单独标为 connector。",
+    "component_spans_overlap": "重新划出最小连续片段，确保各跨度互不重叠。",
+    "component_span_out_of_bounds": "核对引文的大小写和拼写。原句重复出现的引文需要 occurrence。",
+    "component_quote_offset_mismatch": "依据逐字引文和 occurrence 定位，无需计算字符偏移。",
+}
 
 
 def _bounded_pairs_json(values: tuple[tuple[str, str], ...]) -> str:
@@ -16,6 +29,47 @@ def _bounded_pairs_json(values: tuple[tuple[str, str], ...]) -> str:
         {"title": str(title)[:240], "content": str(content)[:900]} for title, content in values[:12]
     ]
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
+def personalized_note_context(
+    contexts: tuple[dict[str, Any], ...],
+    *,
+    required_grammar_targets: list[str],
+    byte_budget: int,
+) -> tuple[str, set[str]]:
+    """Pack whole excerpts, preferring notes about a frozen grammar target."""
+    target_ids = {target.partition(";")[0].strip() for target in required_grammar_targets}
+    ranked = list(contexts)
+    if target_ids:
+        ranked.sort(
+            key=lambda item: (
+                not any(
+                    resolve_construction_from_text(str(item[field])[:900]) in target_ids
+                    for field in ("title", "excerpt")
+                )
+            )
+        )
+    items: list[str] = []
+    titles: set[str] = set()
+    remaining = byte_budget - 2
+    for item in ranked[:12]:
+        title = str(item["title"])[:240]
+        encoded = json.dumps(
+            {
+                "kind": str(item["kind"])[:48],
+                "title": title,
+                "excerpt": str(item["excerpt"])[:900],
+                "evidence_kind": item.get("evidence_kind", "reviewed"),
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        size = len(encoded.encode("utf-8")) + bool(items)
+        if size <= remaining:
+            items.append(encoded)
+            titles.add(title)
+            remaining -= size
+    return f"[{','.join(items)}]", titles
 
 
 def annotation_analysis_system_prompt(schema: dict[str, Any]) -> str:
@@ -31,6 +85,8 @@ def annotation_analysis_system_prompt(schema: dict[str, Any]) -> str:
         "必须联合原句、学习者译文和学习者标记进行核对，并给出非空 translation_review。"
         "translation_review 用具体差异解释译文，"
         "但不得只给分数或笼统对错；knowledge_cards 只返回本句确实出现且值得迁移的规则。"
+        "有值得辨析的语法构式时，在 grammar_points 解释它对本句的影响，同时以同一原文引文"
+        "生成一张 category=grammar 的知识卡，提供可迁移的规则和自查问题。"
         "sentence_components、grammar_points、collocations 和"
         "familiar_word_senses 中每一项的 text_quote 必须逐字来自 selected_span；没有可靠、"
         "相关内容的类别必须返回空数组，不得为凑齐栏目而生成。sentence_components 的 start/end"
@@ -53,6 +109,23 @@ def annotation_analysis_system_prompt(schema: dict[str, Any]) -> str:
 
 def annotation_analysis_user_prompt(request: AnnotationAnalysisRequest) -> str:
     memory = _bounded_pairs_json(request.learner_memory)
+    word_lookup = ""
+    if request.word_selection_start is not None:
+        start = request.word_selection_start
+        end = start + len(request.selected_text)
+        facts = {
+            "before": request.paragraph_context[max(0, start - 160) : start],
+            "selected": request.selected_text,
+            "after": request.paragraph_context[end : end + 160],
+            "dictionary_ref": request.dictionary_provider_ref,
+            "dictionary_entry": request.dictionary_vocabulary_note,
+        }
+        word_lookup = (
+            "<word_lookup>\n" + json.dumps(facts, ensure_ascii=False) + "\n</word_lookup>\n"
+            "结合这一次出现的前后文判断语境义，在解释里逐字引用能区分义项的原文线索。"
+            "词条只提供候选义，词典例句只作参考。词条为空时说明未收录。"
+            "vocabulary_note 只写本句推断，词典条目由系统展示。证据不足时保留歧义。\n"
+        )
     component_marks = "\n".join(
         f"- {role} [{start}, {end}): {text_quote}"
         for role, start, end, text_quote in request.learner_component_marks
@@ -73,6 +146,7 @@ def annotation_analysis_user_prompt(request: AnnotationAnalysisRequest) -> str:
         f"analysis_mode: {request.analysis_mode}\n"
         f"<selected_span>\n{request.selected_text}\n</selected_span>\n"
         f"<paragraph_context>\n{request.paragraph_context}\n</paragraph_context>\n"
+        f"{word_lookup}"
         f"<learner_question>\n{request.learner_question}\n</learner_question>\n"
         "<learner_translation>\n"
         f"{request.learner_translation or '未提供'}\n"
@@ -80,6 +154,61 @@ def annotation_analysis_user_prompt(request: AnnotationAnalysisRequest) -> str:
         f"<learner_component_marks>\n{component_marks or '未提供'}\n</learner_component_marks>\n"
         f"{follow_up}"
         f"learner_memory_json: {memory}"
+    )
+
+
+def intensive_module_user_prompt(request: AnnotationAnalysisRequest) -> str:
+    selected_span = f"<selected_span>\n{request.selected_text}\n</selected_span>\n"
+    if request.intensive_module == "reference":
+        return (
+            f"{selected_span}<paragraph_context>\n{request.paragraph_context}\n</paragraph_context>"
+        )
+    if request.intensive_module == "translation":
+        return (
+            f"{selected_span}<reference_translation>\n"
+            f"{request.intensive_reference_translation or ''}\n"
+            "</reference_translation>\n"
+            "<learner_translation>\n"
+            f"{request.learner_translation or '未提供'}\n"
+            "</learner_translation>"
+        )
+    clauses, connectors = component_map_requirements(request.selected_text)
+    clause_text = {
+        str(clause.index): request.selected_text[clause.start : clause.end] for clause in clauses
+    }
+    expected = ""
+    if len(clauses) > 1:
+        expected += (
+            "每段分别核对主语和限定谓语：" + json.dumps(clause_text, ensure_ascii=False) + "\n"
+        )
+    if connectors:
+        expected += (
+            "单独标出的分句连接词（按原句顺序）："
+            + json.dumps([connector.text for connector in connectors], ensure_ascii=False)
+            + "\n"
+        )
+    repair_hints: list[str] = []
+    for code in tuple(dict.fromkeys(request.intensive_component_repair_codes))[:8]:
+        kind, _, detail = code.partition(":")
+        hint = _INTENSIVE_COMPONENT_REPAIRS.get(kind)
+        if not hint or not re.fullmatch(r"[a-z_]+(?::[a-z0-9@]+)?", code):
+            continue
+        if kind.startswith("clause_") and detail in clause_text:
+            hint += " 对应原句区段：" + json.dumps(clause_text[detail], ensure_ascii=False)
+        repair_hints.append(f"- {code}: {hint}")
+    repair = (
+        "\n上次成分划分未通过校验。请针对以下问题重做本句的完整划分，逐字核对原句。\n"
+        + "\n".join(repair_hints)
+        if repair_hints
+        else ""
+    )
+    if request.defer_intensive_details:
+        return f"{selected_span}{expected}{repair}"
+    return (
+        f"{selected_span}{expected}"
+        f"learner_memory_json: {_bounded_pairs_json(request.learner_memory[:3])}"
+        f"{repair}\n请用简体中文讲解本句。语法点说明原句表达了什么意思，"
+        "语法知识卡说明在别的句子里怎样判断。引文保留原文。"
     )
 
 

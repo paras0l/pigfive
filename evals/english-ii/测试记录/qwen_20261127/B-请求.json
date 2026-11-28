@@ -1,0 +1,32 @@
+{
+  "status": 202,
+  "request": {
+    "goal": "考研英语二。参考公交笔记（bus delay, average, commuter），在新语境里练习用上下文判断词义，区分平均数和个人经历。",
+    "kinds": [
+      "vocabulary",
+      "reading_skill"
+    ]
+  },
+  "material": {
+    "material_id": "training_material_075ad891d7e2495294683fabfa676330",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。参考公交笔记（bus delay, average, commuter），在新语境里练习用上下文判断词义，区分平均数和个人经历。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "requested",
+    "quality_status": "not_evaluated",
+    "failure_reason": null,
+    "generation_elapsed_ms": null,
+    "started_at": null,
+    "completed_at": null,
+    "created_at": "2026-11-27T18:10:25.804054Z",
+    "updated_at": "2026-11-27T18:10:25.804054Z"
+  },
+  "ui_interruptions": []
+}

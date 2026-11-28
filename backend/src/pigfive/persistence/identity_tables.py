@@ -19,6 +19,7 @@ learners = sa.Table(
         nullable=False,
         server_default=sa.text("'registered'"),
     ),
+    sa.Column("token_limit_override", sa.Integer(), nullable=True),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     sa.CheckConstraint(
@@ -26,6 +27,7 @@ learners = sa.Table(
         "'experience'::character varying, 'guest'::character varying]::text[])",
         name="ck_learners_account_type",
     ),
+    sa.CheckConstraint("token_limit_override > 0", name="ck_learners_token_limit_override"),
     sa.ForeignKeyConstraint(
         ["invited_by_learner_id"],
         ["learners.learner_id"],

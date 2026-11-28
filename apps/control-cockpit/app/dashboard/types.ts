@@ -25,12 +25,52 @@ export type Page<T> = {
   limit: number;
 };
 
+export type Outcomes = {
+  succeeded: number;
+  failed: number;
+  success_rate: number | null;
+};
+
+export type Statistics = {
+  checked_at: string;
+  materials: Outcomes & {
+    pending: number;
+    failures: {
+      stage: string;
+      count: number;
+      causes: { reason: string; count: number; terminal: number; retry: number; repair: number }[];
+    }[];
+  };
+  intensive_reading: Outcomes & {
+    initial: Outcomes;
+    follow_up: Outcomes;
+    skills: { skill_id: string | null; name: string | null; count: number }[];
+    failures: { reason: string; count: number }[];
+    optional_details?: {
+      kind: "knowledge_cards" | "grammar_points";
+      mode: "eager" | "deferred";
+      offered: number;
+      opened: number;
+      open_rate: number;
+    }[];
+  };
+};
+
 export type User = {
   learner_id: string;
   nickname: string | null;
   account_type: string;
   created_at: string;
   active_sessions: number;
+};
+
+export type UserUsage = Pick<User, "learner_id" | "nickname" | "account_type"> & {
+  used_tokens: number;
+  remaining_tokens: number;
+  token_limit: number;
+  default_token_limit: number;
+  token_limit_override: number | null;
+  reset_at: string | null;
 };
 
 export type Job = {

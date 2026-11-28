@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from datetime import UTC, datetime, timedelta
 
@@ -11,8 +12,11 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.materials.personalized_reading_content import is_personalized_content
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
+from pigfive.reading.content_catalog import LocalContentCatalog
+from pigfive.reading.errors import DomainError
 from pigfive.reading.run import RunStage
 
 learner_history_router = APIRouter(prefix="/v1/training-history", tags=["training-history"])
@@ -27,6 +31,7 @@ class TrainingHistoryItemView(BaseModel):
     completed_task_count: int
     supported_task_count: int
     matched_content_version_id: str | None
+    material_title: str | None = None
 
 
 class TrainingHistorySummaryView(BaseModel):
@@ -86,7 +91,9 @@ async def get_training_history(
         )
         run_ids = [str(row["workflow_run_id"]) for row in rows]
         task_stats = await _task_stats(connection, run_ids)
-        matched_versions = await _matched_versions(connection, run_ids)
+        matched_versions, material_titles = await _history_materials(
+            connection, identity.learner_id, run_ids
+        )
         completed_tasks, supported_tasks, independent_sessions = await _all_task_stats(
             connection, identity.learner_id
         )
@@ -116,6 +123,7 @@ async def get_training_history(
                 completed_task_count=task_stats.get(str(row["workflow_run_id"]), (0, 0))[0],
                 supported_task_count=task_stats.get(str(row["workflow_run_id"]), (0, 0))[1],
                 matched_content_version_id=matched_versions.get(str(row["workflow_run_id"])),
+                material_title=material_titles.get(str(row["workflow_run_id"])),
             )
             for row in rows
         ],
@@ -161,27 +169,71 @@ async def _task_stats(
     return {str(row.workflow_run_id): (int(row.completed), int(row.supported)) for row in rows}
 
 
-async def _matched_versions(connection: AsyncConnection, run_ids: list[str]) -> dict[str, str]:
+async def _history_materials(
+    connection: AsyncConnection, learner_id: str, run_ids: list[str]
+) -> tuple[dict[str, str], dict[str, str | None]]:
     if not run_ids:
-        return {}
+        return {}, {}
+    refs = tables.run_task_refs
+    assignments = tables.task_material_assignments
+    materials = tables.personalized_training_materials
+    read_version = sa.func.coalesce(assignments.c.content_version_id, refs.c.content_version_id)
     rows = (
         await connection.execute(
             sa.select(
-                tables.run_task_refs.c.workflow_run_id,
-                tables.run_task_refs.c.content_version_id,
+                refs.c.workflow_run_id,
+                refs.c.content_version_id,
+                read_version.label("read_version"),
+                materials.c.title,
+            )
+            .select_from(
+                refs.outerjoin(assignments, assignments.c.task_id == refs.c.task_id).outerjoin(
+                    materials,
+                    sa.and_(
+                        materials.c.material_id == read_version,
+                        materials.c.learner_id == learner_id,
+                    ),
+                )
             )
             .where(
-                tables.run_task_refs.c.workflow_run_id.in_(run_ids),
-                tables.run_task_refs.c.role.in_(
+                refs.c.workflow_run_id.in_(run_ids),
+                refs.c.role.in_(
                     stage.value
                     for stage in RunStage
                     if stage.learner_stage is RunStage.MATCHED_READING
                 ),
             )
-            .order_by(tables.run_task_refs.c.assigned_at)
+            .order_by(refs.c.assigned_at, refs.c.role, assignments.c.ordinal)
         )
     ).all()
-    return {str(row.workflow_run_id): str(row.content_version_id) for row in rows}
+    # A reading task can switch passages. Display the final assignment while retaining its match ID.
+    latest = {str(row.workflow_run_id): row for row in rows}
+    titles = {row.read_version: row.title for row in latest.values()}
+    catalog_versions = {
+        version
+        for version, title in titles.items()
+        if title is None and not is_personalized_content(version)
+    }
+    if catalog_versions:
+        titles.update(await asyncio.to_thread(_catalog_titles, catalog_versions))
+    return (
+        {run_id: row.content_version_id for run_id, row in latest.items()},
+        {run_id: titles[row.read_version] for run_id, row in latest.items()},
+    )
+
+
+def _catalog_titles(versions: set[str]) -> dict[str, str]:
+    catalog = LocalContentCatalog()
+    titles: dict[str, str] = {}
+    for version in versions:
+        try:
+            title = catalog.learner_item(version).get("title")
+        except DomainError:
+            # A retired passage still has a valid history entry.
+            continue
+        if isinstance(title, str):
+            titles[version] = title
+    return titles
 
 
 async def _all_task_stats(connection: AsyncConnection, learner_id: str) -> tuple[int, int, int]:

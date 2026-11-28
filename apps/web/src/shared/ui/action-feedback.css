@@ -28,3 +28,37 @@
     animation: none;
   }
 }
+.ai-elapsed {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ai-skeleton {
+  display: grid;
+  align-self: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 34rem;
+  gap: 0.55rem;
+  padding-block: 0.35rem;
+}
+
+.ai-skeleton[data-ai-skeleton="line"] {
+  max-inline-size: 12rem;
+}
+
+.ai-skeleton > span {
+  display: block;
+  block-size: 0.65rem;
+  border-radius: 999px;
+  background: var(--theme-line);
+}
+
+.ai-skeleton > span:nth-child(2) {
+  inline-size: 82%;
+}
+
+.ai-skeleton > span:nth-child(3) {
+  inline-size: 59%;
+}

@@ -16,6 +16,9 @@ import "../src/shared/ui/learning-skill-guide.css";
 import "../src/shared/ui/action-feedback.css";
 import "../src/shared/theme/index.css";
 import "../src/shared/ui/input-focus-particles.css";
+import "../../../shared/ui/floating-field.css";
+import "../src/shared/ui/control-hint.css";
+import { ControlHintSupport } from "../src/shared/ui/control-hint";
 
 import { THEME_REGISTRY, THEME_TIERS } from "../src/shared/theme/registry";
 import { ThemeEffects } from "../src/shared/theme/theme-effects";
@@ -120,6 +123,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         {children}
         <ThemeEffects />
         <InputFocusParticles />
+        <ControlHintSupport />
       </body>
     </html>
   );

@@ -1,0 +1,164 @@
+/* The middle column measures the actual caption. The two top corners stop on
+   either side of it, so the notch stays transparent on every surface. */
+.pigfive-floating-field {
+  --field-radius: .625rem;
+  --field-leading: .625rem;
+  --field-label-pad: .3rem;
+  --field-weight: 1px;
+  --field-stroke: var(--floating-accent);
+}
+
+/* Form-specific label layouts must not change the three outline segments. */
+:root .pigfive-floating-field:has(> .floating-label) {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--field-leading) fit-content(calc(100% - var(--field-leading) - 1rem)) minmax(var(--field-radius), 1fr);
+  grid-template-rows: .55rem auto;
+  min-inline-size: 0;
+  gap: 0;
+}
+
+.pigfive-floating-field > :is(input, textarea) {
+  grid-area: 2 / 1 / 3 / -1;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  /* The outline replaces the different native borders supplied by the themes. */
+  border: var(--field-weight) solid var(--field-stroke) !important;
+  border-block-start-color: transparent !important;
+  border-radius: var(--field-radius) !important;
+  padding-inline: calc(var(--field-leading) + var(--field-label-pad) - var(--field-weight)) !important;
+}
+
+.pigfive-floating-field > input:not([type="file"]) {
+  min-block-size: 3rem;
+}
+
+.pigfive-floating-field:has(> svg) {
+  --field-leading: 2.25rem;
+}
+
+.pigfive-floating-field > svg {
+  position: absolute;
+  z-index: 1;
+  grid-area: 2 / 1;
+  align-self: center;
+  inset-inline-start: .85rem;
+  color: var(--floating-ink);
+  pointer-events: none;
+}
+
+/* This transparent border also keeps scrolling text below the caption. */
+.pigfive-floating-field > textarea {
+  border-block-start-width: .6rem !important;
+  padding-block-start: .25rem;
+  background-clip: border-box;
+}
+
+.pigfive-floating-field::before,
+.pigfive-floating-field::after {
+  content: "";
+  z-index: 1;
+  grid-row: 2;
+  align-self: start;
+  box-sizing: border-box;
+  block-size: var(--field-radius);
+  border-block-start: var(--field-weight) solid var(--field-stroke);
+  pointer-events: none;
+}
+
+.pigfive-floating-field::before {
+  grid-column: 1;
+  border-inline-start: var(--field-weight) solid var(--field-stroke);
+  border-start-start-radius: var(--field-radius);
+}
+
+.pigfive-floating-field::after {
+  grid-column: 3;
+  border-inline-end: var(--field-weight) solid var(--field-stroke);
+  border-start-end-radius: var(--field-radius);
+}
+
+.pigfive-floating-field > .floating-label {
+  position: relative;
+  z-index: 1;
+  grid-area: 2 / 2;
+  align-self: start;
+  inset-block-start: 0;
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline: var(--field-label-pad);
+  overflow: hidden;
+  color: var(--field-stroke);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
+  transform-origin: left center;
+  cursor: text;
+}
+
+.pigfive-floating-field:has(> :where(:placeholder-shown:not(:focus, :is(:autofill, :-webkit-autofill)))) {
+  --field-stroke: var(--floating-line);
+
+  &::before {
+    grid-column: 1 / -1;
+    border-inline-end: var(--field-weight) solid var(--field-stroke);
+    border-start-end-radius: var(--field-radius);
+  }
+
+  & > .floating-label {
+    inset-block-start: 50%;
+    color: var(--floating-ink);
+    transform: translateY(-50%) scale(1.12);
+    pointer-events: none;
+  }
+
+  &:has(> textarea) > .floating-label {
+    inset-block-start: .85rem;
+    transform: scale(1.12);
+  }
+}
+
+.pigfive-floating-field:focus-within {
+  --field-weight: 2px;
+}
+
+@media (min-resolution: 2dppx) {
+  .pigfive-floating-field:focus-within {
+    --field-weight: 1.5px;
+  }
+}
+
+.pigfive-floating-field:has(> [aria-invalid="true"]) {
+  --field-stroke: var(--floating-error);
+}
+
+.pigfive-floating-field > :is(input, textarea):focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.pigfive-floating-field > :is(input, textarea):placeholder-shown:not(:focus)::placeholder {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .pigfive-floating-field > .floating-label {
+    transition: transform 160ms ease-out, inset-block-start 160ms ease-out, color 160ms ease-out;
+  }
+
+  :root:not([data-motion="reduced"]) .pigfive-floating-field > :is(input, textarea):focus::placeholder {
+    transition: opacity 80ms ease-out 80ms;
+  }
+}
+
+@media (forced-colors: active) {
+  .pigfive-floating-field:focus-within {
+    --field-stroke: Highlight;
+  }
+}

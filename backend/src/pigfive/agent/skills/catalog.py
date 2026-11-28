@@ -97,6 +97,7 @@ class LearningSkillContext(BaseModel):
     highest_hint_level: int = Field(default=0, ge=0, le=4)
     annotation_guidance_requested: bool = False
     intensive_reading_requested: bool = False
+    word_analysis_requested: bool = False
 
 
 @dataclass(frozen=True)
@@ -412,6 +413,8 @@ def _recommendation(context: LearningSkillContext) -> tuple[str, str] | None:
             return "reading.sentence_skeleton", "intensive_reading_attempt_available"
         if context.annotation_guidance_requested:
             return "reading.annotation_guidance", "learner_requests_annotation_guidance"
+        if context.word_analysis_requested:
+            return "reading.word_analysis", "word_selected_for_analysis"
         if {"grammar", "uncertain"} & annotations:
             return "reading.sentence_skeleton", "syntax_or_uncertainty_annotation_present"
         if "claim" in annotations and "evidence" not in annotations:

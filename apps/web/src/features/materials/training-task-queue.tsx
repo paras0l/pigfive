@@ -1,33 +1,41 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ControlHint } from "../../shared/ui/control-hint";
 
-import { BookOpenText, CaretRight, CheckCircle, Clock, GearSix, Plus, Sparkle } from "@phosphor-icons/react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+
+import { BookOpenText, CaretRight, CheckCircle, Clock, Plus, Sparkle } from "@phosphor-icons/react";
 
 import type {
   PersonalizedMaterialGenerationInput,
   PersonalizedTrainingMaterial,
 } from "../../shared/api/api";
-import type {
-  MaterialQueueActions,
-  MaterialQueueFeedback,
-  MaterialQueueLoadState,
+import { AiElapsed } from "../../shared/ui/ai-elapsed";
+import { AiSkeleton } from "../../shared/ui/ai-skeleton";
+import { WorkspaceModal } from "../reading/workspace-modal";
+import {
+  PREPARING_MATERIAL_STATUSES,
+  type MaterialQueueActions,
+  type MaterialQueueFeedback,
+  type MaterialQueueLoadState,
 } from "./use-training-material-queue";
-import { DEFAULT_IMPORT_GOAL, type useArticleImportDraft } from "./use-material-drafts";
+import { DEFAULT_IMPORT_GOAL, type useArticleImportDraft, type useMaterialGenerationDraft } from "./use-material-drafts";
 
 interface SystemTrainingTask {
   title: string;
-  description: string;
   actionLabel: string;
   statusLabel: string;
 }
 
+export type MaterialGenerationConnection = "checking" | "unavailable" | "needs-setup" | "connected";
+
 interface TrainingTaskQueueProps {
   materials: PersonalizedTrainingMaterial[];
   syncedContextCount: number;
-  obsidianConfigurationChecked: boolean;
-  obsidianConfigured: boolean;
+  obsidianConnection: MaterialGenerationConnection;
+  onRetryObsidianStatus: () => void;
   actions: MaterialQueueActions;
+  generationDraft: ReturnType<typeof useMaterialGenerationDraft>;
   importDraft: ReturnType<typeof useArticleImportDraft>;
   loadState?: MaterialQueueLoadState;
   isRefreshing?: boolean;
@@ -65,6 +73,7 @@ const IMPORTED_STATUS_LABEL: Record<PersonalizedTrainingMaterial["status"], stri
 
 const IMPORT_BODY_LIMIT = 30_000;
 const IMPORT_PARAGRAPH_LIMIT = 5_000;
+const DEFAULT_GENERATION_GOAL = "巩固阅读理解";
 
 function importBodyError(content: string): string | null {
   if (!content.trim()) return "请输入文章正文，或选择一个文本文件。";
@@ -123,6 +132,7 @@ function MaterialActionResult({
       <p className="action-feedback-status" role="status">
         {message}
       </p>
+      {feedback?.status === "submitting" ? <AiSkeleton variant="line" /> : null}
       {materialId && title ? (
         <button
           type="button"
@@ -150,9 +160,10 @@ function shortDate(value: string): string {
 export function TrainingTaskQueue({
   materials,
   syncedContextCount,
-  obsidianConfigurationChecked,
-  obsidianConfigured,
+  obsidianConnection,
+  onRetryObsidianStatus,
   actions,
+  generationDraft,
   importDraft,
   loadState = "ready",
   isRefreshing = false,
@@ -163,8 +174,11 @@ export function TrainingTaskQueue({
   onOpenSystemTask,
   onOpenMaterial,
 }: TrainingTaskQueueProps) {
-  const [goal, setGoal] = useState("");
-  const [kinds, setKinds] = useState<PersonalizedMaterialGenerationInput["kinds"]>([]);
+  const {
+    goal: [goal, setGoal],
+    kinds: [kinds, setKinds],
+  } = generationDraft;
+  const [generationDialogOpen, setGenerationDialogOpen] = useState(false);
   const {
     disclosure: [importOpen, setImportOpen],
     title: [importTitle, setImportTitle],
@@ -185,6 +199,11 @@ export function TrainingTaskQueue({
   const generationPending =
     actions.feedback.generate?.status === "submitting" ||
     actions.feedback.import?.status === "submitting";
+  const generationDisabled = generationPending || obsidianConnection === "checking";
+  const needsSetup = obsidianConnection === "needs-setup";
+  const connectionActionLabel = obsidianConnection === "checking"
+    ? "正在检查 Obsidian 连接…"
+    : obsidianConnection === "unavailable" ? "重试检查 Obsidian 连接" : null;
   const materialTitles = new Map(materials.map((material) => [material.material_id, material.title]));
   const announcedCards = new Set(
     Object.values(actions.feedback).flatMap((feedback) =>
@@ -192,6 +211,30 @@ export function TrainingTaskQueue({
     ),
   );
   useEffect(() => () => window.clearTimeout(highlightTimeout.current), []);
+
+  function openGenerationDialog() {
+    if (generationDisabled) return;
+    if (obsidianConnection === "unavailable") onRetryObsidianStatus();
+    else setGenerationDialogOpen(true);
+  }
+
+  function submitGeneration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (generationDisabled) return;
+    if (obsidianConnection === "unavailable") {
+      onRetryObsidianStatus();
+      return;
+    }
+    setGenerationDialogOpen(false);
+    if (needsSetup) {
+      onConfigureObsidian();
+      return;
+    }
+    actions.generate({
+      goal: goal.trim() || DEFAULT_GENERATION_GOAL,
+      kinds: syncedContextCount > 0 ? kinds : [],
+    });
+  }
 
   async function readArticleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -269,19 +312,17 @@ export function TrainingTaskQueue({
       <header className="training-queue-heading">
         <div>
           <h2 id="training-queue-title">阅读材料</h2>
-          <p>选一篇推荐文章，生成新材料，或导入想读的英文文章。</p>
         </div>
         <div className="training-queue-generate">
           <button
             type="button"
             className="quiet-button training-queue-icon-action"
-            aria-disabled={generationPending}
-            onClick={() => {
-              if (!generationPending) actions.generate({ goal: goal.trim() || "巩固阅读理解", kinds });
-            }}
+            aria-disabled={generationDisabled}
+            aria-haspopup={connectionActionLabel ? undefined : "dialog"}
+            onClick={openGenerationDialog}
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span>由 AI 生成阅读材料</span>
+            <span>{connectionActionLabel ?? "由 AI 生成阅读材料"}</span>
           </button>
           <MaterialActionResult
             feedback={actions.feedback.generate}
@@ -292,56 +333,71 @@ export function TrainingTaskQueue({
         </div>
       </header>
 
-      <details className="personalized-generation-options">
-        <summary className="training-queue-icon-action">
-          <CaretRight size={14} weight="bold" aria-hidden="true" />
-          <span>定制本次材料</span>
-        </summary>
-        <label>
-          <span>想练习的内容（可选）</span>
-          <input
-            value={goal}
-            maxLength={240}
-            onChange={(event) => setGoal(event.target.value)}
-            placeholder="例如：巩固让步结构，并练习主旨判断"
-          />
-        </label>
-        {syncedContextCount > 0 ? (
-          <fieldset>
-            <legend>优先参考的笔记类型</legend>
-            {(
-              [
-                ["vocabulary", "词汇"],
-                ["grammar", "语法"],
-                ["reading_skill", "阅读"],
-                ["writing_expression", "写作句式"],
-              ] as const
-            ).map(([kind, label]) => (
-              <label key={kind}>
+      {generationDialogOpen ? (
+        <WorkspaceModal
+          className="material-generation-dialog"
+          data-ui-anchor="modal"
+          aria-labelledby="material-generation-title"
+          aria-describedby={needsSetup ? "material-connection-help" : undefined}
+          onDismiss={() => setGenerationDialogOpen(false)}
+        >
+          <h2 id="material-generation-title">生成阅读材料</h2>
+          <form onSubmit={submitGeneration}>
+            <div className="material-generation-goal">
+              <label className="pigfive-floating-field" htmlFor="material-generation-goal">
+                <span className="floating-label">练习目标（可选）</span>
                 <input
-                  type="checkbox"
-                  checked={kinds.includes(kind)}
-                  onChange={() => toggleKind(kind)}
+                  id="material-generation-goal"
+                  value={goal}
+                  maxLength={240}
+                  aria-describedby="material-goal-help"
+                  onChange={(event) => setGoal(event.target.value)}
+                  placeholder="例如：巩固让步结构，并练习主旨判断"
                 />
-                {label}
               </label>
-            ))}
-          </fieldset>
-        ) : null}
-      </details>
+              <ControlHint id="material-goal-help" htmlFor="material-generation-goal">
+                {`留空时按「${DEFAULT_GENERATION_GOAL}」生成文章和练习题。`}
+              </ControlHint>
+            </div>
+            {syncedContextCount > 0 ? (
+              <fieldset aria-describedby="material-notes-help">
+                <legend>参考的 Obsidian 笔记类型（可多选）</legend>
+                <div className="material-note-types">
+                  {([
+                    ["vocabulary", "词汇"], ["grammar", "语法"],
+                    ["reading_skill", "阅读"], ["writing_expression", "写作句式"],
+                  ] as const).map(([kind, label]) => (
+                    <label key={kind}>
+                      <input type="checkbox" checked={kinds.includes(kind)} onChange={() => toggleKind(kind)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <p id="material-notes-help">默认从所有类型中查找相关笔记，勾选后只参考所选类型。</p>
+              </fieldset>
+            ) : !needsSetup ? <p>同步 Obsidian 笔记后，可在这里选择要参考的笔记类型。</p> : null}
+            {needsSetup ? <p id="material-connection-help">请先连接 Obsidian 同步插件。返回后可继续使用已填的练习目标。</p> : null}
+            <div className="training-queue-dialog-actions">
+              <button type="button" className="quiet-button" onClick={() => setGenerationDialogOpen(false)}>取消</button>
+              <button type="submit" className="primary-button strong-action" aria-disabled={generationDisabled}>
+                {connectionActionLabel ?? (needsSetup ? "去配置 Obsidian" : "开始生成")}
+              </button>
+            </div>
+          </form>
+        </WorkspaceModal>
+      ) : null}
 
       <details
         className="personalized-generation-options imported-article-options"
         open={importOpen}
         onToggle={(event) => setImportOpen(event.currentTarget.open)}
       >
-        <summary className="training-queue-icon-action">
-          <CaretRight size={14} weight="bold" aria-hidden="true" />
+        <summary id="article-import-trigger" className="training-queue-icon-action" aria-describedby="article-import-hint">
+          <CaretRight size="1em" weight="bold" aria-hidden="true" />
           <span>导入已有文章</span>
         </summary>
-        <p>用你的英文原文生成练习题和标注。材料通过质量审核后即可训练。</p>
-        <label>
-          <span>选择文本文件（可选）</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">选择文本文件（可选）</span>
           <input
             type="file"
             accept=".txt,.md,text/plain,text/markdown"
@@ -349,8 +405,8 @@ export function TrainingTaskQueue({
           />
         </label>
         <p className="action-feedback-status" role="status">{fileFeedback}</p>
-        <label>
-          <span>文章标题</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">文章标题</span>
           <input
             ref={importTitleRef}
             value={importTitle}
@@ -368,8 +424,8 @@ export function TrainingTaskQueue({
           />
         </label>
         {importErrors.title ? <p id="article-title-error" className="import-field-error" role="alert">{importErrors.title}</p> : null}
-        <label>
-          <span>文章正文</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">文章正文</span>
           <textarea
             ref={importBodyRef}
             value={importContent}
@@ -393,8 +449,8 @@ export function TrainingTaskQueue({
         </label>
         <p id="article-body-help">用空行分成 3–6 段，每段最多 5,000 字符。</p>
         {importErrors.content ? <p id="article-body-error" className="import-field-error" role="alert">{importErrors.content}</p> : null}
-        <label>
-          <span>想练习的内容（可选）</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">想练习的内容（可选）</span>
           <input
             value={importGoal}
             maxLength={240}
@@ -421,17 +477,7 @@ export function TrainingTaskQueue({
           onView={viewMaterial}
         />
       </details>
-
-      {obsidianConfigurationChecked && !obsidianConfigured ? (
-        <button
-          type="button"
-          className="quiet-button training-queue-icon-action training-queue-obsidian"
-          onClick={onConfigureObsidian}
-        >
-          <GearSix size={16} aria-hidden="true" />
-          <span>去配置 Obsidian</span>
-        </button>
-      ) : null}
+      <ControlHint id="article-import-hint" htmlFor="article-import-trigger">用你的英文原文生成练习题和标注。材料通过质量审核后即可训练。</ControlHint>
 
       <div className="training-queue-list">
         <article className="training-queue-item system-task">
@@ -441,7 +487,6 @@ export function TrainingTaskQueue({
           <div>
             <span className="training-task-status">{systemTask.statusLabel}</span>
             <h3>{systemTask.title}</h3>
-            <p>{systemTask.description}</p>
           </div>
           <button type="button" className="primary-button" aria-disabled={systemPending} onClick={() => {
             if (!systemPending) onOpenSystemTask();
@@ -498,6 +543,8 @@ export function TrainingTaskQueue({
                     : ""}{" "}
                   · {shortDate(material.created_at)}
                 </p>
+                {PREPARING_MATERIAL_STATUSES.has(material.status) ? <AiSkeleton variant="line" /> : null}
+                <AiElapsed milliseconds={material.generation_elapsed_ms} label="准备耗时" />
                 {material.failure_reason && failed ? (
                   <p className="training-task-failure-reason">
                     <strong>未通过原因：</strong>

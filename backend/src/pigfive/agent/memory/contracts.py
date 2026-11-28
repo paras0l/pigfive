@@ -25,6 +25,7 @@ class MemoryQuery(BaseModel):
 
     text: str = Field(default="", max_length=1000)
     kinds: frozenset[str] = Field(default_factory=frozenset)
+    preferred_construction: str | None = None
     recently_used_memory_ids: frozenset[str] = Field(default_factory=frozenset)
     limit: int = Field(default=6, ge=1, le=20)
 

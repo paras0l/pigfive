@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from pigfive.agent.language.sentence_component_quality import (
     ComponentMapStatus,
     assess_sentence_component_map,
+    component_map_requirements,
+    infer_missing_clause_connectors,
 )
 
 
@@ -21,10 +23,10 @@ SENTENCE = (
 )
 
 
-def candidate(role: str, quote: str, *, occurrence: int = 0) -> Candidate:
+def candidate(role: str, quote: str, *, occurrence: int = 0, text: str = SENTENCE) -> Candidate:
     start = -1
     for _index in range(occurrence + 1):
-        start = SENTENCE.index(quote, start + 1)
+        start = text.index(quote, start + 1)
     return Candidate(role, start, start + len(quote), quote)
 
 
@@ -45,17 +47,13 @@ def complete_candidates() -> list[Candidate]:
 
 
 def test_complete_multi_clause_map_is_accepted_deterministically() -> None:
-    expected = assess_sentence_component_map(
-        SENTENCE, complete_candidates(), require_complete=True
-    )
+    expected = assess_sentence_component_map(SENTENCE, complete_candidates(), require_complete=True)
 
     assert expected.status is ComponentMapStatus.COMPLETE
     assert len(expected.components) == 11
     for _ in range(20):
         assert (
-            assess_sentence_component_map(
-                SENTENCE, complete_candidates(), require_complete=True
-            )
+            assess_sentence_component_map(SENTENCE, complete_candidates(), require_complete=True)
             == expected
         )
 
@@ -102,9 +100,62 @@ def test_coordinated_noun_list_does_not_trigger_a_false_clause_degradation() -> 
         Candidate("predicate", 5, 11, "booked"),
     ]
 
-    assessment = assess_sentence_component_map(
-        sentence, candidates, require_complete=True
-    )
+    assessment = assess_sentence_component_map(sentence, candidates, require_complete=True)
 
     assert assessment.status is ComponentMapStatus.COMPLETE
     assert assessment.reason_codes == ()
+
+
+def test_oxford_coordination_inside_an_anchored_object_is_a_phrase() -> None:
+    sentence = "They rented quiet desks, study areas, and small meeting rooms."
+    candidates = [
+        candidate("subject", "They", text=sentence),
+        candidate("predicate", "rented", text=sentence),
+        candidate("object", "quiet desks, study areas, and small meeting rooms", text=sentence),
+    ]
+
+    result = assess_sentence_component_map(sentence, candidates, require_complete=True)
+
+    assert result.status is ComponentMapStatus.COMPLETE
+    assert not infer_missing_clause_connectors(sentence, candidates)
+
+
+def test_introductory_marker_is_excluded_and_both_conditional_clauses_are_checked() -> None:
+    sentence = "In practice, if readers slow down, they notice errors."
+    candidates = [
+        candidate("adverbial", "In practice", text=sentence),
+        candidate("connector", "if", text=sentence),
+        candidate("subject", "readers", text=sentence),
+        candidate("predicate", "slow down", text=sentence),
+        candidate("subject", "they", text=sentence),
+        candidate("predicate", "notice", text=sentence),
+    ]
+
+    clauses, _ = component_map_requirements(sentence)
+
+    assert [sentence[clause.start : clause.end] for clause in clauses] == [
+        "readers slow down",
+        "they notice errors",
+    ]
+    assert (
+        assess_sentence_component_map(sentence, candidates, require_complete=True).status
+        is ComponentMapStatus.COMPLETE
+    )
+    assert assess_sentence_component_map(
+        sentence, candidates[:-1], require_complete=True
+    ).reason_codes == ("clause_predicate_missing:1",)
+
+
+def test_exact_connector_is_inferred_only_between_anchored_clause_cores() -> None:
+    candidates = complete_candidates()
+    and_connector = candidates[4]
+    missing_and = [item for item in candidates if item != and_connector]
+
+    assert [item.text for item in infer_missing_clause_connectors(SENTENCE, missing_and)] == [
+        "and",
+    ]
+    assert not infer_missing_clause_connectors(
+        SENTENCE, [item for item in missing_and if item.text_quote != "disappeared"]
+    )
+    overlapping = [*missing_and, candidate("adverbial", "minutes, and a reservation")]
+    assert not infer_missing_clause_connectors(SENTENCE, overlapping)

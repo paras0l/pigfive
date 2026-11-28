@@ -1,0 +1,1024 @@
+{
+  "material": {
+    "material_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+    "title": "The Quiet Shopkeeper",
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "requested_goal": "巩固阅读理解",
+    "requested_kinds": [],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_d0ba579d6d4517833821cbdb16f196687d891311",
+      "passage_ca1e98a28c81ac4861de27839a09bad012bfae6a",
+      "passage_c2e9207555d27fea3614b142c0e971e4094252d7",
+      "passage_b2fdbc93ba11faf93c701b7038b4cb3cdd5b053b",
+      "passage_9efabb3372e0507efeaccedd7a607bf0c58609e4",
+      "passage_96580c5487c9974074691c9d5f2e6cc3033dbc22"
+    ],
+    "generation_attempt_count": 2,
+    "generation_error_code": null,
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_f8222dcd0af643be893f10d7ef693e03",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 18:23:22.512050+00:00",
+    "updated_at": "2026-11-27 18:30:12.653403+00:00",
+    "paragraphs": [
+      "In the small town, every shop had its own rhythm. The baker opened early while the postmaster closed just after noon. Though many customers preferred the morning light, they often returned in the late afternoon.",
+      "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil. He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore. The town needed someone who understood both the mechanics and the stories behind each item.",
+      "A young girl once asked him to repair her favorite pencil sharpener. She described the jammed gears with great detail, though she still needed help turning the handle herself. Mr. Henderson watched patiently until she learned the motion on her own.",
+      "Later that day, a father arrived with a heavy suitcase and two children. His shift ended at seven, yet he managed to catch the bus home after collecting his daughter. He rarely stayed longer than twenty minutes under the new timetable rules.",
+      "Mr. Henderson noticed this pattern and adjusted his opening hours slightly. Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+    ],
+    "question_bank": [
+      {
+        "hints": {
+          "h1": "Look for the sentence that contrasts customer preference with their actual return time.",
+          "h2": "Identify the specific group of people mentioned as preferring morning light.",
+          "h3": "Find the phrase indicating when they actually returned to the shop.",
+          "h4": "Check which option correctly summarizes this contrast without adding outside information."
+        },
+        "prompt": "How does the first paragraph set up the contrast between customer preferences and shopkeeper actions?",
+        "options": [
+          {
+            "text": "It states that most customers prefer morning light but often return in the late afternoon.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "It mentions that the baker opens early while the postmaster closes just after noon.",
+            "option_id": "B",
+            "error_mechanism": "irrelevant_detail"
+          },
+          {
+            "text": "It describes how Mr. Henderson rarely works on his own account anymore.",
+            "option_id": "C",
+            "error_mechanism": "wrong_subject"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_01",
+          "content_hash": "572d5ce1e1fab911730e62ff1568be5a5e611ffd274fc03c8a3f88f66aae6db6",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_f8222dcd0af643be893f10d7ef693e03",
+          "generation_inputs_hash": "8800ab4efc3c740559636aeddbf74a18a65a298420e7f028a5e2d8994b7ad368",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_01",
+        "reveal_gate": "after_independent_output",
+        "question_type": "main_idea",
+        "correct_answer": "A",
+        "difficulty_tier": "standard",
+        "minimum_evidence": {
+          "end": 211,
+          "start": 118,
+          "text_hash": "0720d349cd6133e19f8400ce2d406e9c0be16a4e748018400eb118bacba0e0fc",
+          "text_quote": "Though many customers preferred the morning light, they often returned in the late afternoon.",
+          "paragraph_id": "personalized_p_01"
+        },
+        "public_explanation": "The correct answer is A because it directly reflects the content of the first paragraph, which contrasts customers' preference for morning light with their frequent late afternoon returns. Options B and C refer to details about other shopkeepers or Mr. Henderson's work habits found in different paragraphs.",
+        "reading_artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article",
+        "common_error_candidates": [
+          "irrelevant_detail",
+          "wrong_subject"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Locate the beginning of the second paragraph.",
+          "h2": "Identify the subject introduced in the very first sentence of that paragraph.",
+          "h3": "Select the option that matches this introductory sentence exactly.",
+          "h4": "Ensure you do not confuse this with the description of his skills found in the next sentence."
+        },
+        "prompt": "What is the first sentence of the second paragraph describing?",
+        "options": [
+          {
+            "text": "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.",
+            "option_id": "B",
+            "error_mechanism": "wrong_paragraph"
+          },
+          {
+            "text": "A young girl once asked him to repair her favorite pencil sharpener.",
+            "option_id": "C",
+            "error_mechanism": "wrong_paragraph"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_02",
+          "content_hash": "9427250f9131a4517c57729c8e68cdbe78104bc1a6518e88a7e7907cca47ea9b",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_f8222dcd0af643be893f10d7ef693e03",
+          "generation_inputs_hash": "fb1029a6fb7da349ade63c89698781a0d514a1c523d364519b8893888f5ca48a",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_02",
+        "reveal_gate": "after_independent_output",
+        "question_type": "detail_comprehension",
+        "correct_answer": "A",
+        "difficulty_tier": "foundation",
+        "minimum_evidence": {
+          "end": 71,
+          "start": 0,
+          "text_hash": "34e0431cbdc750933d4dfaac7eb53224f1d1740e129b3bc19b229bd3cbe83047",
+          "text_quote": "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.",
+          "paragraph_id": "personalized_p_02"
+        },
+        "public_explanation": "The correct answer is A because it is verbatim the first sentence of the second paragraph. Options B and C are sentences from subsequent parts of the same paragraph or the third paragraph, respectively.",
+        "reading_artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article",
+        "common_error_candidates": [
+          "wrong_paragraph",
+          "wrong_paragraph"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Focus on the clause introduced by 'Although' or 'Though' in the last paragraph.",
+          "h2": "Identify the outcome mentioned after the contrast regarding customer access.",
+          "h3": "Determine what action Mr. Henderson took to ensure availability for specific customers.",
+          "h4": "Eliminate options that contradict the explicit statement about the shop remaining open."
+        },
+        "prompt": "What can be inferred about Mr. Henderson's attitude towards customers who truly needed help?",
+        "options": [
+          {
+            "text": "He adjusted his opening hours so the shop remained open for those who truly needed it.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "He decided to close the shop earlier than before based on the new timetable rules.",
+            "option_id": "B",
+            "error_mechanism": "misinterpretation"
+          },
+          {
+            "text": "He stopped accepting any repairs because he rarely worked on his own account anymore.",
+            "option_id": "C",
+            "error_mechanism": "overgeneralization"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_03",
+          "content_hash": "0a7b4e27f38543b71e594e5f1fa367ea4cb4d7b66328b040351361abe7138344",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_f8222dcd0af643be893f10d7ef693e03",
+          "generation_inputs_hash": "813fe880ba4e231144bbd4d8cd8fe9de4bbc09c41d8ca3f335b99af6162ac1e9",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_f8222dcd0af643be893f10d7ef693e03_question_03",
+        "reveal_gate": "after_independent_output",
+        "question_type": "inference",
+        "correct_answer": "A",
+        "difficulty_tier": "advanced",
+        "minimum_evidence": {
+          "end": 207,
+          "start": 76,
+          "text_hash": "b36b0452d1521001a7cb3367040912e2b82b041c8e76f1aa60159b1fccd3a765",
+          "text_quote": "Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it.",
+          "paragraph_id": "personalized_p_05"
+        },
+        "public_explanation": "The correct answer is A because it accurately infers Mr. Henderson's action based on the final sentence, which states the shop remained open despite changes in customer timing. Option B incorrectly suggests he closed earlier, and Option C contradicts the implication that he still served those who needed him.",
+        "reading_artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article",
+        "common_error_candidates": [
+          "misinterpretation",
+          "overgeneralization"
+        ],
+        "acceptable_alternative_evidence": []
+      }
+    ],
+    "grammar_annotations": [
+      {
+        "hint": "Use the surrounding clause to restore the wording from the source article.",
+        "prompt": "What relation or function does 'although' express in this sentence?",
+        "review": {
+          "reviewed_at": "2026-11-27T18:30:12.653403+00:00",
+          "reviewer_id": "personalized_content_review_agent"
+        },
+        "options": [
+          {
+            "text": "It concedes a fact before asserting a counter-expectation.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "It presents a cause or reason for the main proposition.",
+            "option_id": "B",
+            "error_mechanism": null
+          },
+          {
+            "text": "It locates one event relative to another time or event.",
+            "option_id": "C",
+            "error_mechanism": null
+          },
+          {
+            "text": "It sets the condition under which the main proposition holds.",
+            "option_id": "D",
+            "error_mechanism": null
+          }
+        ],
+        "analysis": {
+          "use": "Manages counter-expectation and supports a concede-then-assert discourse move.",
+          "form": "although + finite subordinate clause, linked to a distinct main clause",
+          "span": {
+            "end": 181,
+            "start": 72,
+            "source_id": "personalized_p_02",
+            "text_quote": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.",
+            "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+          },
+          "status": "resolved",
+          "meaning": "Acknowledges a fact while asserting a conclusion that runs against an expectation.",
+          "artifact": {
+            "version": 1,
+            "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_grammar_01",
+            "content_hash": "c00e14205dd07da4a53cb27f85c5430e8fc7f804d75d957e50ac28f232c8bfef",
+            "source_spans": [
+              {
+                "end": 181,
+                "start": 72,
+                "source_id": "personalized_p_02",
+                "text_quote": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.",
+                "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+              }
+            ],
+            "artifact_type": "grammar_annotation",
+            "quality_status": "not_evaluated",
+            "producer_version": "personalized-assessment-v1",
+            "quality_report_ids": [],
+            "objective_bundle_id": "objective_training_material_f8222dcd0af643be893f10d7ef693e03",
+            "generation_inputs_hash": "e195a79055d558ed0c85cf4c31778d43e6f98ff566c3d0865d485398840b1535",
+            "supersedes_artifact_id": null
+          },
+          "parser_id": "personalized_content_review_agent",
+          "confidence": 0.9,
+          "role_spans": [
+            {
+              "role": "concessive_clause",
+              "span": {
+                "end": 126,
+                "start": 72,
+                "source_id": "personalized_p_02",
+                "text_quote": "He could fix any broken tool or mend a torn book cover",
+                "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+              }
+            },
+            {
+              "role": "main_clause",
+              "span": {
+                "end": 181,
+                "start": 128,
+                "source_id": "personalized_p_02",
+                "text_quote": "although he rarely worked on his own account anymore.",
+                "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+              }
+            }
+          ],
+          "explanation": "This span occurs verbatim in the article and is reviewed in its original sentence context.",
+          "alternatives": [],
+          "target_facets": [
+            "meaning"
+          ],
+          "parser_version": "prompt_content_judge_v3",
+          "construction_id": "clause.adverbial.concession.although.v1",
+          "parser_evidence": [
+            "advcl + mark(although)",
+            "root main clause with finite concessive dependent"
+          ],
+          "construction_version": 1
+        },
+        "task_kind": "relation_choice",
+        "error_type": "source_text_structure",
+        "challenge_id": "training_material_f8222dcd0af643be893f10d7ef693e03_grammar_01",
+        "correct_text": "although",
+        "paragraph_id": "personalized_p_02",
+        "tested_facet": "meaning",
+        "incorrect_text": "although",
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "expected_answer": "A",
+        "construction_version": 1,
+        "selection_reason_codes": [
+          "catalog_priority_without_existing_evidence"
+        ]
+      }
+    ],
+    "quality_reports": [
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article_structure_v2",
+        "confidence": 1.0,
+        "issue_code": null,
+        "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article",
+        "repair_scope": [],
+        "validator_id": "personalized_package_deterministic_gate",
+        "evidence_refs": [],
+        "validator_version": "v2"
+      },
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article_review_agent_r1_v1",
+        "confidence": 0.9,
+        "issue_code": null,
+        "artifact_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article",
+        "repair_scope": [],
+        "validator_id": "personalized_content_review_agent",
+        "evidence_refs": [],
+        "validator_version": "prompt_content_judge_v3"
+      }
+    ]
+  },
+  "view": {
+    "material_id": "training_material_f8222dcd0af643be893f10d7ef693e03",
+    "title": "The Quiet Shopkeeper",
+    "paragraphs": [
+      "In the small town, every shop had its own rhythm. The baker opened early while the postmaster closed just after noon. Though many customers preferred the morning light, they often returned in the late afternoon.",
+      "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil. He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore. The town needed someone who understood both the mechanics and the stories behind each item.",
+      "A young girl once asked him to repair her favorite pencil sharpener. She described the jammed gears with great detail, though she still needed help turning the handle herself. Mr. Henderson watched patiently until she learned the motion on her own.",
+      "Later that day, a father arrived with a heavy suitcase and two children. His shift ended at seven, yet he managed to catch the bus home after collecting his daughter. He rarely stayed longer than twenty minutes under the new timetable rules.",
+      "Mr. Henderson noticed this pattern and adjusted his opening hours slightly. Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+    ],
+    "focus_points": [
+      "使用 Although 引导让步状语从句，表达转折关系",
+      "通过上下文理解词汇含义，如'jam', 'mechanics', 'timetable'",
+      "从具体事例中推断人物性格与行为动机",
+      "注意时间状语对情节发展的影响",
+      "保持句子结构清晰，避免过度复杂化"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": true,
+    "start_block_reason": null,
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "failure_reason": null,
+    "generation_elapsed_ms": 410141,
+    "started_at": null,
+    "completed_at": "2026-11-27T18:30:12.653403Z",
+    "created_at": "2026-11-27T18:23:22.512050Z",
+    "updated_at": "2026-11-27T18:30:12.653403Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:23:22.512050+00:00",
+      "detail": {
+        "requested_kinds": [],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:23:22.814799+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "reading_candidate_retried",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:23:47.848614+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "personalized_article_grammar_target_not_unique"
+      }
+    },
+    {
+      "event_type": "generation_retry_scheduled",
+      "stage": "requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:24:15.077838+00:00",
+      "detail": {
+        "diagnostic": "personalized_article_grammar_target_not_unique:clause.adverbial.concession.although.v1",
+        "error_code": "ValueError:personalized_article_grammar_target_not_unique:clause.adverbial.concession.altho",
+        "failed_node": "article",
+        "reason_code": "personalized_article_grammar_target_not_unique",
+        "runtime_kind": "langgraph",
+        "recovery_mode": "automatic_checkpoint_resume"
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 18:24:45.122360+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "checkpoint_resume_started",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:24:45.218175+00:00",
+      "detail": {
+        "failed_node": "article",
+        "recovery_mode": "checkpoint_resume"
+      }
+    },
+    {
+      "event_type": "reading_candidate_retried",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:25:04.472891+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "personalized_article_grammar_target_not_unique"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:26:49.642381+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:29:46.066648+00:00",
+      "detail": {
+        "revision": 1,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations"
+        ],
+        "article_content_hash": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:30:12.653403+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_f8222dcd0af643be893f10d7ef693e03",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article_review_agent_r0_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:30:12.653403+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "e81c839b2a3612a92851333e9bcfb1c2735b30a64b1b085d7b0c9d28e3e71f30",
+        "request_hash": "69da7140202eac08370343f50a60c6e1ec9f17d173df2adcb0ee134076fc159a",
+        "invocation_key": "33d81d8c0012913961b53948aebea4be4e76849208c03545649cabd10112cda3",
+        "graph_thread_id": "personalized-content:training_material_f8222dcd0af643be893f10d7ef693e03",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article_review_agent_r0_v1"
+      }
+    },
+    {
+      "event_type": "semantic_review_approved",
+      "stage": "ready",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:30:12.653403+00:00",
+      "detail": {
+        "reason": "The reading passage and exercises form a coherent package suitable for developing-level learners. The narrative is simple yet engaging, with clear focus points on grammar (concession clauses) and vocabulary. Questions are well-anchored to specific text segments, offering progressive hints that guide students from explicit details to inference without ambiguity.",
+        "publish_key": "publish:objective_training_material_f8222dcd0af643be893f10d7ef693e03:234886543eaada2064080aabe6453aadbe4885d0d562eff0c3c8410445a5e953",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [
+          {
+            "scope": "question_bank",
+            "attempt": 1,
+            "summary": "文章本身语言自然且事实自洽，但练习设计存在严重缺陷。第一题的题干与选项均无法从原文找到对应信息（原文未提及'final conclusion'或'central situation developed by later paragraphs'的概念），导致答案不可验证。第二题引用的引文在文中不存在，属于伪造证据。第三题虽涉及推断，但提示过于依赖对文章结构的宏观理解，而非具体的语言点验证。",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "question_bank[0].prompt: 重写题干使其基于文本事实提问，例如询问第一段如何引出后文关于 Mr. Henderson 的故事，或者询问第一段中的时间描述与后文的时间变化有何关联。",
+              "question_bank[1].evidence_quote: 修正引文以匹配原文第二段的第一句话：'Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.'，并确保问题围绕这个真实存在的句子设计。",
+              "question_bank[0].options: 修改错误选项，使其描述原文中实际存在的特征但被误解的情况，或者完全基于文本事实构建干扰项。",
+              "question_bank[2].hints: 将提示聚焦于具体的语言特征或细节对比，例如询问结尾句中的'truly needed it'与前文提到的'jammed gears'或'heavy suitcase'有何语义联系。"
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_f8222dcd0af643be893f10d7ef693e03_article_review_agent_r0_v1"
+          }
+        ],
+        "repair_attempts": 1
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "c31a57591bcd2415e877c1f0f5b44e324fe070a2338420e77998aac7801bcf9b"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "ef73c55c9c4e3f75a1fd4c95d8349f19efe6e8ded530103c1ddac62a8f426ba1"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "e81c839b2a3612a92851333e9bcfb1c2735b30a64b1b085d7b0c9d28e3e71f30"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_ca1e98a28c81ac4861de27839a09bad012bfae6a",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "原句拆解",
+      "quote": "> Although few readers stayed until nine, the final hour changed what they could do earlier in the evening.",
+      "start_offset": 321
+    },
+    {
+      "passage_id": "passage_96580c5487c9974074691c9d5f2e6cc3033dbc22",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "核对与复习",
+      "quote": "回到原文　[[R01 The Last Hour at the Library|The Last Hour at the Library]]",
+      "start_offset": 717
+    },
+    {
+      "passage_id": "passage_9efabb3372e0507efeaccedd7a607bf0c58609e4",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "英文原文",
+      "quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening. A father whose shift ended at seven could collect his daughter, choose two books and still catch the bus home. He rarely stayed longer than twenty minutes. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "start_offset": 714
+    },
+    {
+      "passage_id": "passage_b2fdbc93ba11faf93c701b7038b4cb3cdd5b053b",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "随文复习",
+      "quote": "[[G01 although 引导的让步状语从句|although 引导的让步状语从句]] · [[G02 whose 引导的所属关系定语从句|whose 引导的所属关系定语从句]]",
+      "start_offset": 2344
+    },
+    {
+      "passage_id": "passage_c2e9207555d27fea3614b142c0e971e4094252d7",
+      "source_key": "BinnAgentX/03-Reading/R18 What a Garden Name Carries.md",
+      "heading": "英文原文",
+      "quote": "One newcomer used the sketch first, the other the description. Both selected a suitable bean, although neither could pronounce the local nickname yet. For the editors this outcome suggested a practical test for the next page. A translation had to help a reader carry out a particular task. Counting pairs of matching words revealed little about what somebody might actually put into the soil.",
+      "start_offset": 1478
+    },
+    {
+      "passage_id": "passage_d0ba579d6d4517833821cbdb16f196687d891311",
+      "source_key": "BinnAgentX/01-Vocabulary/V03 修理桌上的铅笔.md",
+      "heading": "appropriate",
+      "quote": "> She could describe the symptom and ask for the appropriate replacement, although she still needed help with the repair itself.",
+      "start_offset": 1553
+    }
+  ],
+  "usage": [
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1013,
+      "output_tokens": 333,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1036,
+      "output_tokens": 328,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1013,
+      "output_tokens": 360,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1036,
+      "output_tokens": 388,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2206,
+      "output_tokens": 1197,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1712,
+      "output_tokens": 871,
+      "counting_method": "estimated"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2593,
+      "output_tokens": 1414,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1793,
+      "output_tokens": 251,
+      "counting_method": "estimated"
+    }
+  ],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "revise"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 6,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 7,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 8,
+      "updated_channels": [
+        "branch:to:publish",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 1,
+      "review": "approve"
+    },
+    {
+      "step": 9,
+      "updated_channels": [
+        "graph_version",
+        "published_content_id",
+        "workflow_status"
+      ],
+      "state": "completed",
+      "repairs": 1,
+      "review": "approve"
+    }
+  ],
+  "graph_article": {
+    "title": "The Quiet Shopkeeper",
+    "paragraphs": [
+      "In the small town, every shop had its own rhythm. The baker opened early while the postmaster closed just after noon. Though many customers preferred the morning light, they often returned in the late afternoon.",
+      "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil. He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore. The town needed someone who understood both the mechanics and the stories behind each item.",
+      "A young girl once asked him to repair her favorite pencil sharpener. She described the jammed gears with great detail, though she still needed help turning the handle herself. Mr. Henderson watched patiently until she learned the motion on her own.",
+      "Later that day, a father arrived with a heavy suitcase and two children. His shift ended at seven, yet he managed to catch the bus home after collecting his daughter. He rarely stayed longer than twenty minutes under the new timetable rules.",
+      "Mr. Henderson noticed this pattern and adjusted his opening hours slightly. Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+    ],
+    "focus_points": [
+      "使用 Although 引导让步状语从句，表达转折关系",
+      "通过上下文理解词汇含义，如'jam', 'mechanics', 'timetable'",
+      "从具体事例中推断人物性格与行为动机",
+      "注意时间状语对情节发展的影响",
+      "保持句子结构清晰，避免过度复杂化"
+    ],
+    "source_titles": [
+      "although 引导的让步状语从句",
+      "The Last Hour at the Library"
+    ],
+    "source_asset_ids": [
+      "asset_obs_092ce631bebc85b630c68426",
+      "asset_obs_842574682b59b8aafb85e6d8"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 4,
+        "answerability": 3,
+        "evidence_grounding": 2,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "question_bank[0].prompt",
+          "explanation": "题干询问'opening paragraph serve in the passage'的功能，但原文第一段仅描述小镇商店的时间节奏，并未提及任何关于'conclusion'、'central situation'或'development'的元叙述概念。选项 B 声称文章引入了由后文发展的中心情境，但这在文本中无法证实。",
+          "required_fix": "重写题干使其基于文本事实提问，例如询问第一段如何引出后文关于 Mr. Henderson 的故事，或者询问第一段中的时间描述与后文的时间变化有何关联。"
+        },
+        {
+          "severity": "critical",
+          "field_path": "question_bank[1].evidence_quote",
+          "explanation": "引用的引文'Old Mr. Henderson ran a hardware store that smelled of sawdust and oil...'在第二段中并不存在。第二段实际内容为'Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.'，但后续句子'He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.'是独立的完整句子，并非引文的一部分。更严重的是，提供的引文在文中找不到完全匹配的字面位置（原文第二段第一句只有前半部分）。",
+          "required_fix": "修正引文以匹配原文第二段的第一句话：'Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.'，并确保问题围绕这个真实存在的句子设计。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].options",
+          "explanation": "选项 A 和 C 描述了原文中不存在的情节功能（'final conclusion'、'unrelated example'），这使得学生无法通过阅读文本来排除错误选项，答案的唯一性依赖于猜测而非推理。",
+          "required_fix": "修改错误选项，使其描述原文中实际存在的特征但被误解的情况，或者完全基于文本事实构建干扰项。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[2].hints",
+          "explanation": "提示 H1-H4 要求读者追踪'passage changes from the opening to the final paragraph'，这属于宏观结构分析，对于'developing'难度的学习者来说可能过于抽象。原文并未明确标记这种结构变化，需要学生自行归纳。",
+          "required_fix": "将提示聚焦于具体的语言特征或细节对比，例如询问结尾句中的'truly needed it'与前文提到的'jammed gears'或'heavy suitcase'有何语义联系。"
+        }
+      ],
+      "summary": "文章本身语言自然且事实自洽，但练习设计存在严重缺陷。第一题的题干与选项均无法从原文找到对应信息（原文未提及'final conclusion'或'central situation developed by later paragraphs'的概念），导致答案不可验证。第二题引用的引文在文中不存在，属于伪造证据。第三题虽涉及推断，但提示过于依赖对文章结构的宏观理解，而非具体的语言点验证。",
+      "limitations": [
+        "第一题的题干和选项完全脱离原文内容，无法通过阅读验证答案。",
+        "第二题引用的引文在提供的段落中不存在，导致证据锚点失效。",
+        "部分题目（如第一题）缺乏对具体语言结构或词汇的直接考察，偏离了阅读理解的微观分析目标。"
+      ]
+    },
+    {
+      "revision": 1,
+      "verdict": "approve",
+      "scores": {
+        "factual_coherence": 5,
+        "answerability": 5,
+        "evidence_grounding": 5,
+        "difficulty_alignment": 4,
+        "question_diversity": 5,
+        "hint_progression": 5,
+        "language_quality": 5
+      },
+      "issues": [],
+      "summary": "The reading passage and exercises form a coherent package suitable for developing-level learners. The narrative is simple yet engaging, with clear focus points on grammar (concession clauses) and vocabulary. Questions are well-anchored to specific text segments, offering progressive hints that guide students from explicit details to inference without ambiguity.",
+      "limitations": [
+        "The difficulty alignment score of 4 reflects the conservative load suggested by the source summary's low confidence band; while appropriate for safety, it limits the cognitive stretch compared to a standard 'developing' benchmark.",
+        "The grammar annotation task is purely definitional and does not require complex syntactic analysis beyond recognizing the conjunction function."
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "How does the first paragraph set up the contrast between customer preferences and shopkeeper actions?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It states that most customers prefer morning light but often return in the late afternoon.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It mentions that the baker opens early while the postmaster closes just after noon.",
+            "error_mechanism": "irrelevant_detail"
+          },
+          {
+            "option_id": "C",
+            "text": "It describes how Mr. Henderson rarely works on his own account anymore.",
+            "error_mechanism": "wrong_subject"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02",
+            "start": 118,
+            "end": 211,
+            "text_quote": "Though many customers preferred the morning light, they often returned in the late afternoon."
+          }
+        ]
+      },
+      {
+        "stem": "What is the first sentence of the second paragraph describing?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.",
+            "error_mechanism": "wrong_paragraph"
+          },
+          {
+            "option_id": "C",
+            "text": "A young girl once asked him to repair her favorite pencil sharpener.",
+            "error_mechanism": "wrong_paragraph"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02",
+            "start": 0,
+            "end": 71,
+            "text_quote": "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil."
+          }
+        ]
+      },
+      {
+        "stem": "What can be inferred about Mr. Henderson's attitude towards customers who truly needed help?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "He adjusted his opening hours so the shop remained open for those who truly needed it.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "He decided to close the shop earlier than before based on the new timetable rules.",
+            "error_mechanism": "misinterpretation"
+          },
+          {
+            "option_id": "C",
+            "text": "He stopped accepting any repairs because he rarely worked on his own account anymore.",
+            "error_mechanism": "overgeneralization"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_05",
+            "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02",
+            "start": 76,
+            "end": 207,
+            "text_quote": "Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_02",
+          "source_version": "ec0483b6ac2309fc2aa72c19fff1bb971a928415e27b00dfd47e53334bb60b02",
+          "start": 72,
+          "end": 181,
+          "text_quote": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore."
+        }
+      }
+    ]
+  }
+}

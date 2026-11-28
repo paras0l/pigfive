@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
   BookOpenText,
@@ -39,6 +39,18 @@ interface AccountSidebarProps {
   themeArtbookTriggerRef: RefObject<HTMLButtonElement | null>;
 }
 
+const mobileNavigation = "(max-width: 900px)";
+
+function subscribeToNavigationLayout(onChange: () => void) {
+  const media = window.matchMedia?.(mobileNavigation);
+  media?.addEventListener("change", onChange);
+  return () => media?.removeEventListener("change", onChange);
+}
+
+function mobileNavigationVisible() {
+  return window.matchMedia?.(mobileNavigation).matches ?? false;
+}
+
 export function AccountSidebar({
   identity,
   surface,
@@ -53,6 +65,8 @@ export function AccountSidebar({
   onLogout,
   themeArtbookTriggerRef,
 }: AccountSidebarProps) {
+  const isMobile = useSyncExternalStore(subscribeToNavigationLayout, mobileNavigationVisible, () => false);
+  const iconOnly = navCollapsed && !isMobile;
   return (
     <aside className="account-bar" aria-label="当前学习账号" data-ui-anchor="sidebar">
       <span data-theme-slot="sidebar-ornament" aria-hidden="true" />
@@ -67,6 +81,7 @@ export function AccountSidebar({
       >
         <NavButton
           label="阅读首页"
+          iconOnly={iconOnly}
           shortLabel="首页"
           selected={surface === "home"}
           onClick={onReturnHome}
@@ -75,6 +90,7 @@ export function AccountSidebar({
         {workspacePresent ? (
           <NavButton
             label="当前阅读"
+            iconOnly={iconOnly}
             shortLabel="阅读"
             selected={surface === "training"}
             onClick={onResumeTraining}
@@ -83,6 +99,7 @@ export function AccountSidebar({
         ) : null}
         <NavButton
           label="学习资产"
+          iconOnly={iconOnly}
           shortLabel="资产"
           selected={surface === "assets"}
           onClick={() => onSurfaceChange("assets")}
@@ -90,6 +107,7 @@ export function AccountSidebar({
         />
         <NavButton
           label="学习进度"
+          iconOnly={iconOnly}
           shortLabel="进度"
           selected={surface === "progress"}
           onClick={() => onSurfaceChange("progress")}
@@ -97,6 +115,7 @@ export function AccountSidebar({
         />
         <NavButton
           label="偏好设置"
+          iconOnly={iconOnly}
           selected={surface === "preferences"}
           onClick={() => onSurfaceChange("preferences")}
           icon={
@@ -113,7 +132,6 @@ export function AccountSidebar({
         aria-label={navCollapsed ? "展开左侧导航" : "收起左侧导航"}
         aria-expanded={!navCollapsed}
         aria-controls="account-navigation"
-        title={navCollapsed ? "展开左侧导航" : "收起左侧导航"}
         onClick={onToggleNavigation}
       >
         <SidebarSimple size={19} />
@@ -125,7 +143,7 @@ export function AccountSidebar({
         ref={themeArtbookTriggerRef}
         data-ui-anchor="theme-artbook-trigger"
         aria-label={`打开${activeThemeLabel}皮肤图鉴`}
-        title="打开皮肤图鉴"
+        title={navCollapsed ? "打开皮肤图鉴" : undefined}
         onClick={onThemeArtbookOpen}
       >
         <Sparkle size={18} weight="fill" />
@@ -138,12 +156,14 @@ export function AccountSidebar({
 
 function NavButton({
   label,
+  iconOnly,
   shortLabel = label,
   selected,
   onClick,
   icon,
 }: {
   label: string;
+  iconOnly: boolean;
   shortLabel?: string;
   selected: boolean;
   onClick: () => void;
@@ -155,7 +175,7 @@ function NavButton({
       className={selected ? "selected" : ""}
       aria-label={label}
       aria-current={selected ? "page" : undefined}
-      title={label}
+      title={iconOnly ? label : undefined}
       onClick={onClick}
     >
       {icon}
@@ -375,8 +395,8 @@ function GuestUpgradeDialog({
           codeRef={codeRef}
           focusEmailOnMount
         />
-        <label>
-          <span>邀请码</span>
+        <label className="pigfive-floating-field">
+          <span className="floating-label">邀请码</span>
           <input
             ref={inviteRef}
             value={inviteCode}

@@ -12,6 +12,34 @@ const timestampFormat = new Intl.DateTimeFormat("zh-CN", {
 });
 
 export const formatCount = countFormat.format;
+export const formatPercent = new Intl.NumberFormat("zh-CN", {
+  style: "percent", maximumFractionDigits: 1,
+}).format;
+export const maxTokenLimit = 2_147_483_647;
+export const userSearchMaxLength = 255;
+export const userAccountTypes = ["registered", "experience", "guest"] as const;
+export const userSessionLabels = { active: "存在有效会话", inactive: "无有效会话" } as const;
+export type UserFilters = {
+  q?: string;
+  account_type?: (typeof userAccountTypes)[number];
+  session_status?: keyof typeof userSessionLabels;
+};
+
+export function userFilters(values: Record<string, unknown>): UserFilters {
+  const filters: UserFilters = {};
+  const term = typeof values.q === "string" ? values.q.trim() : "";
+  if (term) filters.q = term;
+  const type = userAccountTypes.find((value) => value === values.account_type);
+  if (type) filters.account_type = type;
+  if (values.session_status === "active" || values.session_status === "inactive") {
+    filters.session_status = values.session_status;
+  }
+  return filters;
+}
+
+export function isLearnerId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
 
 export function formatTimestamp(value: string) {
   return timestampFormat.format(new Date(value));

@@ -1,3 +1,19 @@
+.detailDisclosure {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--theme-line);
+  border-radius: 0.5rem;
+}
+
+.detailDisclosure > summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-block-size: 24px;
+}
+
+.detailDisclosure[open] > summary {
+  margin-block-end: 0.65rem;
+}
+
 .resultHeading {
   inline-size: fit-content;
   margin: 0;

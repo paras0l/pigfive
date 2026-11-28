@@ -156,7 +156,7 @@
 }
 
 [data-ui-anchor="workspace"]
-  :is(.weekly-card, .evidence-card, .intelligence-card, .history-list article),
+  :is(.weekly-card, .evidence-card, .intelligence-card),
 [data-ui-anchor="context-panel"] {
   border-color: var(--theme-line);
   border-radius: var(--theme-card-radius);
@@ -171,7 +171,6 @@
     .assets-heading h1,
     .section-heading h2,
     .profile-dimension-card h2,
-    .history-list h3,
     .asset-toolbar h2
   ) {
   color: var(--theme-ink);
@@ -189,7 +188,6 @@
     .weekly-card > p:last-child,
     .evidence-card > p:last-child,
     .intelligence-card > p:last-child,
-    .history-list p,
     .assets-summary span,
     .assets-summary small,
     .asset-kind-list small,
@@ -216,7 +214,6 @@
   :is(
     .preferences-form fieldset,
     .profile-dimension-card:not(.next-focus-card),
-    .history-section,
     .skin-choice,
     .assets-layout
   ) {
@@ -239,14 +236,14 @@
 }
 
 [data-ui-anchor="app-shell"]
-  :is(.setting-row, .preferences-form legend, .history-list, .history-list article) {
+  :is(.setting-row, .preferences-form legend) {
   border-color: var(--theme-line);
 }
 
 [data-ui-anchor="app-shell"]
   :is(
     .setting-row select,
-    .asset-search,
+    .asset-search input,
     .asset-form-grid input,
     .asset-form-grid select,
     .asset-form-grid textarea
@@ -259,20 +256,6 @@
 [data-ui-anchor="app-shell"]
   :is(.toggle-setting input, input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--theme-accent);
-}
-
-[data-ui-anchor="app-shell"] .next-focus-card {
-  border-color: var(--theme-line-strong);
-  color: var(--theme-feature-ink);
-  background: var(--theme-feature-background);
-}
-
-[data-ui-anchor="app-shell"] .next-focus-card :is(.step-label, p) {
-  color: var(--theme-feature-muted);
-}
-
-[data-ui-anchor="app-shell"] .next-focus-card :is(h2, .next-evidence-list) {
-  color: var(--theme-feature-ink);
 }
 
 [data-ui-anchor="app-shell"] .skin-choice:has(input:checked) {
@@ -370,17 +353,6 @@
     outline: 2px solid var(--theme-accent-strong);
     outline-offset: 2px;
   }
-}
-
-[data-ui-anchor="app-shell"] :is(.asset-search, .context-locator):focus-within {
-  outline: 3px solid var(--theme-focus);
-  outline-offset: 2px;
-}
-
-[data-ui-anchor="app-shell"]
-  :is(.asset-search, .context-locator)
-  :is(input, textarea):focus-visible {
-  outline: 0;
 }
 
 [data-ui-anchor="card"],

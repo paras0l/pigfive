@@ -269,7 +269,14 @@ textarea:disabled {
 }
 
 .learner-usage-trigger {
+  --usage-water-surface: color-mix(in srgb, var(--theme-water) 30%, var(--theme-surface-raised));
+  --usage-water-depth: color-mix(in srgb, var(--theme-water) 46%, var(--theme-surface-raised));
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
   min-height: 36px;
+  overflow: hidden;
   border: 1px solid var(--theme-line-strong);
   border-radius: 8px;
   padding: 5px 11px;
@@ -281,6 +288,46 @@ textarea:disabled {
 
 .learner-usage-trigger:is(:hover, [aria-expanded="true"]) {
   background: var(--theme-accent-soft);
+}
+
+.learner-usage-water {
+  --wave-height: min(6px, var(--usage-remaining), calc(100% - var(--usage-remaining)));
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  transform: translateY(calc(100% - var(--usage-remaining)));
+}
+
+.learner-usage-wave {
+  position: absolute;
+  top: calc(var(--wave-height) / -2);
+  left: 0;
+  width: 200%;
+  height: var(--wave-height);
+  fill: var(--usage-water-surface);
+}
+
+.learner-usage-water::after {
+  position: absolute;
+  inset: calc(var(--wave-height) / 2) 0 0;
+  background: linear-gradient(var(--usage-water-surface), var(--usage-water-depth));
+  content: "";
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .learner-usage-water {
+    transition: transform 480ms var(--theme-motion-ease);
+  }
+
+  :root:not([data-motion="reduced"]) .learner-usage-wave {
+    transition: transform 560ms ease-in-out;
+  }
+
+  :root:not([data-motion="reduced"]) .learner-usage-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+    .learner-usage-wave {
+    transform: translateX(-40%);
+  }
 }
 
 .learner-usage-panel {

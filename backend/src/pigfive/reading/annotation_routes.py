@@ -1,12 +1,13 @@
+from dataclasses import replace
 from datetime import UTC, datetime
-from decimal import Decimal
 from hashlib import sha256
 
 import sqlalchemy as sa
 from fastapi import Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from pigfive.agent import AnnotationAnalysisGateway, GatewayOutcome, ModelBudget
+from pigfive.agent import AnnotationAnalysisGateway
 from pigfive.agent import AnnotationAnalysisRequest as GatewayAnnotationAnalysisRequest
 from pigfive.agent.runtime.model_tool_runtime import SqlAlchemyModelToolRuntime
 from pigfive.agent.tools import ToolContext, ToolResult, ToolStatus
@@ -26,6 +27,13 @@ from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.progress.learner_level_service import enqueue_level_assessment
 from pigfive.public_errors import PublicErrorCode
+from pigfive.reading.annotation_analysis_usage import (
+    ANNOTATION_TOOL,
+    annotation_budget,
+    lock_annotation_budget,
+    record_annotation_invocation,
+)
+from pigfive.reading.annotation_analysis_view import annotation_analysis_view
 from pigfive.reading.commands import AddAnnotation, RemoveAnnotation
 from pigfive.reading.errors import DomainError
 from pigfive.reading.grammar_challenge import GrammarTaskKind
@@ -34,6 +42,9 @@ from pigfive.reading.grammar_challenges import (
     reveal_grammar_challenge_hint,
     verify_grammar_correction,
 )
+from pigfive.reading.intensive_answer_events import IntensiveAnswerAttempt, intensive_failure_reason
+from pigfive.reading.intensive_delivery import IntensiveDelivery
+from pigfive.reading.intensive_details import open_intensive_detail
 from pigfive.reading.models import TaskType, TextSpan
 from pigfive.reading.route_runtime import (
     IdempotencyKey,
@@ -65,10 +76,8 @@ from pigfive.reading.schemas import (
     MaterialFeedbackView,
     RemoveAnnotationRequest,
 )
-from pigfive.reading.vocabulary_dictionary import (
-    netem_vocabulary_dictionary,
-    record_vocabulary_learning,
-)
+from pigfive.reading.vocabulary_dictionary import record_vocabulary_learning
+from pigfive.reading.word_analysis import analyze_word
 from pigfive.settings import get_settings
 
 
@@ -316,7 +325,47 @@ async def analyze_annotation(
     task_id: str,
     body: AnnotationAnalysisRequest,
     request: Request,
-) -> AnnotationAnalysisView:
+) -> AnnotationAnalysisView | StreamingResponse:
+    if body.intensive_detail is not None:
+        if body.analysis_mode != "intensive_reading" or body.follow_up or body.delivery:
+            raise DomainError(PublicErrorCode.SAVE_NOT_CONFIRMED, "intensive_detail_mode_invalid")
+        # Commit the open before a model request can time out or run out of quota.
+        async with get_engine().begin() as connection:
+            tasks = tables.learning_tasks.c
+            version = await connection.scalar(
+                sa.select(tasks.version).where(tasks.task_id == task_id)
+            )
+            if version != body.expected_version:
+                raise DomainError(
+                    PublicErrorCode.SESSION_CONFLICT, "expected_version_mismatch", version
+                )
+            eager = await open_intensive_detail(
+                connection,
+                body.intensive_detail,
+                task_id=task_id,
+                task_version=body.expected_version,
+                span_digest=_request_hash(body.span),
+            )
+        if eager is not None:
+            return eager
+        return await _analyze_annotation(task_id, body, request, attempt=None)
+    if body.analysis_mode != "intensive_reading":
+        return await _analyze_annotation(task_id, body, request, attempt=None)
+    attempt = IntensiveAnswerAttempt(task_id, "follow_up" if body.follow_up else "initial")
+    try:
+        return await _analyze_annotation(task_id, body, request, attempt=attempt)
+    except Exception as exc:
+        await attempt.record_failure(intensive_failure_reason(exc))
+        raise
+
+
+async def _analyze_annotation(
+    task_id: str,
+    body: AnnotationAnalysisRequest,
+    request: Request,
+    *,
+    attempt: IntensiveAnswerAttempt | None,
+) -> AnnotationAnalysisView | StreamingResponse:
     identity: LearnerIdentity = request.state.learner_identity
     async with get_engine().begin() as connection:
         task = await repository.load(connection, task_id)
@@ -333,7 +382,8 @@ async def analyze_annotation(
             )
 
         span = TextSpan(**body.span.model_dump())
-        if body.analysis_mode == "intensive_reading":
+        detail = body.intensive_detail
+        if body.analysis_mode == "intensive_reading" and detail is None:
             if not body.learner_translation or not body.learner_component_marks:
                 raise DomainError(
                     PublicErrorCode.SAVE_NOT_CONFIRMED,
@@ -364,40 +414,46 @@ async def analyze_annotation(
             paragraph_context = content_catalog.paragraph_text(
                 content_version_id, span.paragraph_id
             )
+        span_digest = _request_hash(body.span)
+        learner_question = "核对原句的句法和用法。" if detail is not None else body.learner_question
         plan = ContextLabWorkflow().plan_annotation_analysis(
-            learner_question=body.learner_question,
+            learner_question=learner_question,
             selected_text=span.text_quote,
             paragraph_context=paragraph_context,
         )
-        dictionary_entry = (
-            netem_vocabulary_dictionary().lookup(span.text_quote)
-            if plan.selection_scope == "word_or_phrase"
+        word = (
+            analyze_word(span.text_quote, paragraph_context, selection_start=span.start)
+            if body.analysis_mode == "standard"
+            and plan.selection_scope == "word_or_phrase"
+            and not plan.annotation_guidance_requested
             else None
         )
-        dictionary_familiar_word_senses = (
-            dictionary_entry.contextual_familiar_senses(span.text_quote, paragraph_context)
-            if dictionary_entry is not None
-            else ()
-        )
-        settings = get_settings()
-        budget_row = (
-            (
-                await connection.execute(
-                    sa.select(
-                        tables.workflow_runs.c.model_call_count,
-                        tables.workflow_runs.c.cost_usd,
-                    ).where(tables.workflow_runs.c.workflow_run_id == task.workflow_run_id)
-                )
+        dictionary_entry = word.entry if word else None
+        sense = word.sense if word else None
+        if dictionary_entry and sense:
+            plan = replace(
+                plan,
+                fallback_diagnosis=f"可用词典中 {dictionary_entry.headword} 的义项和搭配核对原句。",
+                fallback_breakdown=(dictionary_entry.note,),
             )
-            .mappings()
-            .one()
+        settings = get_settings()
+        module_delivery = (
+            body.delivery == "modules"
+            and attempt is not None
+            and body.follow_up is None
+            and any(
+                media.strip().split(";")[0] == "text/event-stream"
+                for media in request.headers.get("accept", "").split(",")
+            )
         )
+        defer_details = module_delivery and settings.annotation_analysis_defer_intensive_details
+        adapter = annotation_analysis_adapter(settings)
         gateway = AnnotationAnalysisGateway(
-            annotation_analysis_adapter(settings),
+            adapter,
             timeout_seconds=settings.annotation_analysis_timeout_seconds,
             allow_remote=bool(settings.enable_remote_model_calls),
         )
-        if dictionary_entry is not None:
+        if dictionary_entry is not None and sense is not None:
             analysis_cache_variant = dictionary_entry.provider_ref
         elif settings.model_adapter == "deepseek":
             analysis_cache_variant = f"deepseek:{settings.deepseek_chat_model}"
@@ -407,17 +463,142 @@ async def analyze_annotation(
             analysis_cache_variant = f"ollama:{settings.ollama_chat_model}"
         else:
             analysis_cache_variant = settings.model_adapter
+        if word is not None:
+            lookup_ref = dictionary_entry.provider_ref if dictionary_entry else "miss"
+            analysis_cache_variant += f":{lookup_ref}:remote={settings.enable_remote_model_calls}"
+        operations: tuple[str, ...]
+        if detail is not None:
+            operations = (f"intensive_reading_{detail.kind}",)
+        elif body.follow_up is not None:
+            operations = ("intensive_reading_follow_up",)
+        elif body.delivery == "modules":
+            operations = (
+                "intensive_reading_components",
+                "intensive_reading_reference",
+                "intensive_reading_translation",
+            )
+        else:
+            operations = ("intensive_reading_grammar_analysis",)
+        overrides = tuple(
+            (operation, settings.model_operation_overrides[operation])
+            for operation in operations
+            if operation in settings.model_operation_overrides
+        )
+        if overrides:
+            analysis_cache_variant += f":model_overrides={overrides!r}"
+        if defer_details:
+            analysis_cache_variant += ":deferred_details_v1"
+        # The same offered detail uses one reservation even if clients vary unrelated fields.
+        request_identity = (
+            f"intensive_detail_v1:{detail.analysis_id}:{detail.kind}:{span_digest}"
+            if detail is not None else _request_hash(body)
+        )
         request_digest = sha256(
             (
-                f"{_request_hash(body)}:netem-5530-v1:intensive-agent-v1:"
+                f"{request_identity}:netem-5530-v1:intensive-agent-v1:"
                 f"contextual-familiar-sense-v1:{analysis_cache_variant}"
             ).encode()
         ).hexdigest()
 
+        gateway_input = GatewayAnnotationAnalysisRequest(
+            workflow_run_id=task.workflow_run_id,
+            task_id=task.task_id,
+            content_version_id=content_version_id,
+            selected_text=span.text_quote,
+            paragraph_context=paragraph_context,
+            selection_scope="sentence_or_paragraph" if detail is not None else plan.selection_scope,
+            learner_question=learner_question,
+            analysis_mode=body.analysis_mode,
+            defer_intensive_details=defer_details,
+            intensive_detail=detail.kind if detail is not None else None,
+            learner_translation=body.learner_translation,
+            learner_component_marks=tuple(
+                (mark.role, mark.start, mark.end, mark.text_quote)
+                for mark in body.learner_component_marks
+            ),
+            follow_up_target_kind=(
+                body.follow_up.target_kind if body.follow_up is not None else None
+            ),
+            follow_up_target_label=(
+                body.follow_up.target_label if body.follow_up is not None else None
+            ),
+            follow_up_target_content=(
+                body.follow_up.target_content if body.follow_up is not None else None
+            ),
+            follow_up_question=(body.follow_up.question if body.follow_up is not None else None),
+            fallback_focus=plan.fallback_focus,
+            fallback_diagnosis=plan.fallback_diagnosis,
+            fallback_breakdown=plan.fallback_breakdown,
+            fallback_next_check=plan.fallback_next_check,
+            fallback_translation=plan.fallback_translation,
+            fallback_vocabulary_note=(
+                f"本地词典未收录该词。{plan.fallback_vocabulary_note}"
+                if word and dictionary_entry is None
+                else plan.fallback_vocabulary_note
+            ),
+            fallback_grammar_structure=plan.fallback_grammar_structure,
+            word_selection_start=span.start if word is not None else None,
+            dictionary_context_pending=dictionary_entry is not None and sense is None,
+            dictionary_vocabulary_note=word.vocabulary_note if word else None,
+            dictionary_provider_ref=(
+                (
+                    f"{dictionary_entry.provider_ref}:contextual-familiar-sense-v1"
+                    if sense and sense.source == "reviewed_sense"
+                    else dictionary_entry.provider_ref
+                )
+                if dictionary_entry is not None
+                else None
+            ),
+            dictionary_familiar_word_senses=(
+                ((word.word, sense.meaning),)
+                if word and sense and sense.source == "reviewed_sense"
+                else ()
+            ),
+        )
+
+        if module_delivery:
+            assert attempt is not None
+            delivery_digest = sha256(f"{request_digest}:module-delivery-v1".encode()).hexdigest()
+            delivery_context = _model_tool_context(
+                task=task,
+                learner_id=identity.learner_id,
+                expected_task_version=body.expected_version,
+                tool_name=ANNOTATION_TOOL,
+                request_digest=delivery_digest,
+                timeout_seconds=settings.annotation_analysis_timeout_seconds + 10,
+                annotation_guidance_requested=plan.annotation_guidance_requested,
+                intensive_reading_requested=True,
+            )
+            delivery = IntensiveDelivery(
+                answer_attempt=attempt,
+                context=delivery_context,
+                request_digest=delivery_digest,
+                span_digest=span_digest,
+                request=replace(gateway_input, selection_scope="sentence_or_paragraph"),
+                gateway=gateway,
+                settings=settings,
+                estimate_usd=adapter.estimated_cost_usd,
+                tool_payload=body.model_dump(mode="json"),
+            )
+            return StreamingResponse(
+                delivery.stream(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache, no-store, no-transform",
+                    "X-Accel-Buffering": "no",
+                    "Vary": "Accept",
+                },
+            )
+
+        await lock_annotation_budget(connection, task.workflow_run_id)
+        budget = await annotation_budget(
+            connection, task.workflow_run_id, settings, adapter.estimated_cost_usd
+        )
+
         async def invoke_annotation_model(tool_runtime: ToolContext) -> ToolResult[object]:
             memories = (
                 ()
-                if dictionary_entry is not None
+                if dictionary_entry is not None or body.follow_up is not None or detail is not None
                 else await _recall_agent_memory(
                     tool_runtime,
                     agent_name="reading.analyze_selection.v1",
@@ -425,60 +606,11 @@ async def analyze_annotation(
                 )
             )
             gateway_result = await gateway.generate(
-                GatewayAnnotationAnalysisRequest(
-                    workflow_run_id=task.workflow_run_id,
-                    task_id=task.task_id,
-                    content_version_id=content_version_id,
-                    selected_text=span.text_quote,
-                    paragraph_context=paragraph_context,
-                    selection_scope=plan.selection_scope,
-                    learner_question=body.learner_question,
-                    analysis_mode=body.analysis_mode,
-                    learner_translation=body.learner_translation,
-                    learner_component_marks=tuple(
-                        (mark.role, mark.start, mark.end, mark.text_quote)
-                        for mark in body.learner_component_marks
-                    ),
-                    follow_up_target_kind=(
-                        body.follow_up.target_kind if body.follow_up is not None else None
-                    ),
-                    follow_up_target_label=(
-                        body.follow_up.target_label if body.follow_up is not None else None
-                    ),
-                    follow_up_target_content=(
-                        body.follow_up.target_content if body.follow_up is not None else None
-                    ),
-                    follow_up_question=(
-                        body.follow_up.question if body.follow_up is not None else None
-                    ),
-                    fallback_focus=plan.fallback_focus,
-                    fallback_diagnosis=plan.fallback_diagnosis,
-                    fallback_breakdown=plan.fallback_breakdown,
-                    fallback_next_check=plan.fallback_next_check,
-                    fallback_translation=plan.fallback_translation,
-                    fallback_vocabulary_note=plan.fallback_vocabulary_note,
-                    fallback_grammar_structure=plan.fallback_grammar_structure,
-                    dictionary_vocabulary_note=(
-                        dictionary_entry.note if dictionary_entry is not None else None
-                    ),
-                    dictionary_provider_ref=(
-                        (
-                            f"{dictionary_entry.provider_ref}:contextual-familiar-sense-v1"
-                            if dictionary_familiar_word_senses
-                            else dictionary_entry.provider_ref
-                        )
-                        if dictionary_entry is not None
-                        else None
-                    ),
-                    dictionary_familiar_word_senses=dictionary_familiar_word_senses,
+                replace(
+                    gateway_input,
                     learner_memory=tuple((memory.title, memory.content) for memory in memories),
                 ),
-                ModelBudget(
-                    call_count=int(budget_row["model_call_count"]),
-                    cost_usd=Decimal(str(budget_row["cost_usd"])),
-                    max_calls=settings.annotation_analysis_max_calls_per_slice,
-                    max_cost_usd=settings.annotation_analysis_max_cost_usd_per_slice,
-                ),
+                budget,
             )
             return ToolResult(
                 status=ToolStatus.SUCCEEDED,
@@ -488,7 +620,7 @@ async def analyze_annotation(
                 actual_cost_usd=gateway_result.actual_cost_usd,
             )
 
-        tool_name = "reading.analyze_selection.v1"
+        tool_name = ANNOTATION_TOOL
         tool_context = _model_tool_context(
             task=task,
             learner_id=identity.learner_id,
@@ -499,6 +631,7 @@ async def analyze_annotation(
             timeout_seconds=settings.annotation_analysis_timeout_seconds + 10,
             annotation_guidance_requested=plan.annotation_guidance_requested,
             intensive_reading_requested=body.analysis_mode == "intensive_reading",
+            word_analysis_requested=word is not None,
         )
         model_tool_runtime = SqlAlchemyModelToolRuntime(connection)
         cached_response = await model_tool_runtime.reserve(
@@ -529,41 +662,19 @@ async def analyze_annotation(
         async def analyze_selection_application(tool_runtime: ToolContext) -> ToolResult[object]:
             gateway_tool_result = await invoke_annotation_model(tool_runtime)
             result = _require_tool_success(gateway_tool_result)
-            now = datetime.now(UTC)
-            await connection.execute(
-                tables.model_invocations.insert().values(
-                    invocation_id=_id("model_invocation"),
-                    invocation_key=tool_runtime.invocation_key,
-                    workflow_run_id=task.workflow_run_id,
-                    task_id=task.task_id,
-                    input_attempt_version_id=f"annotation_analysis_{request_digest[:48]}",
-                    purpose="annotation_confusion_analysis",
-                    adapter=result.adapter,
-                    prompt_version=result.prompt_version,
-                    outcome=result.outcome.value,
-                    is_remote=result.used_remote_call,
-                    estimated_cost_usd=result.estimated_cost_usd,
-                    actual_cost_usd=result.actual_cost_usd,
-                    latency_ms=result.latency_ms,
-                    output_hash=result.output_hash,
-                    focus=result.focus,
-                    evidence_start=result.evidence_start,
-                    evidence_end=result.evidence_end,
-                    evidence_hash=result.evidence_hash,
-                    rejection_code=result.rejection_code,
-                    created_at=now,
-                )
+            await record_annotation_invocation(
+                connection,
+                result,
+                invocation_key=tool_runtime.invocation_key,
+                workflow_run_id=task.workflow_run_id,
+                task_id=task.task_id,
+                request_digest=request_digest,
+                purpose=(
+                    "intensive_optional_detail"
+                    if detail is not None
+                    else "annotation_confusion_analysis"
+                ),
             )
-            if result.used_remote_call:
-                await connection.execute(
-                    tables.workflow_runs.update()
-                    .where(tables.workflow_runs.c.workflow_run_id == task.workflow_run_id)
-                    .values(
-                        model_call_count=tables.workflow_runs.c.model_call_count + 1,
-                        cost_usd=tables.workflow_runs.c.cost_usd + result.actual_cost_usd,
-                        updated_at=now,
-                    )
-                )
             learning_count = (
                 await record_vocabulary_learning(
                     connection,
@@ -571,103 +682,31 @@ async def analyze_annotation(
                     entry=dictionary_entry,
                     increment=True,
                 )
-                if result.outcome is GatewayOutcome.VALIDATED_LOCAL_RESOURCE
-                and dictionary_entry is not None
+                if dictionary_entry is not None
                 else None
             )
-            response = AnnotationAnalysisView(
+            response = annotation_analysis_view(
+                result,
                 analysis_id=_id("annotation_analysis"),
-                analysis_status=(
-                    "resolved"
-                    if result.outcome is GatewayOutcome.VALIDATED_LOCAL_RESOURCE
-                    else (
-                        "review_required"
-                        if result.outcome is GatewayOutcome.VALIDATED_MODEL
-                        else "abstained"
-                    )
-                ),
-                confidence=None,
-                provider_ref=(
-                    f"dictionary:{result.prompt_version}"
-                    if result.outcome is GatewayOutcome.VALIDATED_LOCAL_RESOURCE
-                    else (
-                        f"model:{result.adapter}:{result.prompt_version}"
-                        if result.outcome is GatewayOutcome.VALIDATED_MODEL
-                        else None
-                    )
-                ),
-                focus=result.focus,
-                selection_scope=result.selection_scope,
-                translation=result.translation,
-                vocabulary_note=result.vocabulary_note,
                 learning_count=learning_count,
-                grammar_structure=list(result.grammar_structure),
-                sentence_components=[
-                    {
-                        "role": role,
-                        "start": start,
-                        "end": end,
-                        "text_quote": text_quote,
-                        "explanation": explanation,
-                    }
-                    for role, start, end, text_quote, explanation in result.sentence_components
-                ],
-                component_map_status=result.component_map_status,
-                component_map_reason_codes=list(result.component_map_reason_codes),
-                grammar_points=[
-                    {"text_quote": text_quote, "explanation": explanation}
-                    for text_quote, explanation in result.grammar_points
-                ],
-                collocations=[
-                    {"text_quote": text_quote, "explanation": explanation}
-                    for text_quote, explanation in result.collocations
-                ],
-                familiar_word_senses=[
-                    {"text_quote": text_quote, "explanation": explanation}
-                    for text_quote, explanation in result.familiar_word_senses
-                ],
-                translation_review=(
-                    result.translation_review.model_dump(mode="json")
-                    if result.translation_review is not None
-                    else None
-                ),
-                knowledge_cards=[card.model_dump(mode="json") for card in result.knowledge_cards],
-                follow_up_answer=(
-                    result.follow_up_answer.model_dump(mode="json")
-                    if result.follow_up_answer is not None
-                    else None
-                ),
-                diagnosis=result.diagnosis,
-                breakdown=list(result.breakdown),
-                next_check=result.next_check,
-                source=(
-                    "local_dictionary"
-                    if result.outcome is GatewayOutcome.VALIDATED_LOCAL_RESOURCE
-                    else (
-                        "model"
-                        if result.outcome is GatewayOutcome.VALIDATED_MODEL
-                        else "local_fallback"
-                    )
-                ),
-                reason_code=result.reason_code,
-                boundary_note=(
-                    "词典释义可作参考。请结合原句的词性、搭配和逻辑判断具体含义。"
-                    if result.outcome is GatewayOutcome.VALIDATED_LOCAL_RESOURCE
-                    else (
-                        "当前结果尚未经过已冻结词典或句法 Provider 验证, 只能作为分析建议；"
-                        "低置信度结果不会写成已确认知识。"
-                        if result.outcome is GatewayOutcome.VALIDATED_MODEL
-                        else (
-                            "当前仅提供分析步骤, 未完成可靠词义或句法解析；不回答题目、不代读全文。"
-                        )
-                    )
-                ),
+                dictionary_ref=gateway_input.dictionary_provider_ref,
             )
-            await model_tool_runtime.complete(
-                context=tool_runtime,
-                response_payload=response.model_dump(mode="json"),
-                output_hash=result.output_hash,
-            )
+            if detail is not None and result.used_fallback:
+                ledger = tables.model_invocation_ledger
+                await connection.execute(ledger.delete().where(
+                    ledger.c.invocation_key == tool_runtime.invocation_key,
+                    ledger.c.status == "pending",
+                ))
+            else:
+                await model_tool_runtime.complete(
+                    context=tool_runtime,
+                    response_payload=response.model_dump(mode="json"),
+                    output_hash=result.output_hash,
+                )
+            if attempt is not None:
+                await attempt.record(
+                    connection, answer=response, failure_reason=result.rejection_code
+                )
             return ToolResult(
                 status=ToolStatus.SUCCEEDED,
                 data=response,

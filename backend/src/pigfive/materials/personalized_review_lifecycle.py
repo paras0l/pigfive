@@ -20,7 +20,9 @@ async def resume_failed_personalized_material(
 ) -> dict[str, Any]:
     """Queue one failed LangGraph run from its existing failed-node checkpoint."""
 
-    row, contexts, adaptation_profile = await _personalized_graph_context(material_id)
+    row, contexts, adaptation_profile, requeued = await _personalized_graph_context(material_id)
+    if requeued:
+        return dict(row)
     if row["runtime_kind"] != "langgraph":
         raise ValueError("personalized_checkpoint_resume_requires_langgraph")
     if row["status"] != "generation_failed":

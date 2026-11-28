@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any
@@ -13,11 +14,20 @@ from pigfive.agent.agents.grammar_curriculum import (
     generated_article_grammar_target,
 )
 from pigfive.agent.runtime.model_errors import ModelProviderRequestError
+from pigfive.agent.workflows.personalized_article_repair import (
+    apply_concession_repair,
+    duplicate_concession_repair,
+)
 from pigfive.agent.workflows.personalized_assessment_fallback import deterministic_assessment
 from pigfive.agent.workflows.personalized_content_graph import RepairInstruction
 from pigfive.agent.workflows.personalized_package import (
     build_grammar_artifacts,
     build_question_artifacts,
+)
+from pigfive.agent.workflows.personalized_question_repair import (
+    QuestionRepairUnavailable,
+    apply_question_repairs,
+    plan_question_repair,
 )
 from pigfive.agent.workflows.personalized_runtime import (
     GENERATION_LEASE,
@@ -32,7 +42,14 @@ from pigfive.integrations.models.model_adapters import (
     personalized_reading_adapter,
 )
 from pigfive.materials.content_quality import LearningObjectiveBundle, stable_content_hash
-from pigfive.materials.personalized_operations import _insert_event, _record_event
+from pigfive.materials.generation_failures import material_failure_code
+from pigfive.materials.personalized_operations import (
+    MaterialSourcesChanged,
+    _insert_event,
+    _record_event,
+    check_material_sources,
+    requeue_after_source_change,
+)
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.settings import get_settings
@@ -43,6 +60,7 @@ async def _cached_personalized_reading(
     material_id: str,
     revision: int,
     contexts: tuple[dict[str, Any], ...],
+    material_row: dict[str, Any] | None = None,
     goal: str,
     adaptation_profile: dict[str, Any],
     objective: LearningObjectiveBundle,
@@ -58,11 +76,12 @@ async def _cached_personalized_reading(
         "repair_instruction": repair_instruction,
     }
     invocation_key = _model_invocation_key(material_id, "article", revision)
+    request_hash = stable_content_hash(request)
     cached = await _reserve_or_load_model_invocation(
         invocation_key=invocation_key,
         material_id=material_id,
         tool_name="personalized_reading.generate",
-        request_hash=stable_content_hash(request),
+        request_hash=request_hash,
     )
     if cached is not None:
         try:
@@ -79,8 +98,12 @@ async def _cached_personalized_reading(
         else:
             return cached_output
 
-    async def generate_checked(validation_feedback: str | None = None) -> PersonalizedReadingOutput:
-        output = await generate_personalized_reading(
+    async def generate_candidate(
+        validation_feedback: str | None = None,
+    ) -> PersonalizedReadingOutput:
+        if material_row is not None:
+            await check_material_sources(material_row)
+        return await generate_personalized_reading(
             contexts,
             goal=goal,
             adaptation_profile=adaptation_profile,
@@ -88,12 +111,13 @@ async def _cached_personalized_reading(
             repair_instruction=repair_instruction,
             validation_feedback=validation_feedback,
         )
-        _validate_reading_candidate(output, contexts, objective)
-        return output
 
+    draft: PersonalizedReadingOutput | None = None
     try:
         try:
-            output = await generate_checked()
+            draft = await generate_candidate()
+            _validate_reading_candidate(draft, contexts, objective)
+            output = draft
         except (ValidationError, ValueError) as exc:
             if get_settings().model_adapter == "deterministic_fixture":
                 raise
@@ -102,19 +126,52 @@ async def _cached_personalized_reading(
                 if isinstance(exc, ValidationError)
                 else str(exc).split(":", maxsplit=1)[0]
             )
+            repair = (
+                duplicate_concession_repair(draft.paragraphs, objective)
+                if draft is not None
+                and feedback == "personalized_article_grammar_target_not_unique"
+                else None
+            )
+            detail: dict[str, Any] = {"reason_code": feedback, "revision": revision}
+            if repair is not None:
+                detail.update(
+                    repair_mode="sentence",
+                    paragraph_index=repair.paragraph_index,
+                    sentence_start=repair.start,
+                    sentence_end=repair.end,
+                )
+            else:
+                detail["repair_mode"] = "full_article"
             await _record_event(
                 material_id,
                 event_type="reading_candidate_retried",
                 stage="generating",
-                message="文章未通过结构校验。模型将按同一目标重试一次",
-                detail={"reason_code": feedback, "revision": revision},
+                message=(
+                    "文章含有第二处让步句。模型将只改写该句"
+                    if repair is not None
+                    else "文章未通过结构校验。模型将按同一目标重试一次"
+                ),
+                detail=detail,
             )
-            output = await generate_checked(feedback)
+            if draft is not None and repair is not None:
+                if material_row is not None:
+                    await check_material_sources(material_row)
+                adapter = personalized_reading_adapter(get_settings())
+                assert adapter is not None
+                replacement = await adapter.rewrite_repeated_concession(
+                    paragraph=draft.paragraphs[repair.paragraph_index],
+                    sentence=repair.sentence,
+                )
+                output = apply_concession_repair(draft, repair, replacement)
+            else:
+                output = await generate_candidate(feedback)
+            _validate_reading_candidate(output, contexts, objective)
     except Exception:
-        await _release_model_invocation(invocation_key)
+        await _release_model_invocation(invocation_key, request_hash)
         raise
     await _complete_material_model_invocation(
         invocation_key=invocation_key,
+        request_hash=request_hash,
         response_payload=output.model_dump(mode="json"),
     )
     return output
@@ -133,6 +190,104 @@ def _validate_reading_candidate(
     if set(output.source_titles).difference(str(context["title"]) for context in contexts):
         raise ValueError("personalized_source_titles_invalid")
     generated_article_grammar_target(paragraphs=output.paragraphs, objective=objective)
+
+
+async def _cached_personalized_question_repair(
+    *,
+    material_id: str,
+    revision: int,
+    previous_revision: int,
+    objective: LearningObjectiveBundle,
+    article: dict[str, Any],
+    repair_instruction: RepairInstruction,
+) -> PersonalizedAssessmentOutput:
+    _validated_assessment_fallback_repair(repair_instruction, revision=revision)
+    previous = await _load_cached_assessment(material_id=material_id, revision=previous_revision)
+    previous_questions = [question.model_dump(mode="json") for question in previous.questions]
+    invocation_key = _model_invocation_key(material_id, "question_repair", revision)
+    request_hash = stable_content_hash(
+        {
+            "article": article,
+            "objective": objective.model_dump(mode="json"),
+            "previous_questions": previous_questions,
+            "repair_instruction": repair_instruction,
+        }
+    )
+    cached = await _reserve_or_load_model_invocation(
+        invocation_key=invocation_key,
+        material_id=material_id,
+        tool_name="personalized_reading.repair_questions",
+        request_hash=request_hash,
+    )
+    if cached is not None:
+        return PersonalizedAssessmentOutput.model_validate(cached)
+    try:
+        adapter = personalized_assessment_adapter(get_settings())
+        if adapter is None:
+            raise QuestionRepairUnavailable("question_repair_model_unavailable")
+        paragraphs = [str(value) for value in article["paragraphs"]]
+        plan = plan_question_repair(
+            paragraphs,
+            previous.questions,
+            required_fixes=repair_instruction["required_fixes"],
+            attempt=revision,
+        )
+        try:
+            repaired = await adapter.repair_questions(
+                request={
+                    "previous_question_shapes": [
+                        {
+                            "question_index": index,
+                            "stem": question.stem,
+                            "question_type": question.question_type,
+                            "difficulty_tier": question.difficulty_tier,
+                            "answer_option_id": question.answer_option_id,
+                        }
+                        for index, question in enumerate(previous.questions)
+                    ],
+                    "review_feedback": repair_instruction,
+                    "indexed_feedback": plan.indexed_feedback,
+                    "evidence_by_index": {
+                        index: asdict(evidence)
+                        for index, evidence in plan.evidence_by_index.items()
+                    },
+                }
+            )
+            output = previous.model_copy(
+                update={"questions": apply_question_repairs(previous.questions, plan, repaired)}
+            )
+            build_question_artifacts(
+                material_id=material_id, objective=objective, article=article, assessment=output
+            )
+        except QuestionRepairUnavailable:
+            raise
+        except (ValidationError, ValueError) as exc:
+            raise QuestionRepairUnavailable("question_repair_invalid_candidate") from exc
+        except ModelProviderRequestError as exc:
+            if exc.reason_code not in {
+                "model_output_json_invalid",
+                "model_response_content_missing",
+                "model_response_json_invalid",
+            }:
+                raise
+            raise QuestionRepairUnavailable(exc.reason_code) from exc
+    except Exception as exc:
+        await _release_model_invocation(invocation_key, request_hash)
+        if isinstance(exc, QuestionRepairUnavailable):
+            await _record_event(
+                material_id,
+                event_type="question_repair_unavailable",
+                stage="generating",
+                message="单题修复没有产出满足证据约束的候选题",
+                detail={"reason_code": str(exc), "revision": revision},
+            )
+        raise
+    await _complete_material_model_invocation(
+        invocation_key=invocation_key,
+        request_hash=request_hash,
+        response_payload=output.model_dump(mode="json"),
+    )
+    return output
 
 
 async def _cached_personalized_assessment(
@@ -154,11 +309,12 @@ async def _cached_personalized_assessment(
         "repair_instruction": repair_instruction,
     }
     invocation_key = _model_invocation_key(material_id, "assessment", revision)
+    request_hash = stable_content_hash(request)
     cached = await _reserve_or_load_model_invocation(
         invocation_key=invocation_key,
         material_id=material_id,
         tool_name="personalized_reading.assess",
-        request_hash=stable_content_hash(request),
+        request_hash=request_hash,
     )
     if cached is not None:
         output, cached_error, cached_components = _validated_component_fallback(
@@ -186,10 +342,12 @@ async def _cached_personalized_assessment(
         )
         await _complete_material_model_invocation(
             invocation_key=invocation_key,
+            request_hash=request_hash,
             response_payload=output.model_dump(mode="json"),
         )
         return output
-    adapter = personalized_assessment_adapter(get_settings())
+    settings = get_settings()
+    adapter = personalized_assessment_adapter(settings)
     fallback_error: Exception | None = None
     replaced_components: tuple[str, ...] = ()
     try:
@@ -208,6 +366,7 @@ async def _cached_personalized_assessment(
                     paragraphs=[str(value) for value in article["paragraphs"]],
                     objective_bundle=objective.model_dump(mode="json"),
                     repair_instruction=repair_instruction,
+                    compact_objective=settings.personalized_compact_prompts_enabled,
                 )
             except (
                 ValidationError,
@@ -250,7 +409,7 @@ async def _cached_personalized_assessment(
             assessment=output,
         )
     except Exception:
-        await _release_model_invocation(invocation_key)
+        await _release_model_invocation(invocation_key, request_hash)
         raise
     if fallback_error is not None:
         await _record_event(
@@ -267,6 +426,7 @@ async def _cached_personalized_assessment(
         )
     await _complete_material_model_invocation(
         invocation_key=invocation_key,
+        request_hash=request_hash,
         response_payload=output.model_dump(mode="json"),
     )
     return output
@@ -492,13 +652,18 @@ async def _load_cached_assessment(
     material_id: str,
     revision: int,
 ) -> PersonalizedAssessmentOutput:
-    invocation_key = _model_invocation_key(material_id, "assessment", revision)
+    assessment_key = _model_invocation_key(material_id, "assessment", revision)
+    question_repair_key = _model_invocation_key(material_id, "question_repair", revision)
+    invocation = tables.model_invocation_ledger.c
     async with get_engine().connect() as connection:
         payload = await connection.scalar(
-            sa.select(tables.model_invocation_ledger.c.response_payload).where(
-                tables.model_invocation_ledger.c.invocation_key == invocation_key,
-                tables.model_invocation_ledger.c.status == "completed",
+            sa.select(invocation.response_payload)
+            .where(
+                invocation.invocation_key.in_((assessment_key, question_repair_key)),
+                invocation.status == "completed",
             )
+            .order_by((invocation.invocation_key == question_repair_key).desc())
+            .limit(1)
         )
     if not isinstance(payload, dict):
         raise RuntimeError("personalized_assessment_cache_missing")
@@ -560,12 +725,16 @@ async def _reserve_or_load_model_invocation(
 async def _complete_material_model_invocation(
     *,
     invocation_key: str,
+    request_hash: str,
     response_payload: dict[str, Any],
 ) -> None:
     async with get_engine().begin() as connection:
         await connection.execute(
             tables.model_invocation_ledger.update()
-            .where(tables.model_invocation_ledger.c.invocation_key == invocation_key)
+            .where(
+                tables.model_invocation_ledger.c.invocation_key == invocation_key,
+                tables.model_invocation_ledger.c.request_hash == request_hash,
+            )
             .values(
                 status="completed",
                 response_payload=response_payload,
@@ -575,12 +744,13 @@ async def _complete_material_model_invocation(
         )
 
 
-async def _release_model_invocation(invocation_key: str) -> None:
+async def _release_model_invocation(invocation_key: str, request_hash: str) -> None:
     async with get_engine().begin() as connection:
         await connection.execute(
             tables.model_invocation_ledger.delete().where(
                 tables.model_invocation_ledger.c.invocation_key == invocation_key,
                 tables.model_invocation_ledger.c.status == "pending",
+                tables.model_invocation_ledger.c.request_hash == request_hash,
             )
         )
 
@@ -591,6 +761,9 @@ async def _handle_langgraph_generation_failure(
     *,
     failed_node: str | None,
 ) -> str:
+    if isinstance(exc, MaterialSourcesChanged):
+        await requeue_after_source_change(row)
+        return "requested"
     now = datetime.now(UTC)
     attempts = int(row["generation_attempt_count"])
     balance_failure = _model_balance_failure(exc)
@@ -640,6 +813,11 @@ async def _handle_langgraph_generation_failure(
             ),
             detail={
                 "error_code": error_code,
+                "reason_code": (
+                    exc.reason_code
+                    if isinstance(exc, ModelProviderRequestError)
+                    else material_failure_code(error_code)
+                ),
                 "diagnostic": str(exc)[:1000],
                 "runtime_kind": "langgraph",
                 "failed_node": failed_node,

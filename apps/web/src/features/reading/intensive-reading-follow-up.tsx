@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { AiElapsed } from "../../shared/ui/ai-elapsed";
+import { AiSkeleton } from "../../shared/ui/ai-skeleton";
 
 import type { IntensiveFollowUpTarget, IntensiveFollowUpThread } from "./intensive-reading";
 
@@ -129,10 +131,6 @@ export function IntensiveSentenceFollowUp({
   return (
     <div className="intensive-next-actions">
       <section className="intensive-general-follow-up" aria-label="整句自由追问">
-        <div>
-          <strong>还有其他地方想了解？</strong>
-          <small>不局限于已展示的知识卡片，可以围绕当前整句自由提问。</small>
-        </div>
         <button
           type="button"
           onClick={() =>
@@ -191,8 +189,8 @@ export function FollowUpComposer({
           </button>
         ))}
       </div>
-      <label>
-        <span>
+      <label className="pigfive-floating-field">
+        <span className="floating-label">
           {isSelfCheck
             ? "写下你的改写与语义判断"
             : isSentenceQuestion
@@ -241,7 +239,12 @@ export function FollowUpHistory({
         <article key={thread.id} tabIndex={-1}>
           <span>{thread.target.label}</span>
           <strong>{thread.question}</strong>
-          {thread.status === "asking" ? <p role="status">正在核对原句依据…</p> : null}
+          {thread.status === "asking" ? (
+            <>
+              <p role="status">正在核对原句依据…</p>
+              <AiSkeleton />
+            </>
+          ) : null}
           {thread.status === "failed" ? (
             <>
               <p role="alert">{thread.error ?? "追问暂时未完成，请稍后重试。"}</p>
@@ -258,6 +261,7 @@ export function FollowUpHistory({
           ) : null}
           {thread.status === "answered" ? (
             <div role="status">
+              <AiElapsed milliseconds={thread.elapsedMs} />
               <p>{thread.answer}</p>
               {thread.evidenceQuotes.length > 0 ? (
                 <p className="follow-up-evidence">

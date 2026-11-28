@@ -115,6 +115,7 @@ export function useTemporaryTaskActions(context: TemporaryTaskActionsContext) {
       const session = current[sessionId];
       if (!session) return current;
       const updated = update(session);
+      if (updated === session) return current;
       return {
         ...current,
         [sessionId]:

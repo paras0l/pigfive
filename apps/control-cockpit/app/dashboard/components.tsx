@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ClockIcon } from "@phosphor-icons/react/dist/ssr/Clock";
 
 import { formatCount, formatTimestamp, href, statusLabel, statusTone } from "./format";
 import type { Page } from "./types";
@@ -16,13 +17,23 @@ export function Timestamp({ value }: { value: string | null }) {
   return value ? <time dateTime={value} title={value}>{formatTimestamp(value)}</time> : <span aria-label="暂无">—</span>;
 }
 
+export function Snapshot({ checkedAt, children }: { checkedAt: string; children: ReactNode }) {
+  return (
+    <div className="control-snapshot">
+      <span>{children}</span>
+      <span><ClockIcon size={15} aria-hidden="true" />更新于 <Timestamp value={checkedAt} /> UTC</span>
+    </div>
+  );
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="control-empty">{children}</p>;
 }
 
-export function DataTable({ label, headings, children }: {
+export function DataTable({ label, headings, numericColumns = [], children }: {
   label: string;
   headings: string[];
+  numericColumns?: number[];
   children: ReactNode;
 }) {
   return (
@@ -30,7 +41,9 @@ export function DataTable({ label, headings, children }: {
       <table className="control-table">
         <caption className="control-visually-hidden">{label}</caption>
         <thead>
-          <tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr>
+          <tr>{headings.map((heading, index) => (
+            <th key={heading} scope="col" className={numericColumns.includes(index) ? "control-number" : undefined}>{heading}</th>
+          ))}</tr>
         </thead>
         <tbody>{children}</tbody>
       </table>

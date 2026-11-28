@@ -1,5 +1,7 @@
 "use client";
 
+import { ControlHint } from "../../shared/ui/control-hint";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   createProfileCorrection,
@@ -29,6 +31,33 @@ import {
   summarizeEvidence,
 } from "./learner-assessment-display";
 
+const progressIconPaths = {
+  level: "M12 2.75a9.25 9.25 0 1 0 0 18.5 9.25 9.25 0 0 0 0-18.5Zm4.3 4.95-2.95 5.65L7.7 16.3l2.95-5.65Z",
+  reading: "M3.5 4v15.5h17M7.5 15v-3.5m5 3.5V7.5m5 7.5V4.5",
+  evidence: "M7.5 3.25h12v14h-12zM4 7v13.75h12m-5.5-13h6m-6 3.5h4.25",
+  history: "M3 6v4.5h4.5M3.6 10a8.55 8.55 0 1 1 .95 6.35M12 7.5V12l3.5 2.25",
+};
+
+function ProgressHeadingIcon({ motif }: { motif: keyof typeof progressIconPaths }) {
+  return (
+    <svg
+      className="progress-heading-icon"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={progressIconPaths[motif]} />
+    </svg>
+  );
+}
+
 export function LearnerProfilePanel({
   temporaryTasksCompleted,
   workspace,
@@ -47,7 +76,6 @@ export function LearnerProfilePanel({
   isLevelPending,
   levelLoadFailed,
   onRefreshLevel,
-  onLearn,
 }: {
   temporaryTasksCompleted: number;
   workspace: LearnerWorkspaceView | null;
@@ -66,7 +94,6 @@ export function LearnerProfilePanel({
   isLevelPending: boolean;
   levelLoadFailed: boolean;
   onRefreshLevel: () => void;
-  onLearn?: () => void;
 }) {
   const [correctionTarget, setCorrectionTarget] = useState("projection");
   const [correctionRationale, setCorrectionRationale] = useState("");
@@ -180,13 +207,17 @@ export function LearnerProfilePanel({
 
   return (
     <main className="insight-shell learning-progress">
-      <header className="insight-heading profile-heading">
+      <header className="progress-masthead">
         <h1 className="learning-page-title">学习进度</h1>
+        <p>当前阶段 · {stageLabel}</p>
       </header>
 
       <div className="progress-overview">
         <section className="progress-level" aria-labelledby="progress-level-heading">
-          <h2 id="progress-level-heading" ref={levelHeadingRef} tabIndex={-1}>当前适配水平</h2>
+          <h2 id="progress-level-heading" ref={levelHeadingRef} tabIndex={-1}>
+            <ProgressHeadingIcon motif="level" />
+            当前适配水平
+          </h2>
           <p className="progress-level-value" aria-live="polite">{levelLabel}</p>
           {currentLevel?.status === "ready" ? (
             <p>{confidenceLabel(currentLevel.confidence_band)} · {currentLevel.evidence_count} 条可评分证据</p>
@@ -209,8 +240,8 @@ export function LearnerProfilePanel({
           ) : <p role="status">正在读取最新评估。</p>}
         </section>
 
-        <article className="profile-dimension-card next-focus-card" aria-labelledby="progress-next-heading">
-          <p className="step-label">下一步最值得补充</p>
+        <article className="next-focus-card" aria-labelledby="progress-next-heading">
+          <p className="progress-note-label">下一步建议</p>
           <h2 id="progress-next-heading">
             {currentLevel ? nextEvidenceTitle(currentLevel.next_evidence_constraint, missingDimensions) : "继续阅读并积累作答"}
           </h2>
@@ -221,14 +252,15 @@ export function LearnerProfilePanel({
               ))}
             </ul>
           ) : <p>完成一篇阅读中的作答后，就能为下一次评估积累记录。</p>}
-          {onLearn ? <button type="button" className="quiet-button profile-learn-action" onClick={onLearn}>返回学习首页</button> : null}
         </article>
       </div>
 
       <section className="progress-section" aria-labelledby="progress-reading-heading">
         <header className="progress-section-heading">
-          <h2 id="progress-reading-heading">阅读统计</h2>
-          <p>当前阶段 · {stageLabel}</p>
+          <h2 id="progress-reading-heading">
+            <ProgressHeadingIcon motif="reading" />
+            阅读统计
+          </h2>
         </header>
         {trainingHistoryLoadFailed ? <div className="profile-section-notice" role="status">
           <p>{historySummaryAvailable ? "暂时无法读取最新训练记录，下方显示上次读取的统计。" : "暂时无法读取训练记录。"}</p>
@@ -237,30 +269,40 @@ export function LearnerProfilePanel({
         <dl className="progress-metrics">
           <div>
             <dt>近 7 天已收尾的阅读</dt>
-            <dd><strong>{historySummaryAvailable ? `${historySummary.completedLast7Days} 轮` : "—"}</strong></dd>
+            <dd>
+              <strong>{historySummaryAvailable ? <>{historySummary.completedLast7Days} <small>轮</small></> : "—"}</strong>
+            </dd>
           </div>
           <div>
             <dt>累计收尾的阅读</dt>
             <dd>{historySummaryAvailable ? (
-              <><strong>{sessionCount} 轮</strong><span>完成 {completedTasks} 项任务</span></>
+              <><strong>{sessionCount} <small>轮</small></strong><span>完成 {completedTasks} 项任务</span></>
             ) : "待读取"}</dd>
           </div>
           <div>
             <dt>累计独立作答</dt>
-            <dd>{independence === null ? (historySummaryAvailable ? "暂无已完成的作答" : "待读取") : (
-              <><strong>{independence}%</strong><span>{independentTasks} / {completedTasks} 项未使用提示</span></>
+            <dd>{independence === null ? (
+              <><strong aria-hidden="true">—</strong><span>{historySummaryAvailable ? "暂无已完成的作答" : "待读取"}</span></>
+            ) : (
+              <><strong>{independence}<small>%</small></strong><span>{independentTasks} / {completedTasks} 项未使用提示</span></>
             )}</dd>
           </div>
           <div>
             <dt>临时迁移任务</dt>
-            <dd><strong>{temporaryTasksCompleted} 项</strong><span>本浏览器记录</span></dd>
+            <dd>
+              <strong>{temporaryTasksCompleted} <small>项</small></strong>
+              <span>本浏览器记录</span>
+            </dd>
           </div>
         </dl>
       </section>
 
       <section className="progress-section" aria-labelledby="progress-assessment-heading">
         <header className="progress-section-heading">
-          <h2 id="progress-assessment-heading">评估依据</h2>
+          <h2 id="progress-assessment-heading">
+            <ProgressHeadingIcon motif="evidence" />
+            评估依据
+          </h2>
         </header>
         <div className="progress-assessment">
           {currentLevel?.status === "ready" ? (
@@ -362,7 +404,10 @@ export function LearnerProfilePanel({
         aria-labelledby="history-heading"
       >
         <header className="progress-section-heading">
-          <h2 id="history-heading">评估历史</h2>
+          <h2 id="history-heading">
+            <ProgressHeadingIcon motif="history" />
+            评估历史
+          </h2>
           {history?.total_items ? <p>共 {history.total_items} 次评估</p> : null}
         </header>
         {showHistoryRetry ? <div className="profile-section-notice">
@@ -425,11 +470,10 @@ export function LearnerProfilePanel({
       </section>
 
       <details className="progress-section progress-disclosure">
-        <summary>{correctionAvailable ? "提交画像纠正" : "了解画像纠正"}</summary>
+        <summary id="profile-correction-trigger" aria-describedby="profile-correction-hint">
+          {correctionAvailable ? "提交画像纠正" : "了解画像纠正"}
+        </summary>
         <div className="correction-card">
-          <p>
-            你的说明会作为一条新事实追加记录，并进入同一画像核对流程；它不会覆盖历史，也不会立刻改档。
-          </p>
           {correctionAvailable ? (
             <form onSubmit={submitCorrection} aria-busy={correctionLocked}>
               <label htmlFor="profile-correction-target">要核对的内容</label>
@@ -454,17 +498,20 @@ export function LearnerProfilePanel({
                   </option>
                 ))}
               </Select>
-              <label htmlFor="profile-correction-rationale">请说明哪里不符合实际</label>
-              <textarea
-                id="profile-correction-rationale"
-                value={correctionRationale}
-                rows={4}
-                disabled={correctionLocked}
-                minLength={1}
-                maxLength={1000}
-                required
-                onChange={(event) => updateCorrectionDraft(correctionTarget, event.target.value)}
-              />
+              <div className="pigfive-floating-field">
+                <label className="floating-label" htmlFor="profile-correction-rationale">请说明哪里不符合实际</label>
+                <textarea
+                  id="profile-correction-rationale"
+                  placeholder=" "
+                  value={correctionRationale}
+                  rows={4}
+                  disabled={correctionLocked}
+                  minLength={1}
+                  maxLength={1000}
+                  required
+                  onChange={(event) => updateCorrectionDraft(correctionTarget, event.target.value)}
+                />
+              </div>
               <div className="correction-actions">
                 <small>{correctionRationale.length} / 1000</small>
                 <button
@@ -494,6 +541,7 @@ export function LearnerProfilePanel({
           ) : null}
         </div>
       </details>
+      <ControlHint id="profile-correction-hint" htmlFor="profile-correction-trigger">你的说明会作为新记录进入画像核对流程。历史记录会保留，不会立即改档。</ControlHint>
 
     </main>
   );

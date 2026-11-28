@@ -132,8 +132,7 @@ function prepareHeadingScene(scene: HeadingScene) {
   const hasComplexGlyphs = CJK_CHARACTER.test(text);
   const originalFontSize = numericStyle(style.fontSize, 40);
   const letterSpacing = numericStyle(style.letterSpacing, 0);
-  const rootStyle = getComputedStyle(document.documentElement);
-  const color = rootStyle.getPropertyValue("--theme-particle-heading-color").trim() || style.color;
+  const color = style.getPropertyValue("--theme-particle-heading-color").trim() || style.color;
   const fontSize = usesPageTitleSize
     ? originalFontSize
     : fitHeadingFontSize(text, style, width, originalFontSize, letterSpacing);
@@ -379,7 +378,9 @@ export function mountCollectorEffects(options: CollectorEffectOptions): () => vo
 
   const scanHeadings = () => {
     scanFrame = 0;
-    const connectedHeadings = new Set(document.querySelectorAll<HTMLHeadingElement>("h1"));
+    const connectedHeadings = new Set(
+      document.querySelectorAll<HTMLHeadingElement>('h1:not([data-particle-heading="off"])'),
+    );
     scenes.slice().forEach((scene) => {
       if (!connectedHeadings.has(scene.heading) || !scene.canvas.isConnected) removeScene(scene);
     });

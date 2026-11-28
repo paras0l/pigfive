@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import type { AnnotationAnalysisView } from "../../shared/api/contracts";
+import { AiElapsed } from "../../shared/ui/ai-elapsed";
+import { AiSkeleton } from "../../shared/ui/ai-skeleton";
+import { HintButton } from "../../shared/ui/control-hint";
 import {
   type ComponentStyleMap,
   type IntensiveFollowUpTarget,
@@ -12,38 +15,52 @@ export function TranslationReview({
   translation,
   review,
   onFollowUp,
+  emptyMessage,
+  elapsedMs,
+  referenceElapsedMs,
+  isPending = false,
 }: {
   translation: AnnotationAnalysisView["translation"];
   review: AnnotationAnalysisView["translation_review"];
-  onFollowUp: (target: IntensiveFollowUpTarget) => void;
+  onFollowUp?: (target: IntensiveFollowUpTarget) => void;
+  emptyMessage?: string;
+  elapsedMs?: number;
+  referenceElapsedMs?: number;
+  isPending?: boolean;
 }) {
+  const titleId = useId();
+  const ReviewCard = onFollowUp ? HintButton : "div";
+  const actionProps = onFollowUp ? { type: "button" as const, hint: "就这条翻译诊断继续追问。" } : {};
   return (
-    <section className="intensive-translation-review" aria-labelledby="translation-review-title">
-      <h4 id="translation-review-title">翻译诊断</h4>
+    <section className="intensive-translation-review" aria-labelledby={titleId}>
+      <h4 id={titleId}>翻译诊断</h4>
+      <AiElapsed milliseconds={elapsedMs} />
       {translation ? (
         <div className="intensive-candidate-translation">
-          <span>候选译法</span>
+          <span>参考译文</span>{" "}
+          <AiElapsed milliseconds={referenceElapsedMs} />
           <p>{translation}</p>
         </div>
       ) : null}
+      {isPending ? <AiSkeleton /> : emptyMessage ? (
+        <p className="intensive-no-relevant-items">{emptyMessage}</p>
+      ) : null}
       {review ? (
         <>
-          <button
-            type="button"
+          <ReviewCard
+            {...actionProps}
             className="intensive-follow-up-card translation-summary"
-            onClick={() =>
+            onClick={onFollowUp && (() =>
               onFollowUp({
                 kind: "translation_issue",
                 label: "翻译诊断总评",
                 content: review.summary,
                 suggestedQuestions: ["我的翻译最需要先改哪一处？", "这个判断依据原句哪里？"],
-              })
-            }
+              }))}
           >
             <strong>总体判断</strong>
             <span>{review.summary}</span>
-            <small>点击继续追问</small>
-          </button>
+          </ReviewCard>
           {review.strengths.length > 0 ? (
             <ul className="translation-strengths">
               {review.strengths.map((strength) => (
@@ -53,11 +70,11 @@ export function TranslationReview({
           ) : null}
           <div className="translation-issue-list">
             {review.issues.map((issue, index) => (
-              <button
-                type="button"
+              <ReviewCard
+                {...actionProps}
                 className="intensive-follow-up-card translation-issue"
                 key={`${issue.kind}:${issue.source_quote}:${index}`}
-                onClick={() =>
+                onClick={onFollowUp && (() =>
                   onFollowUp({
                     kind: "translation_issue",
                     label: translationIssueLabel(issue.kind),
@@ -66,32 +83,31 @@ export function TranslationReview({
                       "为什么这里不能按我的方式翻译？",
                       "如何判断这里的范围或逻辑？",
                     ],
-                  })
-                }
+                  }))}
               >
                 <span>{translationIssueLabel(issue.kind)}</span>
                 <strong>“{issue.source_quote}”</strong>
                 {issue.learner_excerpt ? <small>你的表达：{issue.learner_excerpt}</small> : null}
                 <p>{issue.explanation}</p>
-                <small>建议：{issue.suggestion} · 点击追问</small>
-              </button>
+                <small>建议：{issue.suggestion}</small>
+              </ReviewCard>
             ))}
           </div>
         </>
-      ) : translation ? (
+      ) : translation && onFollowUp ? (
         <button
           type="button"
           className="intensive-follow-up-card translation-summary"
           onClick={() =>
             onFollowUp({
               kind: "translation_issue",
-              label: "候选译法",
+              label: "参考译文",
               content: translation,
-              suggestedQuestions: ["候选译法和我的翻译差异在哪里？", "这句应先抓哪层结构？"],
+              suggestedQuestions: ["参考译文和我的翻译差异在哪里？", "这句应先抓哪层结构？"],
             })
           }
         >
-          <span>点击候选译法继续追问</span>
+          <span>追问参考译文</span>
         </button>
       ) : null}
     </section>
@@ -101,19 +117,22 @@ export function TranslationReview({
 export function KnowledgeCards({
   cards,
   onFollowUp,
+  showHeading = true,
 }: {
   cards: NonNullable<AnnotationAnalysisView["knowledge_cards"]>;
   onFollowUp: (target: IntensiveFollowUpTarget) => void;
+  showHeading?: boolean;
 }) {
   if (cards.length === 0) return null;
   return (
     <section className="intensive-knowledge-section">
-      <h4>知识卡片</h4>
+      {showHeading ? <h4>知识卡片</h4> : null}
       <div className="intensive-knowledge-grid">
         {cards.map((card, index) => (
-          <button
+          <HintButton
             type="button"
             className="intensive-follow-up-card knowledge-card"
+            hint="围绕这张知识卡片继续追问。"
             key={`${card.category}:${card.title}:${index}`}
             onClick={() =>
               onFollowUp({
@@ -132,8 +151,8 @@ export function KnowledgeCards({
             <strong>{card.title}</strong>
             <q>{card.source_quote}</q>
             <p>{card.rule}</p>
-            <small>{card.explanation} · 点击追问</small>
-          </button>
+            <small>{card.explanation}</small>
+          </HintButton>
         ))}
       </div>
     </section>
@@ -145,38 +164,43 @@ export function ComponentAnswerSentence({
   candidates,
   styles,
   onFollowUp,
+  elapsedMs,
 }: {
   sentence: string;
   candidates: AnnotationAnalysisView["sentence_components"];
   styles: ComponentStyleMap;
-  onFollowUp: (target: IntensiveFollowUpTarget) => void;
+  onFollowUp?: (target: IntensiveFollowUpTarget) => void;
+  elapsedMs?: number;
 }) {
   const marks = componentAnswerMarks(sentence, candidates);
   if (marks.length === 0) return null;
 
   const nodes: ReactNode[] = [];
+  const Marker = onFollowUp ? HintButton : "span";
   let cursor = 0;
   for (const mark of marks) {
     if (mark.start > cursor) nodes.push(sentence.slice(cursor, mark.start));
     const label = SENTENCE_COMPONENT_LABELS[mark.role];
     nodes.push(
-      <button
-        type="button"
+      <Marker
         className={`component-mark component-answer-mark component-style-${styles[mark.role]}`}
         key={mark.id}
-        aria-label={`${label}：${mark.textQuote}，点击追问`}
-        onClick={() =>
-          onFollowUp({
+        {...(onFollowUp && {
+          type: "button" as const,
+          hint: `${label} · 继续追问这处成分标记。`,
+          "aria-label": `${label}：${mark.textQuote}，点击追问`,
+          onClick: () => onFollowUp({
             kind: "component_comparison",
             label,
             content: `${label}：${mark.textQuote}｜${mark.explanation}`,
             suggestedQuestions: ["这个成分判断依据是什么？", "如何先找谓语再判断其他成分？"],
-          })
-        }
+          }),
+        })}
       >
+        {onFollowUp ? null : <span className="sr-only">{label}：</span>}
         <span>{sentence.slice(mark.start, mark.end)}</span>
-        <small aria-hidden="true">{label} · 追问</small>
-      </button>,
+        {onFollowUp ? null : <small aria-hidden="true">{label}</small>}
+      </Marker>,
     );
     cursor = mark.end;
   }
@@ -185,10 +209,10 @@ export function ComponentAnswerSentence({
   return (
     <div className="component-answer-section" role="group" aria-label="句子成分参考划分">
       <span className="step-label">参考划分</span>
+      <AiElapsed milliseconds={elapsedMs} />
       <p className="component-answer-sentence" aria-label="Agent 标准句子成分划分">
         {nodes}
       </p>
-      <small className="component-answer-hint">悬停或聚焦标注可继续追问</small>
     </div>
   );
 }
@@ -277,20 +301,23 @@ export function RelevantItems({
   title,
   items,
   onFollowUp,
+  showHeading = true,
 }: {
   title: string;
   items: Array<{ text_quote: string; explanation: string }>;
   onFollowUp: (target: IntensiveFollowUpTarget) => void;
+  showHeading?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
     <section>
-      <h4>{title}</h4>
+      {showHeading ? <h4>{title}</h4> : null}
       <div className="intensive-compatible-insights">
         {items.map((item) => (
-          <button
+          <HintButton
             type="button"
             className="intensive-follow-up-card"
+            hint="就这条解释继续追问。"
             key={`${item.text_quote}:${item.explanation}`}
             onClick={() =>
               onFollowUp({
@@ -303,8 +330,7 @@ export function RelevantItems({
           >
             <strong>“{item.text_quote}”</strong>
             <p>{item.explanation}</p>
-            <small>点击继续追问</small>
-          </button>
+          </HintButton>
         ))}
       </div>
     </section>

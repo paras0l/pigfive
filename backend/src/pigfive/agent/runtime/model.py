@@ -1,4 +1,5 @@
 import asyncio
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -8,12 +9,30 @@ from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from pigfive.agent.contracts.teaching import IntensiveDetailKind
 from pigfive.agent.language.annotation_output_evidence import (
     project_annotation_output_evidence,
 )
-from pigfive.agent.language.sentence_component_quality import ComponentMapStatus
+from pigfive.agent.language.sentence_component_quality import (
+    ComponentMapStatus,
+    infer_missing_clause_connectors,
+)
 from pigfive.agent.policies.budget import BudgetDecision, ModelBudget, evaluate_model_budget
 from pigfive.agent.runtime.model_errors import ModelBalanceError, ModelProviderRequestError
+
+type IntensiveReadingModule = Literal["components", "reference", "translation"]
+MAX_SENTENCE_COMPONENTS = 16
+SentenceComponentRole = Literal[
+    "subject",
+    "predicate",
+    "object",
+    "predicative",
+    "attributive",
+    "adverbial",
+    "complement",
+    "appositive",
+    "connector",
+]
 
 
 class AnchoredSentenceInsightOutput(BaseModel):
@@ -30,17 +49,7 @@ class AnchoredSentenceInsightOutput(BaseModel):
 
 
 class SentenceComponentOutput(AnchoredSentenceInsightOutput):
-    role: Literal[
-        "subject",
-        "predicate",
-        "object",
-        "predicative",
-        "attributive",
-        "adverbial",
-        "complement",
-        "appositive",
-        "connector",
-    ]
+    role: SentenceComponentRole
     start: Annotated[int, Field(ge=0)]
     end: Annotated[int, Field(ge=1)]
 
@@ -174,7 +183,8 @@ class AnnotationAnalysisOutput(BaseModel):
         Field(max_length=6),
     ]
     sentence_components: Annotated[
-        list[SentenceComponentOutput], Field(default_factory=list, max_length=16)
+        list[SentenceComponentOutput],
+        Field(default_factory=list, max_length=MAX_SENTENCE_COMPONENTS),
     ]
     grammar_points: Annotated[
         list[AnchoredSentenceInsightOutput], Field(default_factory=list, max_length=8)
@@ -212,6 +222,93 @@ class AnnotationAnalysisOutput(BaseModel):
     answer_text: None = None
 
 
+class IntensiveModuleOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_quote: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=240),
+    ]
+
+
+class IntensiveComponentCandidate(AnchoredSentenceInsightOutput):
+    role: SentenceComponentRole
+    start: int | None = None
+    end: int | None = None
+    occurrence: Annotated[int, Field(ge=1)] | None = None
+
+    def anchor(self, selected_text: str) -> SentenceComponentOutput:
+        start = self.start
+        end = self.end
+        left_boundary = r"(?<!\w)" if self.text_quote[0].isalnum() else ""
+        right_boundary = r"(?!\w)" if self.text_quote[-1].isalnum() else ""
+        matches = tuple(
+            (match.start(), match.end())
+            for match in re.finditer(
+                f"{left_boundary}{re.escape(self.text_quote)}{right_boundary}", selected_text
+            )
+        )
+        if not (self.occurrence is None and (start, end) in matches):
+            if self.occurrence is not None and self.occurrence <= len(matches):
+                start, end = matches[self.occurrence - 1]
+            elif self.occurrence is None and len(matches) == 1:
+                start, end = matches[0]
+            else:
+                # The complete-map gate rejects unresolved quotes as out of bounds.
+                start = len(selected_text)
+                end = start + 1
+        return SentenceComponentOutput(
+            role=self.role,
+            start=start,
+            end=end,
+            text_quote=self.text_quote,
+            explanation=self.explanation,
+        )
+
+
+class IntensiveComponentsOutput(IntensiveModuleOutput):
+    sentence_components: Annotated[
+        list[IntensiveComponentCandidate], Field(max_length=MAX_SENTENCE_COMPONENTS)
+    ]
+    grammar_points: Annotated[
+        list[AnchoredSentenceInsightOutput], Field(default_factory=list, max_length=2)
+    ]
+    knowledge_cards: Annotated[list[KnowledgeCardOutput], Field(default_factory=list, max_length=2)]
+    next_check: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=8, max_length=300),
+    ]
+
+
+class IntensiveComponentMapOutput(IntensiveModuleOutput):
+    sentence_components: Annotated[
+        list[IntensiveComponentCandidate], Field(max_length=MAX_SENTENCE_COMPONENTS)
+    ]
+    next_check: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=8, max_length=300)
+    ]
+
+
+class IntensiveKnowledgeCardsOutput(IntensiveModuleOutput):
+    knowledge_cards: Annotated[list[KnowledgeCardOutput], Field(max_length=2)]
+
+
+class IntensiveGrammarPointsOutput(IntensiveModuleOutput):
+    grammar_points: Annotated[list[AnchoredSentenceInsightOutput], Field(max_length=2)]
+
+
+class IntensiveReferenceOutput(IntensiveModuleOutput):
+    reference_translation: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+        | None
+    )
+
+
+class IntensiveTranslationOutput(IntensiveModuleOutput):
+    meaning_match: Literal["accurate", "partial", "unrelated"]
+    translation_review: TranslationReviewOutput
+
+
 @dataclass(frozen=True, slots=True)
 class AnnotationAnalysisRequest:
     workflow_run_id: str
@@ -239,6 +336,131 @@ class AnnotationAnalysisRequest:
     dictionary_provider_ref: str | None = None
     dictionary_familiar_word_senses: tuple[tuple[str, str], ...] = ()
     learner_memory: tuple[tuple[str, str], ...] = ()
+    intensive_module: IntensiveReadingModule | None = None
+    defer_intensive_details: bool = False
+    intensive_detail: IntensiveDetailKind | None = None
+    intensive_component_repair_codes: tuple[str, ...] = ()
+    intensive_reference_translation: str | None = None
+    word_selection_start: int | None = None
+    dictionary_context_pending: bool = False
+
+
+def _module_annotation_output(
+    request: AnnotationAnalysisRequest,
+    payload: object,
+) -> AnnotationAnalysisOutput:
+    """Adapt a smaller model response to the existing result and evidence contracts."""
+    common = {
+        "schema_version": "1.3.0",
+        "selection_scope": request.selection_scope,
+        "focus": "mixed",
+        "translation": None,
+        "vocabulary_note": None,
+        "grammar_structure": [],
+        "diagnosis": request.fallback_diagnosis,
+        "breakdown": list(request.fallback_breakdown),
+        "next_check": request.fallback_next_check,
+    }
+    if request.intensive_detail is not None:
+        detail = (
+            IntensiveKnowledgeCardsOutput.model_validate(payload)
+            if request.intensive_detail == "knowledge_cards"
+            else IntensiveGrammarPointsOutput.model_validate(payload)
+        )
+        return AnnotationAnalysisOutput.model_validate({**common, **detail.model_dump()})
+    if request.intensive_module == "components":
+        component_output = (
+            IntensiveComponentMapOutput.model_validate(payload)
+            if request.defer_intensive_details
+            else IntensiveComponentsOutput.model_validate(payload)
+        )
+        components = _anchor_component_phrases(
+            request.selected_text, component_output.sentence_components
+        )
+        connectors = infer_missing_clause_connectors(request.selected_text, components)
+        components.extend(
+            SentenceComponentOutput(
+                role="connector",
+                start=connector.start,
+                end=connector.end,
+                text_quote=connector.text,
+                explanation="标明相邻分句之间的连接关系。",
+            )
+            for connector in connectors[: MAX_SENTENCE_COMPONENTS - len(components)]
+        )
+        return AnnotationAnalysisOutput.model_validate(
+            {
+                **common,
+                **component_output.model_dump(exclude={"sentence_components"}),
+                "sentence_components": components,
+            }
+        )
+    if request.intensive_module == "reference":
+        reference = IntensiveReferenceOutput.model_validate(payload)
+        return AnnotationAnalysisOutput.model_validate(
+            {
+                **common,
+                "translation": reference.reference_translation,
+                "evidence_quote": reference.evidence_quote,
+            }
+        )
+    diagnosis = IntensiveTranslationOutput.model_validate(payload)
+    review = diagnosis.translation_review
+    if diagnosis.meaning_match == "unrelated":
+        # With no shared meaning, a specific syntactic mistake cannot be inferred.
+        review = review.model_copy(
+            update={
+                "strengths": [],
+                "issues": [
+                    issue
+                    for issue in review.issues
+                    if issue.kind == "omission"
+                    and issue.source_quote in request.selected_text
+                    and (
+                        issue.learner_excerpt is None
+                        or issue.learner_excerpt in (request.learner_translation or "")
+                    )
+                ][:1],
+            }
+        )
+    return AnnotationAnalysisOutput.model_validate(
+        {
+            **common,
+            "evidence_quote": diagnosis.evidence_quote,
+            "translation": request.intensive_reference_translation,
+            "translation_review": review,
+        }
+    )
+
+
+def _anchor_component_phrases(
+    selected_text: str, candidates: list[IntensiveComponentCandidate]
+) -> list[SentenceComponentOutput]:
+    components: list[SentenceComponentOutput] = []
+    anchors = sorted(
+        (candidate.anchor(selected_text) for candidate in candidates), key=lambda item: item.start
+    )
+    for item in anchors:
+        if components:
+            previous = components[-1]
+            if (
+                item.role == previous.role == "subject"
+                and item.end <= len(selected_text)
+                and item.end - previous.start <= 240
+                and selected_text[previous.end : item.start].isspace()
+            ):
+                components[-1] = previous.model_copy(
+                    update={
+                        "end": item.end,
+                        "text_quote": selected_text[previous.start : item.end],
+                        "explanation": " ".join(
+                            dict.fromkeys((previous.explanation, item.explanation))
+                        )[:500],
+                    }
+                )
+                continue
+        components.append(item)
+    return components
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,6 +498,39 @@ class DeterministicAnnotationAnalysisAdapter:
     async def generate(self, request: AnnotationAnalysisRequest) -> ModelAdapterResponse:
         intensive = request.analysis_mode == "intensive_reading"
         evidence_quote = request.selected_text.strip()[:240]
+        if request.intensive_module == "reference":
+            return ModelAdapterResponse(
+                payload={
+                    "evidence_quote": evidence_quote,
+                    "reference_translation": request.fallback_translation,
+                },
+                actual_cost_usd=Decimal("0"),
+            )
+        if request.intensive_module == "components":
+            return ModelAdapterResponse(
+                payload={
+                    "evidence_quote": evidence_quote,
+                    "sentence_components": [],
+                    "next_check": request.fallback_next_check,
+                },
+                actual_cost_usd=Decimal("0"),
+            )
+        if request.intensive_detail is not None:
+            return ModelAdapterResponse(
+                payload={"evidence_quote": evidence_quote, request.intensive_detail: []},
+                actual_cost_usd=Decimal("0"),
+            )
+        if request.intensive_module == "translation":
+            return ModelAdapterResponse(
+                payload={
+                    "evidence_quote": evidence_quote,
+                    "meaning_match": "partial",
+                    "translation_review": {
+                        "summary": "已记录你的译文。当前可结合原句自查。译文差异暂无法确认。",
+                    },
+                },
+                actual_cost_usd=Decimal("0"),
+            )
         return ModelAdapterResponse(
             payload={
                 "schema_version": "1.3.0" if intensive else "1.1.0",
@@ -383,10 +638,21 @@ class AnnotationAnalysisGateway:
         request: AnnotationAnalysisRequest,
         budget: ModelBudget,
     ) -> AnnotationAnalysisResult:
-        if (
-            request.selection_scope == "word_or_phrase"
+        dictionary_hit = (
+            request.intensive_module is None
+            and request.selection_scope == "word_or_phrase"
             and request.dictionary_vocabulary_note is not None
             and request.dictionary_provider_ref is not None
+        )
+        budget_exhausted = self._adapter.is_remote and (
+            evaluate_model_budget(budget, self._adapter.estimated_cost_usd)
+            is BudgetDecision.USE_DETERMINISTIC_FALLBACK
+        )
+        if dictionary_hit and (
+            not request.dictionary_context_pending
+            or not self._adapter.is_remote
+            or not self._allow_remote
+            or budget_exhausted
         ):
             return self._dictionary_result(request)
         if self._adapter.is_remote and not self._allow_remote:
@@ -395,10 +661,7 @@ class AnnotationAnalysisGateway:
                 GatewayOutcome.REMOTE_DISABLED_FALLBACK,
                 "remote_model_calls_disabled",
             )
-        if self._adapter.is_remote and (
-            evaluate_model_budget(budget, self._adapter.estimated_cost_usd)
-            is BudgetDecision.USE_DETERMINISTIC_FALLBACK
-        ):
+        if budget_exhausted:
             return self._fallback(
                 request,
                 GatewayOutcome.BUDGET_FALLBACK,
@@ -427,7 +690,11 @@ class AnnotationAnalysisGateway:
                 GatewayOutcome.ADAPTER_ERROR_FALLBACK,
                 error.reason_code,
                 latency_ms=self._latency_ms(started),
-                remote_attempted=self._adapter.is_remote,
+                remote_attempted=self._adapter.is_remote
+                and (
+                    error.attempts > 0
+                    or (request.intensive_module is None and request.intensive_detail is None)
+                ),
             )
         except Exception:
             return self._fallback(
@@ -448,7 +715,11 @@ class AnnotationAnalysisGateway:
                 remote_attempted=self._adapter.is_remote,
             )
         try:
-            output = AnnotationAnalysisOutput.model_validate(response.payload)
+            output = (
+                _module_annotation_output(request, response.payload)
+                if request.intensive_module is not None or request.intensive_detail is not None
+                else AnnotationAnalysisOutput.model_validate(response.payload)
+            )
         except ValidationError:
             return self._fallback(
                 request,
@@ -460,7 +731,13 @@ class AnnotationAnalysisGateway:
             )
 
         output_matches_scope = output.selection_scope == request.selection_scope
-        if request.selection_scope == "word_or_phrase":
+        if request.intensive_module == "components" or request.intensive_detail is not None:
+            output_has_primary_help = True
+        elif request.intensive_module in {"reference", "translation"}:
+            output_has_primary_help = output.translation is not None
+        elif request.follow_up_question is not None:
+            output_has_primary_help = output.follow_up_answer is not None
+        elif request.selection_scope == "word_or_phrase":
             output_has_primary_help = output.vocabulary_note is not None
         elif request.analysis_mode == "intensive_reading":
             # Intensive reading deliberately allows every recognition category to be empty.
@@ -490,8 +767,11 @@ class AnnotationAnalysisGateway:
                 actual_cost_usd=response.actual_cost_usd,
             )
 
-        evidence_start = request.paragraph_context.find(output.evidence_quote)
-        if evidence_start < 0:
+        evidence_start = self._evidence_start(request, output.evidence_quote)
+        if evidence_start < 0 or (
+            (request.intensive_module is not None or request.intensive_detail is not None)
+            and output.evidence_quote not in request.selected_text
+        ):
             return self._fallback(
                 request,
                 GatewayOutcome.EVIDENCE_MISMATCH_FALLBACK,
@@ -506,8 +786,50 @@ class AnnotationAnalysisGateway:
             analysis_mode=request.analysis_mode,
             selection_scope=request.selection_scope,
             output=output,
+            require_component_map=(
+                request.intensive_module == "components"
+                if request.intensive_module is not None or request.intensive_detail is not None
+                else None
+            ),
+            learner_translation=(
+                request.learner_translation if request.intensive_module == "translation" else None
+            ),
         )
+        if (
+            request.intensive_detail is not None
+            and (output.knowledge_cards or output.grammar_points)
+            and not (evidence.knowledge_cards or evidence.grammar_points)
+        ):
+            return self._fallback(
+                request,
+                GatewayOutcome.EVIDENCE_MISMATCH_FALLBACK,
+                "model_evidence_not_in_context",
+                latency_ms=latency_ms,
+                remote_attempted=self._adapter.is_remote,
+                actual_cost_usd=response.actual_cost_usd,
+            )
+        if (
+            request.intensive_module == "components"
+            and (self._adapter.is_remote or output.sentence_components)
+            and evidence.component_assessment.status is ComponentMapStatus.OMITTED
+        ):
+            return self._fallback(
+                request,
+                GatewayOutcome.INVALID_OUTPUT_FALLBACK,
+                "component_map_invalid",
+                latency_ms=latency_ms,
+                remote_attempted=self._adapter.is_remote,
+                actual_cost_usd=response.actual_cost_usd,
+                component_map_reason_codes=evidence.component_assessment.reason_codes,
+            )
 
+        vocabulary_note = output.vocabulary_note
+        serialized = evidence.serialized
+        if dictionary_hit and vocabulary_note:
+            vocabulary_note = (
+                f"模型对本句的解释\n{vocabulary_note}\n\n{request.dictionary_vocabulary_note}"
+            )
+            serialized += f"\n{request.dictionary_provider_ref}\n{vocabulary_note}"
         return AnnotationAnalysisResult(
             adapter=self._adapter.name,
             prompt_version=response.prompt_version or self.prompt_version,
@@ -524,7 +846,7 @@ class AnnotationAnalysisGateway:
             focus=output.focus,
             selection_scope=output.selection_scope,
             translation=output.translation,
-            vocabulary_note=output.vocabulary_note,
+            vocabulary_note=vocabulary_note,
             grammar_structure=tuple(output.grammar_structure),
             sentence_components=evidence.component_assessment.components,
             component_map_status=evidence.component_assessment.status.value,
@@ -538,7 +860,7 @@ class AnnotationAnalysisGateway:
             diagnosis=output.diagnosis,
             breakdown=tuple(output.breakdown),
             next_check=output.next_check,
-            output_hash=self._hash(evidence.serialized),
+            output_hash=self._hash(serialized),
             used_remote_call=self._adapter.is_remote,
             estimated_cost_usd=self._adapter.estimated_cost_usd,
             actual_cost_usd=response.actual_cost_usd,
@@ -558,7 +880,12 @@ class AnnotationAnalysisGateway:
         assert note is not None
         assert provider_ref is not None
         evidence_quote = request.selected_text.strip()[:240]
-        evidence_start = request.paragraph_context.find(evidence_quote)
+        evidence_start = self._evidence_start(request, evidence_quote)
+        diagnosis = (
+            "词典提供了候选义。本句的具体用法仍待确认。"
+            if request.dictionary_context_pending
+            else request.fallback_diagnosis
+        )
         serialized = "\n".join(
             [
                 "vocabulary",
@@ -568,7 +895,7 @@ class AnnotationAnalysisGateway:
                     f"sense:{quote}:{explanation}"
                     for quote, explanation in request.dictionary_familiar_word_senses
                 ),
-                request.fallback_diagnosis,
+                diagnosis,
                 *request.fallback_breakdown,
                 request.fallback_next_check,
             ]
@@ -577,7 +904,11 @@ class AnnotationAnalysisGateway:
             adapter="netem_5530_dictionary",
             prompt_version=provider_ref,
             outcome=GatewayOutcome.VALIDATED_LOCAL_RESOURCE,
-            reason_code="annotation_analysis_dictionary_hit",
+            reason_code=(
+                "annotation_analysis_dictionary_only"
+                if request.dictionary_context_pending
+                else "annotation_analysis_dictionary_hit"
+            ),
             focus="vocabulary",
             selection_scope=request.selection_scope,
             translation=None,
@@ -592,7 +923,7 @@ class AnnotationAnalysisGateway:
             translation_review=None,
             knowledge_cards=(),
             follow_up_answer=None,
-            diagnosis=request.fallback_diagnosis,
+            diagnosis=diagnosis,
             breakdown=request.fallback_breakdown,
             next_check=request.fallback_next_check,
             output_hash=self._hash(serialized),
@@ -615,6 +946,7 @@ class AnnotationAnalysisGateway:
         latency_ms: int = 0,
         remote_attempted: bool = False,
         actual_cost_usd: Decimal | None = None,
+        component_map_reason_codes: tuple[str, ...] = (),
     ) -> AnnotationAnalysisResult:
         conservative_cost = (
             actual_cost_usd
@@ -623,12 +955,13 @@ class AnnotationAnalysisGateway:
             if remote_attempted
             else Decimal("0")
         )
+        vocabulary_note = request.dictionary_vocabulary_note or request.fallback_vocabulary_note
         serialized = "\n".join(
             [
                 request.fallback_focus,
                 request.selection_scope,
                 request.fallback_translation or "",
-                request.fallback_vocabulary_note or "",
+                vocabulary_note or "",
                 *request.fallback_grammar_structure,
                 request.fallback_diagnosis,
                 *request.fallback_breakdown,
@@ -659,6 +992,12 @@ class AnnotationAnalysisGateway:
             if request.follow_up_question
             else None
         )
+        component_map_omitted = request.intensive_module == "components" or (
+            request.intensive_module is None
+            and request.analysis_mode == "intensive_reading"
+            and request.selection_scope == "sentence_or_paragraph"
+            and request.fallback_focus == "syntax"
+        )
         return AnnotationAnalysisResult(
             adapter=self._adapter.name,
             prompt_version=self.prompt_version,
@@ -667,22 +1006,16 @@ class AnnotationAnalysisGateway:
             focus=request.fallback_focus,
             selection_scope=request.selection_scope,
             translation=request.fallback_translation,
-            vocabulary_note=request.fallback_vocabulary_note,
+            vocabulary_note=vocabulary_note,
             grammar_structure=request.fallback_grammar_structure,
             sentence_components=(),
             component_map_status=(
                 ComponentMapStatus.OMITTED.value
-                if request.analysis_mode == "intensive_reading"
-                and request.selection_scope == "sentence_or_paragraph"
-                and request.fallback_focus == "syntax"
+                if component_map_omitted
                 else ComponentMapStatus.NOT_REQUESTED.value
             ),
             component_map_reason_codes=(
-                (rejection_code,)
-                if request.analysis_mode == "intensive_reading"
-                and request.selection_scope == "sentence_or_paragraph"
-                and request.fallback_focus == "syntax"
-                else ()
+                (component_map_reason_codes or (rejection_code,)) if component_map_omitted else ()
             ),
             grammar_points=(),
             collocations=(),
@@ -703,6 +1036,16 @@ class AnnotationAnalysisGateway:
             evidence_hash=None,
             rejection_code=rejection_code,
         )
+
+    @staticmethod
+    def _evidence_start(request: AnnotationAnalysisRequest, quote: str) -> int:
+        if request.word_selection_start is None:
+            return request.paragraph_context.find(quote)
+        offset = request.selected_text.find(quote)
+        start = request.word_selection_start + offset
+        if offset < 0 or request.paragraph_context[start : start + len(quote)] != quote:
+            return -1
+        return start
 
     @staticmethod
     def _latency_ms(started: float) -> int:

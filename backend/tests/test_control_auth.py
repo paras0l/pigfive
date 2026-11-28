@@ -29,6 +29,7 @@ async def test_control_routes_require_a_distinct_bearer_token(
         assert denied.status_code == 401
         assert denied.headers["Cache-Control"] == "no-store"
         assert denied.headers["WWW-Authenticate"] == "Bearer"
+        assert (await client.get("/control/v1/statistics")).status_code == 401
 
         wrong_token = {"Authorization": f"Bearer {TOKEN}wrong"}
         denied = await client.post(

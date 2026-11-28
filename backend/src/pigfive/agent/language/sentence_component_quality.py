@@ -78,6 +78,25 @@ _CONNECTOR_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _COORDINATING_CONNECTORS = frozenset({"and", "but", "or", "yet", "so"})
+_INTRODUCTORY_MARKERS = frozenset(
+    {
+        "as a result",
+        "for example",
+        "however",
+        "in addition",
+        "in fact",
+        "in practice",
+        "instead",
+        "moreover",
+        "nevertheless",
+        "of course",
+        "otherwise",
+        "therefore",
+    }
+)
+_EXPLICIT_SUBJECT_START = re.compile(
+    r"(?:then\s+)?(?:i|you|he|she|it|we|they|there)\b", re.IGNORECASE
+)
 _TRIMMABLE = " \t\r\n,;:.!?—–-()[]{}\"'“”‘’"
 
 
@@ -122,9 +141,7 @@ def assess_sentence_component_map(
         if selected_text[item.start : item.end] != item.text_quote:
             reasons.append("component_quote_offset_mismatch")
             continue
-        normalized.append(
-            (item.role, item.start, item.end, item.text_quote, item.explanation)
-        )
+        normalized.append((item.role, item.start, item.end, item.text_quote, item.explanation))
 
     normalized.sort(key=lambda item: (item[1], item[2], item[0]))
     if len(normalized) != len(candidates):
@@ -132,7 +149,7 @@ def assess_sentence_component_map(
     if any(right[1] < left[2] for left, right in pairwise(normalized)):
         return _omitted("component_spans_overlap")
 
-    connectors = _expected_connectors(selected_text)
+    clauses, connectors = component_map_requirements(selected_text, candidates=candidates)
     for connector in connectors:
         if not any(
             role == "connector" and start == connector.start and end == connector.end
@@ -140,7 +157,6 @@ def assess_sentence_component_map(
         ):
             reasons.append(f"connector_missing:{connector.text.lower()}@{connector.start}")
 
-    clauses = _clause_windows(selected_text, connectors)
     for clause in clauses:
         clause_roles = {
             role
@@ -159,6 +175,68 @@ def assess_sentence_component_map(
         tuple(normalized),
         (),
     )
+
+
+def component_map_requirements(
+    selected_text: str,
+    *,
+    candidates: Sequence[SentenceComponentCandidate] = (),
+) -> tuple[tuple[ClauseWindow, ...], tuple[ConnectorExpectation, ...]]:
+    """Return source windows and connector anchors required by the map validator."""
+    connectors = tuple(
+        connector
+        for connector in _expected_connectors(selected_text)
+        if not _inside_coordinated_phrase(selected_text, connector, candidates)
+    )
+    return _clause_windows(selected_text, connectors), connectors
+
+
+def infer_missing_clause_connectors(
+    selected_text: str,
+    candidates: Sequence[SentenceComponentCandidate],
+) -> tuple[ConnectorExpectation, ...]:
+    """Recover exact connector anchors already supported by adjacent model evidence."""
+    clauses, connectors = component_map_requirements(selected_text, candidates=candidates)
+    complete_windows = [
+        clause
+        for clause in clauses
+        if {"subject", "predicate"}
+        <= {
+            item.role
+            for item in candidates
+            if clause.start <= item.start < item.end <= clause.end
+            and selected_text[item.start : item.end] == item.text_quote
+        }
+    ]
+    result: list[ConnectorExpectation] = []
+    for connector in connectors:
+        if any(item.start < connector.end and connector.start < item.end for item in candidates):
+            continue
+        left = next((clause for clause in reversed(clauses) if clause.end <= connector.start), None)
+        right = next((clause for clause in clauses if clause.start >= connector.end), None)
+        if right in complete_windows and (
+            left in complete_windows or _is_initial_subordinator(selected_text, connector)
+        ):
+            result.append(connector)
+    return tuple(result)
+
+
+def _inside_coordinated_phrase(
+    selected_text: str,
+    connector: ConnectorExpectation,
+    candidates: Sequence[SentenceComponentCandidate],
+) -> bool:
+    if connector.text.lower() not in {"and", "or"}:
+        return False
+    for item in candidates:
+        if (
+            item.role in {"subject", "object", "predicative"}
+            and 0 <= item.start < connector.start < connector.end < item.end <= len(selected_text)
+            and selected_text[item.start : item.end] == item.text_quote
+            and selected_text[item.start : connector.start].count(",") >= 2
+        ):
+            return True
+    return False
 
 
 def _expected_connectors(selected_text: str) -> tuple[ConnectorExpectation, ...]:
@@ -197,12 +275,43 @@ def _clause_windows(
     boundaries = [0, *(connector.end for connector in connectors)]
     ends = [*(connector.start for connector in connectors), len(selected_text)]
     windows: list[ClauseWindow] = []
-    for raw_start, raw_end in zip(boundaries, ends, strict=True):
+    for index, (raw_start, raw_end) in enumerate(zip(boundaries, ends, strict=True)):
         start, end = _trim_window(selected_text, raw_start, raw_end)
         if start >= end:
             continue
+        if index == 0 and connectors and _is_initial_subordinator(selected_text, connectors[0]):
+            continue
+        if index == 1 and _is_initial_subordinator(selected_text, connectors[0]):
+            comma = _initial_subordinate_clause_boundary(selected_text, start, end)
+            if comma is not None:
+                _, subordinate_end = _trim_window(selected_text, start, comma)
+                windows.append(ClauseWindow(len(windows), start, subordinate_end))
+                start, _ = _trim_window(selected_text, comma + 1, end)
         windows.append(ClauseWindow(len(windows), start, end))
     return tuple(windows)
+
+
+def _is_initial_subordinator(selected_text: str, connector: ConnectorExpectation) -> bool:
+    if connector.text.lower() in _COORDINATING_CONNECTORS:
+        return False
+    prefix = selected_text[: connector.start].strip()
+    return not prefix or (
+        prefix.endswith(",") and prefix[:-1].strip().lower() in _INTRODUCTORY_MARKERS
+    )
+
+
+def _initial_subordinate_clause_boundary(text: str, start: int, end: int) -> int | None:
+    if text.count(",", start, end) != 1:
+        return None
+    comma = text.index(",", start, end)
+    left, right = text[start:comma], text[comma + 1 : end].strip()
+    if (
+        _EXPLICIT_SUBJECT_START.match(right)
+        and _looks_like_explicit_clause(left, minimum_words=2)
+        and _looks_like_explicit_clause(right, minimum_words=2)
+    ):
+        return comma
+    return None
 
 
 def _trim_window(selected_text: str, start: int, end: int) -> tuple[int, int]:

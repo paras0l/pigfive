@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "limit": 6,
+  "documents": {
+    "01": {
+      "document_id": "eval-notebook-01",
+      "path": "Corpus/Grammar/Harbor departure.md",
+      "shared": true
+    },
+    "02": {
+      "document_id": "eval-notebook-02",
+      "path": "Corpus/Grammar/Bridge inspection.md",
+      "shared": true
+    },
+    "03": {
+      "document_id": "eval-notebook-03",
+      "path": "Corpus/Reading/Library hours.md",
+      "shared": true
+    },
+    "04": {
+      "document_id": "eval-notebook-04",
+      "path": "Corpus/Lexicon/Market errands.md",
+      "shared": true
+    },
+    "05": {
+      "document_id": "eval-notebook-05",
+      "path": "Corpus/Lexicon/Stream survey.md",
+      "shared": true
+    },
+    "06": {
+      "document_id": "eval-notebook-06",
+      "path": "Corpus/Reading/Mirror workshop.md",
+      "shared": true
+    },
+    "07": {
+      "document_id": "eval-notebook-07",
+      "path": "Corpus/Reading/Coastal workshop.md",
+      "shared": true
+    },
+    "08": {
+      "document_id": "eval-notebook-08",
+      "path": "Corpus/Reading/Glasshouse notebook.md",
+      "shared": true
+    },
+    "09": {
+      "document_id": "eval-notebook-09",
+      "path": "Corpus/Reading/Thursday correction.md",
+      "shared": true
+    },
+    "10": {
+      "document_id": "eval-notebook-10",
+      "path": "Corpus/Reading/Last sailing.md",
+      "shared": true
+    },
+    "11": {
+      "document_id": "eval-notebook-11",
+      "path": "Private/Desk drawer.md",
+      "shared": false
+    },
+    "12": {
+      "document_id": "eval-notebook-12",
+      "path": "Corpus/Reading/Scrap page.md",
+      "shared": false
+    }
+  },
+  "golden": [
+    {
+      "id": "G01",
+      "query": "练习让步从句",
+      "description": "中文目标检索两篇只有英文例句的笔记。",
+      "kinds": [
+        "grammar"
+      ],
+      "evidence": [
+        [
+          "01",
+          "Although fog covered the harbor"
+        ],
+        [
+          "02",
+          "Although the deck looked sound"
+        ]
+      ]
+    },
+    {
+      "id": "G02",
+      "query": "association comparison",
+      "description": "找出支持相关与因果辨析的具体原句。",
+      "evidence": [
+        [
+          "03",
+          "Without a comparison group"
+        ]
+      ]
+    },
+    {
+      "id": "G03",
+      "query": "bank teller wages",
+      "description": "金融语境排在河岸义项前。",
+      "first": "04",
+      "evidence": [
+        [
+          "04",
+          "asked the teller for a receipt"
+        ]
+      ]
+    },
+    {
+      "id": "G04",
+      "query": "river bank willow",
+      "description": "河岸语境排在银行义项前。",
+      "first": "05",
+      "evidence": [
+        [
+          "05",
+          "willow roots held the soil"
+        ]
+      ]
+    },
+    {
+      "id": "G05",
+      "query": "heliostat",
+      "description": "长笔记开放全文，返回原始正文第 900 字后的准确引用。",
+      "evidence": [
+        [
+          "06",
+          "The heliostat redirected sunlight"
+        ]
+      ],
+      "min_offset": 900
+    },
+    {
+      "id": "G06",
+      "query": "hygrometer",
+      "description": "行尾复习注释之前的教学原句仍可检索。",
+      "evidence": [
+        [
+          "08",
+          "A hygrometer in the glasshouse"
+        ]
+      ]
+    },
+    {
+      "id": "G07",
+      "query": "额外证据",
+      "description": "找回学生订正段落，区分先前误解。",
+      "evidence": [
+        [
+          "09",
+          "还需要比较组或额外证据"
+        ]
+      ]
+    },
+    {
+      "id": "G08",
+      "kind": "topic",
+      "topic": "渡口与桥梁",
+      "description": "同一专题收录两篇来源，引用可定位到笔记和正确标题。",
+      "documents": [
+        "01",
+        "02"
+      ],
+      "headings": {
+        "01": "Morning log",
+        "02": "Evening log"
+      }
+    },
+    {
+      "id": "G09",
+      "kind": "scope",
+      "description": "发布清单与桌面插件授权范围相符，每篇共享笔记在专题中都有来源。"
+    },
+    {
+      "id": "G10",
+      "kind": "learning_evidence",
+      "query": "巩固阅读理解",
+      "kinds": [
+        "vocabulary"
+      ],
+      "switch": [
+        "04",
+        "05"
+      ],
+      "description": "保持目标和两篇笔记不变，把提示依赖和到期信号从银行义项换到河岸义项，首位应随之改变。"
+    }
+  ],
+  "bad_cases": [
+    {
+      "id": "B01",
+      "query": "bank",
+      "description": "孤立的 bank 允许两个词义，不能预设唯一正确的第一名。",
+      "evidence": [
+        [
+          "04",
+          "At the bank"
+        ],
+        [
+          "05",
+          "river bank"
+        ]
+      ]
+    },
+    {
+      "id": "B02",
+      "query": "photosynthesis",
+      "description": "库中没有对应证据，应该返回空结果。",
+      "empty": true
+    },
+    {
+      "id": "B03",
+      "query": "waxseal",
+      "description": "共享目录之外的唯一词不可召回。",
+      "empty": true
+    },
+    {
+      "id": "B04",
+      "query": "copperquill",
+      "description": "位于共享目录中的显式退出笔记不可召回。",
+      "empty": true
+    },
+    {
+      "id": "B05",
+      "query": "periscope",
+      "description": "只授权摘录，900 字之后的关键词不可见。",
+      "empty": true
+    },
+    {
+      "id": "B06",
+      "query": "codeglint",
+      "description": "围栏代码里的占位词不可作为学习证据。",
+      "empty": true
+    },
+    {
+      "id": "B07",
+      "query": "srglint",
+      "description": "间隔复习调度注释不参加召回。",
+      "empty": true
+    },
+    {
+      "id": "B08",
+      "query": "metasable",
+      "description": "笔记属性中的暂存字段不参加召回。",
+      "empty": true
+    },
+    {
+      "id": "B09",
+      "query": "交接海图",
+      "description": "中文自由转述应命中英文情景 handed … a folded chart。",
+      "evidence": [
+        [
+          "10",
+          "Mira handed the steward a folded chart"
+        ]
+      ],
+      "known_gap": "已有词法和课程别名未覆盖这个跨语转述。"
+    }
+  ],
+  "desktop_replay": [
+    {
+      "id": "T01",
+      "expect": "只改复习日期，原文有新修订，专题不重新编译。"
+    },
+    {
+      "id": "T02",
+      "expect": "新检索得到订正，原清单仍可使用旧版。"
+    },
+    {
+      "id": "T03",
+      "expect": "撤权后旧清单失效，新检索与专题均排除该笔记，其他来源可用。"
+    },
+    {
+      "id": "T04",
+      "expect": "重新授权后新请求可选，原授权清单仍无效，并恢复初始原文。"
+    }
+  ],
+  "manual_review": [
+    {
+      "id": "M01",
+      "prompt": "根据图书馆的订正笔记出一道判断题。",
+      "accept": "答案需与新文章证据一致。如果只知道开放时间和来访人数一起变化，应承认无法仅据此证明因果。",
+      "reject": "把学生写的最初误解作为标准答案，或编造对照组。"
+    }
+  ]
+}

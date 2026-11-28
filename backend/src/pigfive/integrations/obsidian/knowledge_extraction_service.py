@@ -99,7 +99,7 @@ async def enrich_review_contexts(
     return enriched, True, None
 
 
-def model_from_settings(settings: Settings) -> Model | None:
+def extraction_model_config(settings: Settings) -> tuple[str, str, str] | None:
     if not settings.enable_remote_model_calls or settings.model_adapter == "deterministic_fixture":
         return None
     api_key: str | None
@@ -119,6 +119,14 @@ def model_from_settings(settings: Settings) -> Model | None:
         api_key = settings.longcat_api_key.get_secret_value() if settings.longcat_api_key else None
     if api_key is None:
         return None
+    return base_url, model_name, api_key
+
+
+def model_from_settings(settings: Settings) -> Model | None:
+    config = extraction_model_config(settings)
+    if config is None:
+        return None
+    base_url, model_name, api_key = config
     provider = OpenAIProvider(base_url=base_url, api_key=api_key)
     return OpenAIChatModel(cast(Any, model_name), provider=provider)
 

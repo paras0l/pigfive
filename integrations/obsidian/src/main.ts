@@ -53,10 +53,13 @@ const DEFAULT_SETTINGS: SyncSettings = {
   lastSyncError: "",
   lastSyncSummary: "",
   sourceHeads: {},
+  scopeVersion: 0,
+  studyFullHeads: {},
 };
 
 export default class PigfiveLearningSyncPlugin extends Plugin {
   settings: SyncSettings = DEFAULT_SETTINGS;
+  private syncInProgress = false;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -111,7 +114,7 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
   ): Promise<LearningContextEntry[]> {
     const folders = splitScope(this.settings.allowedFolders);
     const tags = splitScope(this.settings.allowedTags).map((tag) => tag.replace(/^#/, ""));
-    if (!folders.length && !tags.length) throw new Error("请选择至少一个允许同步的文件夹或标签");
+    if (!folders.length && !tags.length) return [];
     const files = this.app.vault
       .getMarkdownFiles()
       .filter((file) => isAllowed(file, folders, tags, this.app));
@@ -138,6 +141,9 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
             ? frontmatter.binnagent_document_id
             : (assetId ??
               `obsidian_${(await sha256(`${this.app.vault.getName()}:${file.stat.ctime}`)).slice(0, 40)}`);
+        const includeStudyBody = frontmatter.binnagent_study_full === true;
+        if (includeStudyBody && [...content].length > 50_000)
+          throw new Error(`专题笔记超过 50,000 字符，请拆分：${file.path}`);
         const scopePrefix =
           folders.find((folder) => file.path.startsWith(folder)) ??
           `${file.path.slice(0, file.path.lastIndexOf("/") + 1)}`;
@@ -152,7 +158,11 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
           title: String(frontmatter.title ?? file.basename),
           kind: inferKind(frontmatter.binnagent_kind, tags),
           tags,
-          excerpt: summarize(content, this.settings.maxExcerptCharacters),
+          excerpt: summarize(content, this.settings.maxExcerptCharacters) || file.basename,
+          study_excerpt: content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u, "").slice(0, this.settings.maxExcerptCharacters),
+          study_full: includeStudyBody,
+          ...(includeStudyBody && this.settings.studyFullHeads[documentId] !== contentHash
+            ? { study_body: content } : {}),
           modified_at: new Date(file.stat.mtime).toISOString(),
           ...(fullContentSourceKeys.has(file.path)
             ? {
@@ -378,6 +388,8 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
       if (showNotice) new Notice("请先在插件设置中填写 pigfive 连接凭据");
       return;
     }
+    if (this.syncInProgress) return;
+    this.syncInProgress = true;
     try {
       const exported = await this.pullPendingAssets();
       const entries = await this.collectEntriesAsync();
@@ -408,6 +420,8 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
       this.settings.lastSyncError = message;
       await this.saveSettings();
       if (showNotice) new Notice(message);
+    } finally {
+      this.syncInProgress = false;
     }
   }
 
@@ -442,15 +456,31 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
       },
       body: JSON.stringify({
         schema_version: "learning-context/v1",
+        scope_version: this.settings.scopeVersion,
         vault_name: this.app.vault.getName(),
         entries,
       }),
       throw: false,
     });
+    if (response.status === 409 && typeof response.json?.detail?.study_body_required === "string") {
+      delete this.settings.studyFullHeads[response.json.detail.study_body_required];
+      throw new Error("笔记正文版本需要重新同步。");
+    }
+    if (response.status === 409 && typeof response.json?.detail?.scope_version === "number") {
+      this.settings.scopeVersion = response.json.detail.scope_version;
+      throw new Error("同步范围版本已更新，下次同步会重新读取本机范围。");
+    }
     if (response.status < 200 || response.status >= 300)
       throw new Error(`pigfive 拒绝同步（${response.status}）`);
     const result = response.json as ImportResponse;
+    if (typeof result.scope_version === "number") this.settings.scopeVersion = result.scope_version;
     this.settings.sourceHeads = { ...this.settings.sourceHeads, ...result.source_heads };
+    for (const entry of entries) {
+      if (result.source_heads[entry.document_id] !== entry.content_hash) continue;
+      if (entry.study_full && entry.study_body !== undefined)
+        this.settings.studyFullHeads[entry.document_id] = entry.content_hash;
+      if (!entry.study_full) delete this.settings.studyFullHeads[entry.document_id];
+    }
     if (result.conflicts.length) {
       throw new Error(
         `检测到 ${result.conflicts.length} 条来源修订冲突，已保留服务器当前版本：${result.conflicts
@@ -679,7 +709,7 @@ class PigfiveSettingTab extends PluginSettingTab {
       );
     new Setting(containerEl)
       .setName("允许的文件夹")
-      .setDesc("逗号分隔，例如 BinnAgentX, 英语/语法")
+      .setDesc("逗号分隔。普通笔记使用摘录；长笔记可在属性中设置 binnagent_study_full 为 true，使正文参与选题和专题整理。")
       .addText((text) =>
         text.setValue(this.plugin.settings.allowedFolders).onChange(async (value) => {
           this.plugin.settings.allowedFolders = value;

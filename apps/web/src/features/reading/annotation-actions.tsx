@@ -89,13 +89,18 @@ export function useAnnotationActions(context: AnnotationActionsContext) {
     const scale = classifySelection(selection.textQuote, paragraphText);
     const learnerQuestion = annotationExplanation.trim() || defaultAnalysisQuestion(scale);
     const request = new AbortController();
+    const startedAt = performance.now();
     annotationRequestRef.current = request;
     setAnnotationAnalysisError(null);
     setIsAnnotationAnalysisPending(true);
     try {
       const { result } = await runAnnotationAnalysis(task, selection, learnerQuestion, undefined, request.signal);
       if (request.signal.aborted) return;
-      setAnnotationAnalysis(result);
+      setAnnotationAnalysis(
+        result.source === "model" && !result.replayed
+          ? { ...result, elapsed_ms: Math.round(performance.now() - startedAt) }
+          : result,
+      );
       const sentence = resolveIntensiveSentence(
         selection.paragraphId,
         paragraphText,

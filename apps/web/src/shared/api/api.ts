@@ -288,6 +288,7 @@ interface TrainingHistoryPageApi {
     completed_task_count: number;
     supported_task_count: number;
     matched_content_version_id: string | null;
+    material_title?: string | null;
   }>;
   page: number;
   page_size: number;
@@ -419,6 +420,7 @@ export async function getTrainingHistory(page = 1, pageSize = 5): Promise<Traini
       completedTaskCount: item.completed_task_count,
       supportedTaskCount: item.supported_task_count,
       matchedContentVersionId: item.matched_content_version_id,
+      materialTitle: item.material_title?.trim() || null,
     })),
     page: result.page,
     pageSize: result.page_size,
@@ -496,6 +498,7 @@ export interface PersonalizedTrainingMaterial {
     | "rejected"
     | "unverified_legacy";
   failure_reason: string | null;
+  generation_elapsed_ms?: number | null;
   status:
     | "requested"
     | "generating"

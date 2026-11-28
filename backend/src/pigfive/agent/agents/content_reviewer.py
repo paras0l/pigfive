@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 from __future__ import annotations
 
 import json
@@ -11,11 +12,18 @@ from pydantic import BaseModel, Field
 from pigfive.agent.agents.structured_output import load_model_json, ollama_grammar_schema
 from pigfive.agent.runtime.observability import observe
 from pigfive.agent.runtime.provider_admission import NoopProviderAdmission, ProviderAdmissionPort
+from pigfive.agent.runtime.provider_usage import ProviderAttempt, measure_provider_attempt
+from pigfive.agent.runtime.usage_context import check_model_input_in_worker_thread
 from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY
 
 ProviderName = Literal["ollama", "deepseek", "longcat"]
 ContentType = Literal["calibration_reading", "matched_reading"]
-CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v3"
+CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v5"
+_COMPACT_REPORT_STYLE = (
+    "summary 用一句话概括结论。每条 issue 用一句 explanation 指明证据，"
+    "再用一句 required_fix 给出可执行的修法。只列实际缺陷，"
+    "limitations 只说明一条最相关的审核边界，避免在多个字段重复同一句判断。"
+)
 
 
 class ContentQualityScores(BaseModel):
@@ -94,6 +102,7 @@ class RemoteContentReviewerAdapter:
         transport: httpx2.BaseTransport | None = None,
         provider_admission: ProviderAdmissionPort | None = None,
         ollama_context_tokens: int | None = None,
+        compact_report: bool = False,
     ) -> None:
         self.name: str = provider
         self.estimated_cost_usd = estimated_cost_usd
@@ -106,6 +115,7 @@ class RemoteContentReviewerAdapter:
         self._transport = transport
         self._provider_admission = provider_admission or NoopProviderAdmission()
         self._ollama_context_tokens = ollama_context_tokens
+        self._compact_report = compact_report
 
     def review(self, request: ContentReviewRequest) -> ContentReviewResult:
         self._provider_admission.admit(provider=self._provider, model=self._model)
@@ -140,7 +150,11 @@ class RemoteContentReviewerAdapter:
             "content.reviewer",
             as_type="generation",
             input=payload.get("messages"),
-            metadata={"provider": self._provider, "agent_role": "review_agent"},
+            metadata={
+                "provider": self._provider,
+                "agent_role": "review_agent",
+                "compact_report": self._compact_report,
+            },
             model=self._model,
             model_parameters={
                 "temperature": payload.get("temperature"),
@@ -153,33 +167,43 @@ class RemoteContentReviewerAdapter:
                 headers=headers,
                 transport=self._transport,
             ) as client:
-                response = client.post(self._path(), json=payload)
-                try:
-                    response.raise_for_status()
-                except httpx2.HTTPStatusError:
-                    reason = (
-                        "provider_rate_limited"
-                        if response.status_code == 429
-                        else "provider_server_error"
-                        if response.status_code >= 500
-                        else "provider_request_rejected"
-                    )
-                    self._provider_admission.record_failure(
-                        provider=self._provider,
-                        model=self._model,
-                        reason_code=reason,
-                    )
-                    raise
-                content = self._final_content(response.json())
+                check_model_input_in_worker_thread()
+                attempt = ProviderAttempt(
+                    self._provider, self._model, "personalized_content_review"
+                )
+                with measure_provider_attempt(attempt):
+                    response = client.post(self._path(), json=payload)
+                    try:
+                        response.raise_for_status()
+                    except httpx2.HTTPStatusError:
+                        reason = (
+                            "provider_rate_limited"
+                            if response.status_code == 429
+                            else "provider_server_error"
+                            if response.status_code >= 500
+                            else "provider_request_rejected"
+                        )
+                        self._provider_admission.record_failure(
+                            provider=self._provider,
+                            model=self._model,
+                            reason_code=reason,
+                        )
+                        raise
+                    response_payload = response.json()
+                    attempt.read_response(response_payload)
+                    content = self._final_content(response_payload)
+                    result = _parse_review_result(content)
             if observation is not None:
                 observation.update(output=content)
-        return _parse_review_result(content)
+        return result
 
-    @staticmethod
-    def _system_prompt(schema: dict[str, Any]) -> str:
+    def _system_prompt(self, schema: dict[str, Any]) -> str:
         return DEFAULT_PROMPT_REGISTRY.render(
             "content_reviewer.system",
-            {"output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":"))},
+            {
+                "report_style": _COMPACT_REPORT_STYLE if self._compact_report else "",
+                "output_schema": json.dumps(schema, ensure_ascii=False, separators=(",", ":")),
+            },
         ).text
 
     @staticmethod

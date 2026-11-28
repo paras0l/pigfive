@@ -111,21 +111,21 @@ def _select_teaching_focus(
     evidence: IntensiveReadingEvidence,
 ) -> tuple[TeachingAction, str, str]:
     issues = set(evidence.translation_issue_kinds)
-    if (
-        issues & _STRUCTURE_ISSUES
-        or evidence.component_map_status == "omitted"
-        or (evidence.focus == "syntax" and evidence.component_count > 0)
-    ):
-        return (
-            TeachingAction.INSPECT_SENTENCE_STRUCTURE,
-            "reading.sentence_analysis.component_mapping",
-            "structure_or_scope_gap_detected",
-        )
-    if evidence.grammar_point_count or "grammar" in evidence.knowledge_categories:
+    structure_gap = bool(issues & _STRUCTURE_ISSUES) or evidence.component_map_status == "omitted"
+    has_grammar_lesson = (
+        evidence.grammar_point_count > 0 and "grammar" in evidence.knowledge_categories
+    )
+    if has_grammar_lesson and not structure_gap:
         return (
             TeachingAction.INSPECT_GRAMMAR_DEPTH,
             "reading.sentence_analysis.grammar_depth",
             "grammar_rule_gap_detected",
+        )
+    if structure_gap or (evidence.focus == "syntax" and evidence.component_count > 0):
+        return (
+            TeachingAction.INSPECT_SENTENCE_STRUCTURE,
+            "reading.sentence_analysis.component_mapping",
+            "structure_or_scope_gap_detected",
         )
     if (
         evidence.collocation_count
@@ -181,6 +181,15 @@ def _component_plan(
                 2,
                 "translation_artifacts_available",
                 ("translation", "translation_review"),
+            )
+        )
+    if action is TeachingAction.INSPECT_GRAMMAR_DEPTH:
+        planned.append(
+            UIComponentPlan(
+                TeachingComponent.COMPATIBLE_INSIGHTS,
+                3,
+                "grammar_rule_gap_detected",
+                ("grammar_points",),
             )
         )
     if evidence.knowledge_categories:

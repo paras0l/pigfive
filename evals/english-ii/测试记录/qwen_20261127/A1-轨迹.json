@@ -1,0 +1,783 @@
+{
+  "material": {
+    "material_id": "training_material_b16f40712ebc4865bba31d0de913e516",
+    "title": "正在生成个性化阅读",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "requested_goal": "考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。",
+    "requested_kinds": [
+      "grammar",
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_e2cd95f3fc6bce1fb08b9d7d292b35ae1ac1c784",
+      "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3",
+      "passage_57fa1b0debd2d23fed7af73b982e9fa6a49db16b",
+      "passage_472e2e13cfa8e24fa425947e650f3cc33cddeb0d",
+      "passage_c5fb7b86aacd3345f211a539864d635d4f5cdacf",
+      "passage_6735dd2e7ae59996e4e02137197f3cbf31545477"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": "automated_quality_review_rejected",
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_b16f40712ebc4865bba31d0de913e516",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 17:35:50.407144+00:00",
+    "updated_at": "2026-11-27 17:45:06.643505+00:00",
+    "paragraphs": [],
+    "question_bank": [],
+    "grammar_annotations": [],
+    "quality_reports": []
+  },
+  "view": {
+    "material_id": "training_material_b16f40712ebc4865bba31d0de913e516",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。围绕图书馆晚间开放（library hours），练习 although 让步从句，判断作者的主张与证据。请写一篇新的英文阅读。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "rejected",
+    "quality_status": "rejected",
+    "failure_reason": "这份材料未通过质量审核。材料未进入训练。你可以重新准备。",
+    "generation_elapsed_ms": 556236,
+    "started_at": null,
+    "completed_at": "2026-11-27T17:45:06.643505Z",
+    "created_at": "2026-11-27T17:35:50.407144Z",
+    "updated_at": "2026-11-27T17:45:06.643505Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:35:50.407144+00:00",
+      "detail": {
+        "requested_kinds": [
+          "grammar",
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:36:27.514759+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:38:33.579720+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "question_contract_invalid",
+        "replaced_components": [
+          "question_bank",
+          "grammar_annotations"
+        ],
+        "article_content_hash": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:40:56.030343+00:00",
+      "detail": {
+        "revision": 1,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:43:32.851242+00:00",
+      "detail": {
+        "revision": 2,
+        "reason_code": "schema_invalid",
+        "invalid_fields": [
+          {
+            "code": "value_error",
+            "path": "grammar_annotations.0"
+          }
+        ],
+        "replaced_components": [
+          "grammar_annotations",
+          "question_bank"
+        ],
+        "article_content_hash": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:45:06.643505+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_b16f40712ebc4865bba31d0de913e516",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r0_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 17:45:06.643505+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 1,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "823740dd3855e251b3a6b56f25448b42db1e58ff22fe57d3b08e68fb51957945",
+        "request_hash": "f81ac2c85f206e9beef80681cc61253ab5375e80b593af39b9c7379e77f416f2",
+        "invocation_key": "ba7bdea39f315d647b951d2c783bcdcc193784836ad3d6a2f826b3185cd7f2bf",
+        "graph_thread_id": "personalized-content:training_material_b16f40712ebc4865bba31d0de913e516",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r0_v1"
+      }
+    },
+    {
+      "event_type": "semantic_repair_requested",
+      "stage": "quality_repair_requested",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 17:45:06.643505+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "graph_thread_id": "personalized-content:training_material_b16f40712ebc4865bba31d0de913e516",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r1_v1",
+        "required_fix_count": 4
+      }
+    },
+    {
+      "event_type": "semantic_repair_completed",
+      "stage": "quality_repair_completed",
+      "attempt": 2,
+      "occurred_at": "2026-11-27 17:45:06.643505+00:00",
+      "detail": {
+        "scope": "question_bank",
+        "attempt": 2,
+        "issue_code": "QUESTION_NOT_ANSWERABLE",
+        "output_hash": "e98452f1ddfce4ac9cfaf19336fdf55727c53b0c3b34b64cd830fd65fca67a86",
+        "request_hash": "1f45d79898e593001ce03a954142dfd78ad0d7d5fa84ea72e6c6f87d4e1784bc",
+        "invocation_key": "ad3a319f76960158104d04fc96e108e968ee26ca60ab720d51a2b4004ad90f9d",
+        "graph_thread_id": "personalized-content:training_material_b16f40712ebc4865bba31d0de913e516",
+        "reviewer_verdict": "revise",
+        "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r1_v1"
+      }
+    },
+    {
+      "event_type": "semantic_review_rejected",
+      "stage": "rejected",
+      "attempt": null,
+      "occurred_at": "2026-11-27 17:45:06.643505+00:00",
+      "detail": {
+        "reason": "文章存在严重的逻辑自洽性问题：第 1 段声称‘虽然很少有人待到九点，但最后一小时改变了他们之前能做的事’，与后文描述的‘父亲七点下班需赶车’及‘新政策允许预约者至九点入馆’的矛盾场景不符。题目设计过度依赖元语言概念（如'local reasoning job', 'discourse relationship'），超出目标学习者（developing 级）的认知范围，且部分选项机制错误地要求推断原文未提及的内容。",
+        "exhausted": true,
+        "reason_code": "QUESTION_NOT_ANSWERABLE",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [
+          {
+            "scope": "question_bank",
+            "attempt": 1,
+            "summary": "文章存在事实自洽性缺陷，首段逻辑与后文政策调整脱节。难度严重失衡，题目认知层级跨度过大且缺乏梯度。语法题设计冗余，未有效测试目标结构。",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "paragraphs.personalized_p_01.text: 重写首段，使其明确描述具体变化（如：原本只能浏览书籍，现在可以查阅特定资料），或与后文的预约机制建立更紧密的因果联系。",
+              "question_bank[0].difficulty_tier: 将三道题的难度统一调整为'developing'层级，确保题目间存在从具体到抽象的渐进关系，并优化提示设计。",
+              "grammar_annotations[0]: 修改题目设计，增加对让步状语从句内部逻辑关系的考察，或调整选项以形成更有效的辨析。",
+              "question_bank[0].options: 细化选项 B，明确说明首段引入的情境是后文讨论'工作父母需求'和'政策调整'的基础背景。"
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r0_v1"
+          },
+          {
+            "scope": "question_bank",
+            "attempt": 2,
+            "summary": "文章结构清晰，但题目设计存在严重缺陷。第一题要求仅凭首句推断其功能，但该句仅为背景陈述，无法独立支撑'local situation or claim'这一复杂判断，缺乏足够的文本证据链。第二题和第三题同样存在答案不唯一或过度依赖外部推理的问题。此外，语法题的选项设置（A 与 D）在逻辑上均能解释让步状语从句的功能，导致答案非唯一性。",
+            "issue_code": "QUESTION_NOT_ANSWERABLE",
+            "required_fixes": [
+              "question_bank[0].correct_answer: 修改题目提示，要求结合段落整体逻辑而非仅凭单句；或调整选项使其具有明确的排他性依据。",
+              "question_bank[1].correct_answer: 修改选项以区分'中间论证推进'与'最终结论'的明确功能差异，或增加文本证据支持唯一性。",
+              "question_bank[2].correct_answer: 修改选项以明确区分'总结性结论'与'新话题引入'或'细节重复'的功能差异。",
+              "grammar_annotations[0].options: 修改选项以排除歧义，例如明确区分'承认事实但结果相反'与'设定必要条件'的细微差别，或提供更具排他性的上下文。"
+            ],
+            "reviewer_verdict": "revise",
+            "source_report_id": "training_material_b16f40712ebc4865bba31d0de913e516_article_review_agent_r1_v1"
+          }
+        ],
+        "repair_attempts": 2
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "f26e4ab402851ac4c169d193378d4e6590c415e6415bb359525497b0dfaafdac"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "c0a4ea747416518d9ae1cf6830c5cd2224177ef99137aa8d190cfc8bbbca0219"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "823740dd3855e251b3a6b56f25448b42db1e58ff22fe57d3b08e68fb51957945"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "e98452f1ddfce4ac9cfaf19336fdf55727c53b0c3b34b64cd830fd65fca67a86"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_c5fb7b86aacd3345f211a539864d635d4f5cdacf",
+      "source_key": "BinnAgentX/03-Reading/R03 A Pencil at the Repair Table.md",
+      "heading": "英文原文",
+      "quote": "The change began with a kettle whose switch could no longer be bought. To explain the failure, a volunteer drew the path of the current on a paper bag. The owner added a pencil mark beside the worn part. Three weeks later she brought a neighbour with a similar appliance. She could describe the symptom and ask for the appropriate replacement, although she still needed help with the repair itself.",
+      "start_offset": 680
+    },
+    {
+      "passage_id": "passage_6735dd2e7ae59996e4e02137197f3cbf31545477",
+      "source_key": "BinnAgentX/03-Reading/R18 What a Garden Name Carries.md",
+      "heading": "英文原文",
+      "quote": "One newcomer used the sketch first, the other the description. Both selected a suitable bean, although neither could pronounce the local nickname yet. For the editors this outcome suggested a practical test for the next page. A translation had to help a reader carry out a particular task. Counting pairs of matching words revealed little about what somebody might actually put into the soil.",
+      "start_offset": 1478
+    },
+    {
+      "passage_id": "passage_e2cd95f3fc6bce1fb08b9d7d292b35ae1ac1c784",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "规则",
+      "quote": "although 引出作者承认的事实，主句承载作者要推进的判断。",
+      "start_offset": 278
+    },
+    {
+      "passage_id": "passage_472e2e13cfa8e24fa425947e650f3cc33cddeb0d",
+      "source_key": "BinnAgentX/02-Grammar/G01 although 引导的让步状语从句.md",
+      "heading": "核对与复习",
+      "quote": "回到原文　[[R01 The Last Hour at the Library|The Last Hour at the Library]]",
+      "start_offset": 717
+    },
+    {
+      "passage_id": "passage_d75ae3d9b6a776a64faaa66393309c60090af5a3",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "英文原文",
+      "quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening. A father whose shift ended at seven could collect his daughter, choose two books and still catch the bus home. He rarely stayed longer than twenty minutes. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "start_offset": 714
+    },
+    {
+      "passage_id": "passage_57fa1b0debd2d23fed7af73b982e9fa6a49db16b",
+      "source_key": "BinnAgentX/03-Reading/R01 The Last Hour at the Library.md",
+      "heading": "随文复习",
+      "quote": "[[G01 although 引导的让步状语从句|although 引导的让步状语从句]] · [[G02 whose 引导的所属关系定语从句|whose 引导的所属关系定语从句]]",
+      "start_offset": 2344
+    }
+  ],
+  "usage": [],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "revise"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 6,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 7,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 8,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 1,
+      "review": "revise"
+    },
+    {
+      "step": 9,
+      "updated_channels": [
+        "branch:to:question",
+        "graph_version",
+        "repair_attempts",
+        "repair_history",
+        "repair_instruction",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "repair_requested",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 10,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 11,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 12,
+      "updated_channels": [
+        "branch:to:review",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 2,
+      "review": "revise"
+    },
+    {
+      "step": 13,
+      "updated_channels": [
+        "graph_version",
+        "repair_attempts",
+        "review_decision",
+        "workflow_status"
+      ],
+      "state": "rejected",
+      "repairs": 2,
+      "review": "revise"
+    }
+  ],
+  "graph_article": {
+    "title": "The Last Hour at the Library",
+    "paragraphs": [
+      "Many people assume that library hours are fixed and unchangeable. However, the evening shift operates differently from the morning schedule. Although few readers stayed until nine, the final hour changed what they could do earlier in the evening.",
+      "Consider a father whose shift ended at seven. He needed to collect his daughter, choose two books, and still catch the bus home. Under the proposed timetable he would lose the entire visit. His brief presence had made the service look less valuable in the original count.",
+      "The library staff argued that extending hours increased costs significantly. They pointed out that most visitors left before eight o'clock. Yet, this argument ignored the specific needs of working parents.",
+      "A new policy allowed entry until nine for those with appointments. The result was a small but steady flow of latecomers. This adjustment proved that flexibility could enhance rather than diminish public utility."
+    ],
+    "focus_points": [
+      "Although introduces a fact the author acknowledges to support a contrasting main claim.",
+      "The main clause carries the judgment or conclusion derived from the concession.",
+      "Contextualize 'whose' as a relative pronoun indicating possession within the concession structure.",
+      "Identify evidence that supports the shift in library policy despite initial skepticism.",
+      "Distinguish between general assumptions and specific factual claims in the text."
+    ],
+    "source_titles": [
+      "The Last Hour at the Library"
+    ],
+    "source_asset_ids": [
+      "asset_obs_d358986850c926d0fa77ddac"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 4,
+        "difficulty_alignment": 2,
+        "question_diversity": 3,
+        "hint_progression": 3,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "paragraphs.personalized_p_01.text",
+          "explanation": "首段声称'最后一小时改变了之前所能做的事'，但后文仅提到允许预约进入，未展示任何具体的行为改变或功能提升。逻辑链条断裂导致事实自洽性存疑。",
+          "required_fix": "重写首段，使其明确描述具体变化（如：原本只能浏览书籍，现在可以查阅特定资料），或与后文的预约机制建立更紧密的因果联系。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].difficulty_tier",
+          "explanation": "题目 1 为'detail_comprehension/foundation'，题目 3 为'inference/advanced'。在'developing'难度下，认知跨度过大，且提示层级（h4）直接给出解题逻辑而非引导思考。",
+          "required_fix": "将三道题的难度统一调整为'developing'层级，确保题目间存在从具体到抽象的渐进关系，并优化提示设计。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "grammar_annotations[0]",
+          "explanation": "语法题仅要求识别'Although'的功能，选项 A、C、D 均为干扰项但缺乏针对性区分度，且未测试从句间的深层逻辑关系。",
+          "required_fix": "修改题目设计，增加对让步状语从句内部逻辑关系的考察，或调整选项以形成更有效的辨析。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank[0].options",
+          "explanation": "题目 1 的选项 B 描述过于宽泛（'introduces the central situation'），未具体指出该情境如何被后续段落发展，导致答案唯一性存疑。",
+          "required_fix": "细化选项 B，明确说明首段引入的情境是后文讨论'工作父母需求'和'政策调整'的基础背景。"
+        }
+      ],
+      "summary": "文章存在事实自洽性缺陷，首段逻辑与后文政策调整脱节。难度严重失衡，题目认知层级跨度过大且缺乏梯度。语法题设计冗余，未有效测试目标结构。",
+      "limitations": [
+        "首段关于'最后一小时改变之前所能做的事'的陈述与后文'预约制'的具体措施逻辑断裂",
+        "题目难度从基础到高级跳跃过大，不符合'developing'层级的渐进要求",
+        "语法题仅测试单一词汇功能，未体现从句关系的深层理解"
+      ]
+    },
+    {
+      "revision": 1,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 4,
+        "answerability": 3,
+        "evidence_grounding": 4,
+        "difficulty_alignment": 3,
+        "question_diversity": 4,
+        "hint_progression": 4,
+        "language_quality": 4
+      },
+      "issues": [
+        {
+          "severity": "high",
+          "field_path": "question_bank[0].correct_answer",
+          "explanation": "题目要求仅凭首句推断其功能，但该句仅为背景陈述（Many people assume...），无法独立支撑'local situation or claim'这一复杂判断。选项 B 和 C 的错误机制描述暗示了其他可能性，但缺乏文本证据排除它们，导致答案不唯一。",
+          "required_fix": "修改题目提示，要求结合段落整体逻辑而非仅凭单句；或调整选项使其具有明确的排他性依据。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[1].correct_answer",
+          "explanation": "选项 A 声称句子'发展了段落当前观点'，而选项 C 声称其'提供最终建议'。在缺乏明确信号词（如 finally, thus）的情况下，这两者在语义上存在模糊重叠，导致答案不唯一。",
+          "required_fix": "修改选项以区分'中间论证推进'与'最终结论'的明确功能差异，或增加文本证据支持唯一性。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank[2].correct_answer",
+          "explanation": "选项 B 声称句子'引入新话题'，而选项 C 声称其'重复细节'。然而，该句作为段落结尾总结（concluding implication），既非完全无关的新话题，也非简单的细节重复，导致答案在逻辑上无法唯一确定。",
+          "required_fix": "修改选项以明确区分'总结性结论'与'新话题引入'或'细节重复'的功能差异。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "grammar_annotations[0].options",
+          "explanation": "在让步状语从句中，选项 A（原因）和 D（条件）在逻辑上均可解释'Although'的作用。例如，'Although it rained, we went'可视为让步（尽管下雨）或条件（如果下雨）。这导致答案非唯一。",
+          "required_fix": "修改选项以排除歧义，例如明确区分'承认事实但结果相反'与'设定必要条件'的细微差别，或提供更具排他性的上下文。"
+        }
+      ],
+      "summary": "文章结构清晰，但题目设计存在严重缺陷。第一题要求仅凭首句推断其功能，但该句仅为背景陈述，无法独立支撑'local situation or claim'这一复杂判断，缺乏足够的文本证据链。第二题和第三题同样存在答案不唯一或过度依赖外部推理的问题。此外，语法题的选项设置（A 与 D）在逻辑上均能解释让步状语从句的功能，导致答案非唯一性。",
+      "limitations": [
+        "首句作为背景陈述，无法独立支撑题目要求的复杂功能判断，缺乏足够的上下文证据。",
+        "第二题中'develops the paragraph's current point'与'gives a final recommendation'在语义上存在模糊重叠，导致答案不唯一。",
+        "第三题的选项 B 和 C 均能合理解释句子可能引入新话题或重复细节的功能，缺乏排他性证据。",
+        "语法题的选项 A（原因）和 D（条件）在逻辑上均可解释让步状语从句的作用，导致答案非唯一。"
+      ]
+    },
+    {
+      "revision": 2,
+      "verdict": "revise",
+      "scores": {
+        "factual_coherence": 3,
+        "answerability": 4,
+        "evidence_grounding": 3,
+        "difficulty_alignment": 2,
+        "question_diversity": 4,
+        "hint_progression": 3,
+        "language_quality": 3
+      },
+      "issues": [
+        {
+          "severity": "critical",
+          "field_path": "paragraphs.personalized_p_01.text",
+          "explanation": "段落内部逻辑自相矛盾。句子声称'Although few readers stayed until nine'（虽然很少有人待到九点），但紧接着描述一个七点下班的人需要赶车回家，且第 4 段提到新政策允许预约者至九点入馆。若九点前几乎无人，则无法支撑后文关于父亲七点离开的具体场景及最终政策的合理性推导。",
+          "required_fix": "重写第 1 段以消除矛盾。例如：'Although most readers left before nine, the final hour allowed latecomers to complete tasks they could not finish earlier.' 或调整后续段落使其与'few stayed until nine'的事实相符。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank.question_02.options.B",
+          "explanation": "选项 B 声称该句子是'文章标题（before the reading begins）'，这完全无法从原文证据或上下文推断。原文并未提及任何标题信息，且该句位于正文中间段落。此选项要求学习者推断原文未包含的元数据关系，违反了'evidence_quote'必须作为定位锚点的原则。",
+          "required_fix": "移除选项 B 中关于'文章标题'的断言，或将其替换为基于文本实际功能的描述（如'它提供了一个具体案例来支持论点'）。"
+        },
+        {
+          "severity": "high",
+          "field_path": "question_bank.question_03.options.B",
+          "explanation": "选项 B 声称该句子是'introduces a new topic unrelated to the final paragraph'（引入与最终段落无关的新主题）。然而，该句子明确位于第 4 段末尾，且内容'flexibility could enhance... public utility'正是本段的结论。此选项要求学习者识别一个在原文中不存在的功能关系。",
+          "required_fix": "修改选项 B 为明显错误的描述（如'它提出了一个与全文主旨相反的观点'），并确保所有干扰项均基于文本实际内容构建但逻辑错误。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank.question_01.hints.h2",
+          "explanation": "提示 h2 要求'distinguish introducing a local situation from resolving a later issue'，这对'developing'级别学习者过于抽象。该任务需要理解元语言概念（discourse function），而非直接的语言或事实推理。",
+          "required_fix": "简化提示，聚焦于文本表面信息。例如：'Look at the first sentence. Does it state a fact about the library, or does it solve a problem mentioned later?' 避免使用'distinguish'等复杂动词。"
+        },
+        {
+          "severity": "medium",
+          "field_path": "question_bank.question_01.options.C",
+          "explanation": "选项 C 声称该句子'reverses an earlier position that the paragraph has already defended'（反转段落已辩护的立场）。然而，第 1 段仅陈述了一个普遍假设（hours are fixed），并未提出任何需要被反驳的特定观点。此选项基于不存在的文本前提。",
+          "required_fix": "修改选项 C 为基于真实文本错误的描述，例如'它重复了前文提到的一个错误事实'或'它与段落开头的事实完全一致'。"
+        },
+        {
+          "severity": "low",
+          "field_path": "question_bank.question_02.hints.h3",
+          "explanation": "提示 h3 要求'Reject choices that add a relationship the sentence does not signal'，这再次引入了元语言分析（relationship/signaling），超出了基础阅读理解的范围。",
+          "required_fix": "将提示改为更直接的验证方式：'Check if the sentence actually acts as a title or recommendation in this text.' 或 'Does the text say this is a title?'"
+        }
+      ],
+      "summary": "文章存在严重的逻辑自洽性问题：第 1 段声称‘虽然很少有人待到九点，但最后一小时改变了他们之前能做的事’，与后文描述的‘父亲七点下班需赶车’及‘新政策允许预约者至九点入馆’的矛盾场景不符。题目设计过度依赖元语言概念（如'local reasoning job', 'discourse relationship'），超出目标学习者（developing 级）的认知范围，且部分选项机制错误地要求推断原文未提及的内容。",
+      "limitations": [
+        "文章内部逻辑存在事实冲突：第 1 段暗示九点前无人，第 2 段却描述七点下班者需赶车，缺乏连贯性。",
+        "题目认知负荷过高：使用'local reasoning job', 'discourse relationship'等术语远超'developing'难度基准。",
+        "部分选项设计存在逻辑漏洞：要求识别原文未明确陈述的元功能（如'title before reading begins'）。"
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "Consider this opening evidence — “Many people assume that library hours are fixed and unchangeable” — which description best matches its role in the opening paragraph?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It establishes the local situation or claim introduced in the opening.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It resolves the final issue after all supporting evidence is weighed.",
+            "error_mechanism": "assigns a final resolving function to opening evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It reverses an earlier position that the paragraph has already defended.",
+            "error_mechanism": "invents an earlier defended position inside the opening"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd",
+            "start": 0,
+            "end": 64,
+            "text_quote": "Many people assume that library hours are fixed and unchangeable"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this middle-paragraph evidence — “Consider a father whose shift ended at seven” — which description of the sentence's local reasoning job is supported?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It develops the paragraph's current point with information the reader must consider.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It serves as the article title before the reading begins.",
+            "error_mechanism": "assigns a different discourse relationship to the evidence"
+          },
+          {
+            "option_id": "C",
+            "text": "It gives a final recommendation after the paragraph's discussion has ended.",
+            "error_mechanism": "assigns an unsupported local function to the evidence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd",
+            "start": 0,
+            "end": 44,
+            "text_quote": "Consider a father whose shift ended at seven"
+          }
+        ]
+      },
+      {
+        "stem": "Consider this final-paragraph evidence — “This adjustment proved that flexibility could enhance rather than diminish public utility.” — which conclusion about its local role is warranted?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It states the final paragraph's concluding implication.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "It introduces a new topic unrelated to the final paragraph.",
+            "error_mechanism": "treats the closing implication as an unrelated topic"
+          },
+          {
+            "option_id": "C",
+            "text": "It repeats a supporting detail without drawing a local conclusion.",
+            "error_mechanism": "ignores the concluding role of the closing sentence"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_04",
+            "source_version": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd",
+            "start": 121,
+            "end": 211,
+            "text_quote": "This adjustment proved that flexibility could enhance rather than diminish public utility."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_01",
+          "source_version": "f4ccfa9c4ec29625885703cec978b895f59bdf6a94ea3e44dd2d94b2e5d56fcd",
+          "start": 141,
+          "end": 246,
+          "text_quote": "Although few readers stayed until nine, the final hour changed what they could do earlier in the evening."
+        }
+      }
+    ]
+  }
+}

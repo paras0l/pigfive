@@ -71,10 +71,6 @@
   box-shadow: 0 12px 36px rgb(34 53 43 / 8%);
 }
 
-.reading-grid {
-  grid-template-columns: minmax(600px, 1.45fr) minmax(460px, 1fr);
-}
-
 .material-pane,
 .response-pane {
   min-width: 0;
@@ -501,8 +497,7 @@
   margin: 0.55rem 0 0.35rem;
 }
 
-.intensive-self-check > small,
-.intensive-general-follow-up small {
+.intensive-self-check > small {
   color: var(--theme-ink-muted);
 }
 
@@ -519,18 +514,7 @@
 
 .intensive-general-follow-up {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border: 1px dashed color-mix(in srgb, var(--theme-accent) 55%, var(--theme-line));
-  border-radius: calc(var(--theme-card-radius) * 0.7);
-  background: color-mix(in srgb, var(--theme-accent-soft) 22%, transparent);
-}
-
-.intensive-general-follow-up > div {
-  display: grid;
-  gap: 0.2rem;
+  justify-content: flex-end;
 }
 
 .intensive-general-follow-up > button {
@@ -598,8 +582,7 @@
     transform 160ms ease;
 }
 
-.intensive-follow-up-card:hover,
-.intensive-follow-up-card:focus-visible {
+button.intensive-follow-up-card:is(:hover, :focus-visible) {
   border-color: var(--theme-accent);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--theme-accent) 12%, transparent);
   transform: translateY(-1px);
@@ -702,12 +685,6 @@
 .component-answer-mark:focus-visible {
   outline: 2px solid var(--theme-accent);
   outline-offset: 3px;
-}
-
-.component-answer-hint {
-  display: block;
-  margin-top: 0.45rem;
-  color: var(--theme-ink-muted);
 }
 
 .intensive-follow-up-composer {
@@ -1064,7 +1041,7 @@
     min-height: var(--ui-control-default);
   }
 
-  .workspace-shell .intensive-follow-up-card:is(:hover, :focus-visible) {
+  .workspace-shell button.intensive-follow-up-card:is(:hover, :focus-visible) {
     background: var(--theme-control-hover);
     box-shadow: none;
     transform: none;

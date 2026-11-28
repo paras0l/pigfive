@@ -1,0 +1,765 @@
+{
+  "material": {
+    "material_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+    "title": "The Ballot and the Silence",
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "requested_goal": "考研英语二。我容易把推断当成事实。请结合邻里投票（ballot, attendance, inference）写一篇新阅读，训练识别证据支持的结论。",
+    "requested_kinds": [
+      "reading_skill"
+    ],
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "source_context_ids": [
+      "passage_4d61af2fa08d2754ed9eca5acd2a106ee6e5f818",
+      "passage_e8f49fa9ce32e7d24e5905eb8add3cbf7216e3af",
+      "passage_99738537c12a3a38bacf7bb6ba4cb4e4e5e78eed",
+      "passage_f829c8758c6aa201c936faec408b75ebd67dc86c",
+      "passage_bfc0cbea3e9394f33014b0ee9e686f3db07a5d94",
+      "passage_b78d5052f75fe58e967d1457b1326e7f534a6ef9"
+    ],
+    "generation_attempt_count": 1,
+    "generation_error_code": null,
+    "runtime_kind": "langgraph",
+    "graph_thread_id": "personalized-content:training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+    "graph_version": "agent-workflows-v1",
+    "created_at": "2026-11-27 18:20:01.720169+00:00",
+    "updated_at": "2026-11-27 18:23:08.113653+00:00",
+    "paragraphs": [
+      "In the quiet courtyard, a ballot was prepared to decide on a new covered seat. The committee hoped that a simple majority would reflect the will of every resident. They assumed that if no one spoke out an objection during the meeting, everyone must have agreed with the plan.",
+      "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat.",
+      "The tutor pointed out that the silence of the absent was not proof of support. The attendance sheet recorded neither their preferences nor the reasons for their absence. A confident guess about the outcome often ignored the evidence left by those who did not show up.",
+      "People could express a preference only if they could reach the hall before the doors closed. Those who stayed home might have preferred the current arrangement, yet the record showed no objection from the majority present. The conclusion that everyone was satisfied rested on incomplete data."
+    ],
+    "question_bank": [
+      {
+        "hints": {
+          "h1": "Focus on the opening paragraph's role rather than one isolated word.",
+          "h2": "Compare the opening situation with what the later paragraphs develop.",
+          "h3": "Eliminate choices that describe a conclusion or an abandoned detail.",
+          "h4": "Choose the option that explains why the passage begins this way."
+        },
+        "prompt": "What function does the opening paragraph serve in the passage?",
+        "options": [
+          {
+            "text": "It presents the final conclusion after all evidence is considered.",
+            "option_id": "A",
+            "error_mechanism": "assigns a concluding function to the opening paragraph"
+          },
+          {
+            "text": "It introduces the central situation developed by the later paragraphs.",
+            "option_id": "B",
+            "error_mechanism": null
+          },
+          {
+            "text": "It adds an unrelated example that the passage immediately abandons.",
+            "option_id": "C",
+            "error_mechanism": "treats the opening situation as unrelated to the passage"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_01",
+          "content_hash": "58548862590544ed0aea77e0d64256dd6a4b393ea993d1c4931d8bd2f4badb1e",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+          "generation_inputs_hash": "7606469d49df226bc0c26037f943c6139f55556a523435f5fa302905c68cceca",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_01",
+        "reveal_gate": "after_independent_output",
+        "question_type": "detail_comprehension",
+        "correct_answer": "B",
+        "difficulty_tier": "foundation",
+        "minimum_evidence": {
+          "end": 77,
+          "start": 0,
+          "text_hash": "07858d8ab4a721f56fb56f4a96fc64966c805571f18e4377d129868464d30935",
+          "text_quote": "In the quiet courtyard, a ballot was prepared to decide on a new covered seat",
+          "paragraph_id": "personalized_p_01"
+        },
+        "public_explanation": "The opening paragraph establishes the situation that the middle and final paragraphs continue to develop.",
+        "reading_artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article",
+        "common_error_candidates": [
+          "assigns a concluding function to the opening paragraph",
+          "treats the opening situation as unrelated to the passage"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Identify the exact quotation being checked.",
+          "h2": "Scan the second paragraph for its first distinctive words.",
+          "h3": "Compare the cited wording with the source word for word.",
+          "h4": "Choose the option that reports the verified source location."
+        },
+        "prompt": "A reader cites \"Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed\". What does a source check show?",
+        "options": [
+          {
+            "text": "It comes from the opening paragraph.",
+            "option_id": "A",
+            "error_mechanism": "assigns the quotation to the wrong source location"
+          },
+          {
+            "text": "It is not present in the article and should not be cited.",
+            "option_id": "B",
+            "error_mechanism": "rejects a quotation that is present in the source"
+          },
+          {
+            "text": "It appears in the second paragraph exactly as cited.",
+            "option_id": "C",
+            "error_mechanism": null
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_02",
+          "content_hash": "83554ff19389faac3d75af00fe1f25a7a52fd328b9b758c74782b589a4b4eba6",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+          "generation_inputs_hash": "6acbf624359085618d897f48da7cdd670b9cc6a1f3bf9680d27b6aec38771680",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_02",
+        "reveal_gate": "after_independent_output",
+        "question_type": "evidence_reasoning",
+        "correct_answer": "C",
+        "difficulty_tier": "standard",
+        "minimum_evidence": {
+          "end": 136,
+          "start": 0,
+          "text_hash": "c9fa2874ddeddfa3370dd7fd8fc18c2fe3b03ecc786513aad757420e08b2fbe6",
+          "text_quote": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed",
+          "paragraph_id": "personalized_p_02"
+        },
+        "public_explanation": "The cited wording occurs verbatim in the second paragraph, so the source check confirms it.",
+        "reading_artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article",
+        "common_error_candidates": [
+          "assigns the quotation to the wrong source location",
+          "rejects a quotation that is present in the source"
+        ],
+        "acceptable_alternative_evidence": []
+      },
+      {
+        "hints": {
+          "h1": "Track how the passage changes from the opening to the final paragraph.",
+          "h2": "Identify what the intervening paragraphs add to the opening situation.",
+          "h3": "Decide whether the final sentence repeats, abandons, or concludes that development.",
+          "h4": "Choose the option that describes the complete progression."
+        },
+        "prompt": "What can a reader infer about the passage's overall development from the closing sentence \"The conclusion that everyone was satisfied rested on incomplete data.\"?",
+        "options": [
+          {
+            "text": "The passage moves from an initial situation through development to a concluding implication.",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "The passage repeats its opening without developing the idea.",
+            "option_id": "B",
+            "error_mechanism": "ignores the progression across the passage"
+          },
+          {
+            "text": "The passage ends with an unrelated detail rather than an implication.",
+            "option_id": "C",
+            "error_mechanism": "misreads the final sentence's concluding relationship"
+          }
+        ],
+        "artifact": {
+          "version": 1,
+          "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_03",
+          "content_hash": "97abd6436294a82129431b72c06d2c5a35a692d761e682f9a6a3a37cab6c551a",
+          "source_spans": [],
+          "artifact_type": "question",
+          "quality_status": "not_evaluated",
+          "producer_version": "personalized-assessment-v1",
+          "quality_report_ids": [],
+          "objective_bundle_id": "objective_training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+          "generation_inputs_hash": "a5521f31e57a36ae177b5a1e2484081d731c84e1faf12030abf9906c58c4839a",
+          "supersedes_artifact_id": null
+        },
+        "answer_type": "single_choice_with_explanation",
+        "question_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_03",
+        "reveal_gate": "after_independent_output",
+        "question_type": "inference",
+        "correct_answer": "A",
+        "difficulty_tier": "advanced",
+        "minimum_evidence": {
+          "end": 292,
+          "start": 223,
+          "text_hash": "9266238ce249a541e2b7dcd574596377f1a76231c5f5ebde9b33c4c7731decd5",
+          "text_quote": "The conclusion that everyone was satisfied rested on incomplete data.",
+          "paragraph_id": "personalized_p_04"
+        },
+        "public_explanation": "The final sentence completes a progression from the opening situation through the passage's development to a concluding implication.",
+        "reading_artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article",
+        "common_error_candidates": [
+          "ignores the progression across the passage",
+          "misreads the final sentence's concluding relationship"
+        ],
+        "acceptable_alternative_evidence": []
+      }
+    ],
+    "grammar_annotations": [
+      {
+        "hint": "Analyze the relationship between the two clauses connected by 'Although'.",
+        "prompt": "Identify the relationship expressed by the conjunction in this sentence.",
+        "review": {
+          "reviewed_at": "2026-11-27T18:23:08.113653+00:00",
+          "reviewer_id": "personalized_content_review_agent"
+        },
+        "options": [
+          {
+            "text": "Cause and effect",
+            "option_id": "A",
+            "error_mechanism": null
+          },
+          {
+            "text": "Contrast or concession",
+            "option_id": "B",
+            "error_mechanism": null
+          },
+          {
+            "text": "Time sequence",
+            "option_id": "C",
+            "error_mechanism": null
+          }
+        ],
+        "analysis": {
+          "use": "Manages counter-expectation and supports a concede-then-assert discourse move.",
+          "form": "although + finite subordinate clause, linked to a distinct main clause",
+          "span": {
+            "end": 137,
+            "start": 0,
+            "source_id": "personalized_p_02",
+            "text_quote": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed.",
+            "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c"
+          },
+          "status": "resolved",
+          "meaning": "Acknowledges a fact while asserting a conclusion that runs against an expectation.",
+          "artifact": {
+            "version": 1,
+            "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_grammar_01",
+            "content_hash": "5500bf91b3edd6452042645f0f17a017d46009dff2b197a798ebd1a1c4db3b83",
+            "source_spans": [
+              {
+                "end": 137,
+                "start": 0,
+                "source_id": "personalized_p_02",
+                "text_quote": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed.",
+                "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c"
+              }
+            ],
+            "artifact_type": "grammar_annotation",
+            "quality_status": "not_evaluated",
+            "producer_version": "personalized-assessment-v1",
+            "quality_report_ids": [],
+            "objective_bundle_id": "objective_training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+            "generation_inputs_hash": "20417e13ee12c3e1b01843dc0ffee5d0115364ab870ef7d6392238109edb566f",
+            "supersedes_artifact_id": null
+          },
+          "parser_id": "personalized_content_review_agent",
+          "confidence": 0.9,
+          "role_spans": [
+            {
+              "role": "concessive_clause",
+              "span": {
+                "end": 74,
+                "start": 0,
+                "source_id": "personalized_p_02",
+                "text_quote": "Although many residents had registered their names on the attendance sheet",
+                "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c"
+              }
+            },
+            {
+              "role": "main_clause",
+              "span": {
+                "end": 137,
+                "start": 76,
+                "source_id": "personalized_p_02",
+                "text_quote": "only a few actually entered the hall before the doors closed.",
+                "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c"
+              }
+            }
+          ],
+          "explanation": "The sentence correctly uses 'Although' to establish a contrast between registration and attendance, demonstrating the concessive meaning where one fact limits the expectation of another.",
+          "alternatives": [],
+          "target_facets": [
+            "meaning"
+          ],
+          "parser_version": "prompt_content_judge_v3",
+          "construction_id": "clause.adverbial.concession.although.v1",
+          "parser_evidence": [
+            "advcl + mark(although)",
+            "root main clause with finite concessive dependent"
+          ],
+          "construction_version": 1
+        },
+        "task_kind": "relation_choice",
+        "error_type": "None",
+        "challenge_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_grammar_01",
+        "correct_text": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed.",
+        "paragraph_id": "personalized_p_02",
+        "tested_facet": "meaning",
+        "incorrect_text": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed.",
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "expected_answer": "B",
+        "construction_version": 1,
+        "selection_reason_codes": [
+          "catalog_priority_without_existing_evidence"
+        ]
+      }
+    ],
+    "quality_reports": [
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article_structure_v2",
+        "confidence": 1.0,
+        "issue_code": null,
+        "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article",
+        "repair_scope": [],
+        "validator_id": "personalized_package_deterministic_gate",
+        "evidence_refs": [],
+        "validator_version": "v2"
+      },
+      {
+        "result": "pass",
+        "severity": "info",
+        "report_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article_review_agent_r0_v1",
+        "confidence": 0.9,
+        "issue_code": null,
+        "artifact_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_article",
+        "repair_scope": [],
+        "validator_id": "personalized_content_review_agent",
+        "evidence_refs": [],
+        "validator_version": "prompt_content_judge_v3"
+      }
+    ]
+  },
+  "view": {
+    "material_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+    "title": "The Ballot and the Silence",
+    "paragraphs": [
+      "In the quiet courtyard, a ballot was prepared to decide on a new covered seat. The committee hoped that a simple majority would reflect the will of every resident. They assumed that if no one spoke out an objection during the meeting, everyone must have agreed with the plan.",
+      "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat.",
+      "The tutor pointed out that the silence of the absent was not proof of support. The attendance sheet recorded neither their preferences nor the reasons for their absence. A confident guess about the outcome often ignored the evidence left by those who did not show up.",
+      "People could express a preference only if they could reach the hall before the doors closed. Those who stayed home might have preferred the current arrangement, yet the record showed no objection from the majority present. The conclusion that everyone was satisfied rested on incomplete data."
+    ],
+    "focus_points": [
+      "Distinguish between stated evidence and assumed conclusions.",
+      "Understand that absence does not imply agreement.",
+      "Recognize the limits of attendance records in showing preferences.",
+      "Avoid assuming universal consent from silence or lack of objection.",
+      "Practice identifying which claims are supported by explicit data."
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": true,
+    "start_block_reason": null,
+    "status": "ready",
+    "quality_status": "semantic_reviewed",
+    "failure_reason": null,
+    "generation_elapsed_ms": 186393,
+    "started_at": null,
+    "completed_at": "2026-11-27T18:23:08.113653Z",
+    "created_at": "2026-11-27T18:20:01.720169Z",
+    "updated_at": "2026-11-27T18:23:08.113653Z"
+  },
+  "events": [
+    {
+      "event_type": "generation_requested",
+      "stage": "requested",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:20:01.720169+00:00",
+      "detail": {
+        "requested_kinds": [
+          "reading_skill"
+        ],
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "generation_started",
+      "stage": "generating",
+      "attempt": 1,
+      "occurred_at": "2026-11-27 18:20:01.767457+00:00",
+      "detail": {
+        "source_context_count": 6
+      }
+    },
+    {
+      "event_type": "reading_candidate_retried",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:20:31.075662+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "personalized_article_grammar_target_not_unique"
+      }
+    },
+    {
+      "event_type": "assessment_deterministic_fallback",
+      "stage": "generating",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:22:38.819183+00:00",
+      "detail": {
+        "revision": 0,
+        "reason_code": "question_contract_invalid",
+        "replaced_components": [
+          "question_bank"
+        ],
+        "article_content_hash": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c"
+      }
+    },
+    {
+      "event_type": "semantic_review_approved",
+      "stage": "ready",
+      "attempt": null,
+      "occurred_at": "2026-11-27 18:23:08.113653+00:00",
+      "detail": {
+        "reason": "The reading passage presents a coherent narrative about the limitations of assuming consent from silence. The exercises effectively test comprehension, evidence verification, and inference with clear grounding in the text. Grammar questions target specific concessive structures found within the article. While the difficulty alignment is slightly conservative due to the low confidence band in the source summary, all items are logically sound, uniquely answerable, and supported by explicit textual evidence.",
+        "publish_key": "publish:objective_training_material_2bbc2716baec4ca9891d4bfd91acc4c0:0c5d7faffc992c2c03e6921e9e10adc59e22ee4cdc97109f345162389acb035c",
+        "reviewer_id": "personalized_content_review_agent",
+        "repair_history": [],
+        "repair_attempts": 0
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "tool_name": "personalized_reading.generate",
+      "status": "completed",
+      "output_hash": "6546e7eae1f1ce816feab9419d8bd91d89e737f4a386a8bb0db33994de83c859"
+    },
+    {
+      "tool_name": "personalized_reading.assess",
+      "status": "completed",
+      "output_hash": "6208167d61f958b33a9cb056f84499890e9bf207ecaeee17511955a6803b3ca9"
+    }
+  ],
+  "sources": [
+    {
+      "passage_id": "passage_bfc0cbea3e9394f33014b0ee9e686f3db07a5d94",
+      "source_key": "BinnAgentX/03-Reading/R02 The Bus That Was On Time on Paper.md",
+      "heading": "作答与复盘",
+      "quote": "每条线对应一次行程，因而能识别哪些班次误接火车。送货和晚点时间重合只提供了下一步调查线索。",
+      "start_offset": 2315
+    },
+    {
+      "passage_id": "passage_e8f49fa9ce32e7d24e5905eb8add3cbf7216e3af",
+      "source_key": "BinnAgentX/03-Reading/R19 Two Votes for One Courtyard.md",
+      "heading": "英文原文",
+      "quote": "A shop assistant who worked until nine questioned that conclusion. People could express a preference only if they could reach the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat. The attendance sheet recorded neither their preferences nor the reasons for their absence.",
+      "start_offset": 649
+    },
+    {
+      "passage_id": "passage_4d61af2fa08d2754ed9eca5acd2a106ee6e5f818",
+      "source_key": "BinnAgentX/03-Reading/R19 Two Votes for One Courtyard.md",
+      "heading": "随文复习",
+      "quote": "[[V19 邻里预算的两张选票#fund|fund]]、[[V19 邻里预算的两张选票#improvement|improvement]]、[[V19 邻里预算的两张选票#vote|vote]]、[[V19 邻里预算的两张选票#support|support]]、[[V19 邻里预算的两张选票#preference|preference]]、[[V19 邻里预算的两张选票#attend|attend]]、[[V19 邻里预算的两张选票#absent|absent]]、[[V19 邻里预算的两张选票#attendance|attendance]]、[[V19 邻里预算的两张选票#consultation|consultation]]、[[V19 邻里预算的两张选票#ballot|ballot]]、[[V19 邻里预算的两张选票#valid|valid]]、[[V19 邻里预算的两张选票#participation|participation]]、[[V19 邻里预算的两张选票#outcome|outcome]]、[[V19 邻里预算的两张选票#objection|objection]]、[[V19 邻里预算的两张选票#inference|inference]]",
+      "start_offset": 2421
+    },
+    {
+      "passage_id": "passage_f829c8758c6aa201c936faec408b75ebd67dc86c",
+      "source_key": "BinnAgentX/03-Reading/R16 A Minute in the Margin.md",
+      "heading": "英文原文",
+      "quote": "The tutor proposed keeping two records. Members would time a first reading and then write a sentence describing what the writer would probably dispute. A partner would underline the phrase in the essay that justified the prediction. This second task was demanding enough to expose a confident guess, yet short enough to repeat at the end of an ordinary working day.",
+      "start_offset": 1069
+    },
+    {
+      "passage_id": "passage_99738537c12a3a38bacf7bb6ba4cb4e4e5e78eed",
+      "source_key": "BinnAgentX/03-Reading/R16 A Minute in the Margin.md",
+      "heading": "作答与复盘",
+      "quote": "sometimes 限定结论适用的范围。初选 B 把限定误读成作者否定开头的故事。",
+      "start_offset": 2193
+    },
+    {
+      "passage_id": "passage_b78d5052f75fe58e967d1457b1326e7f534a6ef9",
+      "source_key": "BinnAgentX/03-Reading/R07 Who Has the Drill on Sunday.md",
+      "heading": "作答与复盘",
+      "quote": "结合上段的半日预约，使用时长大致不变却覆盖更多家庭，解释在时间分配方式。",
+      "start_offset": 2319
+    }
+  ],
+  "usage": [
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1249,
+      "output_tokens": 362,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_reading_generation",
+      "input_tokens": 1272,
+      "output_tokens": 342,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_assessment_generation",
+      "input_tokens": 2219,
+      "output_tokens": 1347,
+      "counting_method": "provider"
+    },
+    {
+      "provider": "ollama",
+      "model": "qwen3.5:4b-q4_K_M",
+      "operation": "personalized_content_review",
+      "input_tokens": 1704,
+      "output_tokens": 296,
+      "counting_method": "estimated"
+    }
+  ],
+  "checkpoints": [
+    {
+      "step": -1,
+      "updated_channels": [
+        "__start__"
+      ],
+      "state": null,
+      "repairs": null,
+      "review": null
+    },
+    {
+      "step": 0,
+      "updated_channels": [
+        "branch:to:article",
+        "graph_version",
+        "objective_bundle",
+        "repair_attempts",
+        "workflow_status"
+      ],
+      "state": "queued",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 1,
+      "updated_channels": [
+        "article",
+        "branch:to:question",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "article_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 2,
+      "updated_channels": [
+        "branch:to:language",
+        "graph_version",
+        "question_revision",
+        "questions",
+        "workflow_status"
+      ],
+      "state": "question_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 3,
+      "updated_channels": [
+        "branch:to:quality",
+        "grammar_annotations",
+        "grammar_revision",
+        "graph_version",
+        "workflow_status"
+      ],
+      "state": "language_generated",
+      "repairs": 0,
+      "review": null
+    },
+    {
+      "step": 4,
+      "updated_channels": [
+        "branch:to:publish",
+        "graph_version",
+        "quality_reports",
+        "review_evidence",
+        "workflow_status"
+      ],
+      "state": "quality_evaluated",
+      "repairs": 0,
+      "review": "approve"
+    },
+    {
+      "step": 5,
+      "updated_channels": [
+        "graph_version",
+        "published_content_id",
+        "workflow_status"
+      ],
+      "state": "completed",
+      "repairs": 0,
+      "review": "approve"
+    }
+  ],
+  "graph_article": {
+    "title": "The Ballot and the Silence",
+    "paragraphs": [
+      "In the quiet courtyard, a ballot was prepared to decide on a new covered seat. The committee hoped that a simple majority would reflect the will of every resident. They assumed that if no one spoke out an objection during the meeting, everyone must have agreed with the plan.",
+      "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat.",
+      "The tutor pointed out that the silence of the absent was not proof of support. The attendance sheet recorded neither their preferences nor the reasons for their absence. A confident guess about the outcome often ignored the evidence left by those who did not show up.",
+      "People could express a preference only if they could reach the hall before the doors closed. Those who stayed home might have preferred the current arrangement, yet the record showed no objection from the majority present. The conclusion that everyone was satisfied rested on incomplete data."
+    ],
+    "focus_points": [
+      "Distinguish between stated evidence and assumed conclusions.",
+      "Understand that absence does not imply agreement.",
+      "Recognize the limits of attendance records in showing preferences.",
+      "Avoid assuming universal consent from silence or lack of objection.",
+      "Practice identifying which claims are supported by explicit data."
+    ],
+    "source_titles": [
+      "Two Votes for One Courtyard"
+    ],
+    "source_asset_ids": [
+      "asset_obs_4ad74211ec9e1a37504a5e66"
+    ]
+  },
+  "semantic_reviews": [
+    {
+      "revision": 0,
+      "verdict": "approve",
+      "scores": {
+        "factual_coherence": 5,
+        "answerability": 5,
+        "evidence_grounding": 5,
+        "difficulty_alignment": 4,
+        "question_diversity": 5,
+        "hint_progression": 5,
+        "language_quality": 5
+      },
+      "issues": [],
+      "summary": "The reading passage presents a coherent narrative about the limitations of assuming consent from silence. The exercises effectively test comprehension, evidence verification, and inference with clear grounding in the text. Grammar questions target specific concessive structures found within the article. While the difficulty alignment is slightly conservative due to the low confidence band in the source summary, all items are logically sound, uniquely answerable, and supported by explicit textual evidence.",
+      "limitations": [
+        "The source summary indicates a 'low' confidence band for the developing level; while the content is accurate, the exercises could be slightly expanded to better challenge the upper end of this tier without exceeding it.",
+        "The grammar question focuses on a single sentence structure type (concessive clause); adding one more distinct grammatical facet (e.g., passive voice or modal verbs) would increase variety."
+      ]
+    }
+  ],
+  "review_draft": {
+    "questions": [
+      {
+        "stem": "What function does the opening paragraph serve in the passage?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It presents the final conclusion after all evidence is considered.",
+            "error_mechanism": "assigns a concluding function to the opening paragraph"
+          },
+          {
+            "option_id": "B",
+            "text": "It introduces the central situation developed by the later paragraphs.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "C",
+            "text": "It adds an unrelated example that the passage immediately abandons.",
+            "error_mechanism": "treats the opening situation as unrelated to the passage"
+          }
+        ],
+        "answer_option_id": "B",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_01",
+            "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c",
+            "start": 0,
+            "end": 77,
+            "text_quote": "In the quiet courtyard, a ballot was prepared to decide on a new covered seat"
+          }
+        ]
+      },
+      {
+        "stem": "A reader cites \"Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed\". What does a source check show?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "It comes from the opening paragraph.",
+            "error_mechanism": "assigns the quotation to the wrong source location"
+          },
+          {
+            "option_id": "B",
+            "text": "It is not present in the article and should not be cited.",
+            "error_mechanism": "rejects a quotation that is present in the source"
+          },
+          {
+            "option_id": "C",
+            "text": "It appears in the second paragraph exactly as cited.",
+            "error_mechanism": null
+          }
+        ],
+        "answer_option_id": "C",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_02",
+            "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c",
+            "start": 0,
+            "end": 136,
+            "text_quote": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed"
+          }
+        ]
+      },
+      {
+        "stem": "What can a reader infer about the passage's overall development from the closing sentence \"The conclusion that everyone was satisfied rested on incomplete data.\"?",
+        "options": [
+          {
+            "option_id": "A",
+            "text": "The passage moves from an initial situation through development to a concluding implication.",
+            "error_mechanism": null
+          },
+          {
+            "option_id": "B",
+            "text": "The passage repeats its opening without developing the idea.",
+            "error_mechanism": "ignores the progression across the passage"
+          },
+          {
+            "option_id": "C",
+            "text": "The passage ends with an unrelated detail rather than an implication.",
+            "error_mechanism": "misreads the final sentence's concluding relationship"
+          }
+        ],
+        "answer_option_id": "A",
+        "answer_evidence": [
+          {
+            "source_id": "personalized_p_04",
+            "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c",
+            "start": 223,
+            "end": 292,
+            "text_quote": "The conclusion that everyone was satisfied rested on incomplete data."
+          }
+        ]
+      }
+    ],
+    "grammar": [
+      {
+        "construction_id": "clause.adverbial.concession.although.v1",
+        "span": {
+          "source_id": "personalized_p_02",
+          "source_version": "026e9857506d00eee4066d63bc5ea49871c998d8da394d4f32b021d853bc071c",
+          "start": 0,
+          "end": 137,
+          "text_quote": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed."
+        }
+      }
+    ]
+  }
+}

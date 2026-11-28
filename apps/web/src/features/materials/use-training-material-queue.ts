@@ -28,7 +28,8 @@ export interface MaterialQueueActions {
 }
 
 const MAX_TRACKED_MATERIALS = 30;
-const PENDING_STATUSES = new Set(["requested", "generating", "validating", "awaiting_review"]);
+export const PREPARING_MATERIAL_STATUSES: ReadonlySet<PersonalizedTrainingMaterial["status"]> =
+  new Set(["requested", "generating", "validating", "awaiting_review"]);
 
 export type MaterialQueueLoadState = "loading" | "ready" | "failed";
 
@@ -87,7 +88,7 @@ export function useTrainingMaterialQueue(learnerId: string) {
     };
   }, [learnerId, readQueue]);
 
-  const hasPendingMaterial = materials.some((material) => PENDING_STATUSES.has(material.status));
+  const hasPendingMaterial = materials.some((material) => PREPARING_MATERIAL_STATUSES.has(material.status));
   useEffect(() => {
     if (!hasPendingMaterial) return;
     let active = true;

@@ -23,7 +23,8 @@ import type {
   LearningAssetsState,
 } from "../../features/materials/learning-assets-storage";
 import type { MaterialQueueActions, MaterialQueueLoadState } from "../../features/materials/use-training-material-queue";
-import type { useArticleImportDraft, useLearningAssetDraft } from "../../features/materials/use-material-drafts";
+import { useMaterialGenerationDraft, type useArticleImportDraft, type useLearningAssetDraft } from "../../features/materials/use-material-drafts";
+import type { MaterialGenerationConnection } from "../../features/materials/training-task-queue";
 import type { useAssetStarActions } from "../../features/materials/use-asset-star-actions";
 import type { useLevelAssessmentHistory } from "../../features/progress/use-level-assessment-history";
 import type { ThemeCollectorMode } from "../theme/contracts";
@@ -53,6 +54,7 @@ interface LearningSurfaceContentProps {
   refreshVaultStatus: () => Promise<boolean>;
   refreshLearningAssets: () => void;
   pluginSyncStatus: ObsidianPluginSyncStatus | null;
+  refreshPluginStatus: () => void;
   syncPending: boolean;
   syncLoadFailed: boolean;
   configureObsidianRequested: boolean;
@@ -100,6 +102,17 @@ interface LearningSurfaceContentProps {
   savedPreferences: LearnerPreferences;
 }
 
+function materialGenerationConnection(
+  status: ObsidianPluginSyncStatus | null,
+  pending: boolean,
+  failed: boolean,
+): MaterialGenerationConnection {
+  if (pending) return "checking";
+  if (!status || failed) return "unavailable";
+  const connected = status.connection_state === "active" || (!status.connection_state && status.last_synced_at);
+  return connected ? "connected" : "needs-setup";
+}
+
 export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
   const {
     surface,
@@ -117,6 +130,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     refreshVaultStatus,
     refreshLearningAssets,
     pluginSyncStatus,
+    refreshPluginStatus,
     syncPending,
     syncLoadFailed,
     configureObsidianRequested,
@@ -163,6 +177,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     changeCollectorMode,
     savedPreferences,
   } = props;
+  const generationDraft = useMaterialGenerationDraft();
   const [preferencesEditor, setPreferencesEditor] = useState<PreferencesEditorState>({
     changes: {},
     saveStatus: "idle",
@@ -220,7 +235,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         onRefreshTrainingHistory={refreshTrainingHistory}
         isLevelPending={isLevelPending}
         levelLoadFailed={levelLoadFailed}
-        onLearn={() => setSurface("home")}
         onRefreshLevel={() => setLevelRefreshSequence((sequence) => sequence + 1)}
       />
     );
@@ -300,7 +314,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
   } else {
     content = (
       <LearningHome
-        temporaryTasksCompleted={temporaryTasksCompleted}
         trainingHistory={trainingHistory}
         latestCompletedSession={latestCompletedSession}
         isHistoryPending={isHistoryPending}
@@ -313,16 +326,14 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         onContinueSession={startNextReading}
         onStartReading={startRecommendedReading}
         trainingMaterials={trainingMaterials}
+        generationDraft={generationDraft}
         articleImportDraft={articleImportDraft}
         materialQueueLoadState={materialQueueLoadState}
         isMaterialQueueRefreshing={isMaterialQueueRefreshing}
         refreshTrainingMaterials={refreshTrainingMaterials}
         syncedContextCount={pluginSyncStatus?.synced_context_count ?? 0}
-        obsidianConfigurationChecked={pluginSyncStatus !== null}
-        obsidianConfigured={Boolean(
-          pluginSyncStatus?.connection_state === "active" ||
-          (!pluginSyncStatus?.connection_state && pluginSyncStatus?.last_synced_at),
-        )}
+        obsidianConnection={materialGenerationConnection(pluginSyncStatus, syncPending, syncLoadFailed)}
+        onRetryObsidianStatus={refreshPluginStatus}
         materialQueueActions={materialQueueActions}
         onConfigureObsidian={() => {
           setConfigureObsidianRequested(true);

@@ -3,6 +3,8 @@
 import { useId, useLayoutEffect, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
 import { CaretDown, Check, Copy } from "@phosphor-icons/react";
 import { copyTextToClipboard } from "../../shared/ui/clipboard";
+import { ControlHint, HintButton } from "../../shared/ui/control-hint";
+import { Select } from "../../shared/ui/select";
 import type { LearnerPreferences } from "./experience-storage";
 import {
   getThemeDefinition,
@@ -106,7 +108,6 @@ export function PreferencesPanel({
       <header className="insight-heading">
         <div>
           <h1 className="learning-page-title">偏好设置</h1>
-          <p>调整阅读界面与智能辅助，设置会随学习账号同步。</p>
         </div>
       </header>
       {inviteCode ? (
@@ -114,7 +115,7 @@ export function PreferencesPanel({
           <div>
             <h2 id="account-invite-title">你的专属邀请码</h2>
             <p>
-              对方创建学习账号时可以填写此码。已成功邀请{" "}
+              已成功邀请{" "}
               <strong className="invited-count">{invitedCount}</strong> 人。
             </p>
           </div>
@@ -161,7 +162,7 @@ export function PreferencesPanel({
                   ? "偏好已保存到当前账号。"
                   : changed
                     ? "有未保存的修改。"
-                    : "设置将随学习账号同步。"}
+                    : null}
           </p>
           <div className="preferences-action-buttons">
             {changed ? (
@@ -169,20 +170,20 @@ export function PreferencesPanel({
                 撤销修改
               </button>
             ) : null}
-            <button
+            <HintButton
               className="primary-button strong-action"
               type="submit"
+              hint="保存后，阅读界面与智能辅助设置会随当前学习账号同步。"
               disabled={!changed || isSaving}
             >
               {isSaving ? "正在保存…" : "保存偏好"}
-            </button>
+            </HintButton>
           </div>
         </footer>
         <fieldset data-ui-anchor="settings-section" disabled={isSaving}>
           <legend>智能辅助</legend>
           <PreferenceSelect
             label="选中原文时的提示"
-            detail="选中文字后，你可以决定是否立即看到提示。"
             value={draft.assistanceMode}
             options={[
               { value: "ask_first", label: "点击后查看" },
@@ -193,7 +194,6 @@ export function PreferencesPanel({
           />
           <PreferenceSelect
             label="反馈详细程度"
-            detail="调整回答之后收到的解释和练习建议。"
             value={draft.feedbackDetail}
             options={[
               { value: "concise", label: "一句话" },
@@ -204,7 +204,6 @@ export function PreferencesPanel({
           />
           <PreferenceSelect
             label="反馈语气"
-            detail="选择温和提示或直接指出问题。"
             value={draft.correctionTone}
             options={[
               { value: "gentle", label: "温和提示" },
@@ -214,7 +213,6 @@ export function PreferencesPanel({
           />
           <PreferenceToggle
             label="展示判断依据"
-            detail="查看反馈参考了哪些观察、规则和证据。"
             checked={draft.showDecisionTrace}
             onChange={(showDecisionTrace) => update({ showDecisionTrace })}
           />
@@ -240,14 +238,12 @@ export function PreferencesPanel({
           />
           <PreferenceToggle
             label="减少动态效果"
-            detail="关闭非必要的位移和过渡动画。"
             checked={draft.reducedMotion}
             onChange={(reducedMotion) => update({ reducedMotion })}
           />
         </fieldset>
         <fieldset data-ui-anchor="settings-section" disabled={isSaving}>
           <legend>界面皮肤</legend>
-          <p className="skin-tier-guide">点击卡片预览皮肤，点击等级查看它包含的效果。</p>
           <div className="skin-picker" role="radiogroup" aria-label="选择界面皮肤">
             {THEME_LIST.map((theme) => {
               const tier = THEME_TIERS[theme.tier];
@@ -324,7 +320,6 @@ export function PreferencesPanel({
             <div className="collector-mode-setting">
               <span>
                 <strong>昼夜模式</strong>
-                <small>选择当前皮肤的白昼或月夜配色。</small>
               </span>
               <CollectorModeSwitch
                 mode={draft.collectorMode}
@@ -346,7 +341,7 @@ function PreferenceSelect<Value extends string>({
   onChange,
 }: {
   label: string;
-  detail: string;
+  detail?: string;
   value: Value;
   options: { value: Value; label: string }[];
   onChange: (value: Value) => void;
@@ -356,19 +351,21 @@ function PreferenceSelect<Value extends string>({
     <div className="setting-row preference-select-row">
       <label htmlFor={id}>
         <strong id={`${id}-label`}>{label}</strong>
-        <small id={`${id}-detail`}>{detail}</small>
       </label>
-      <select
-        id={id}
-        aria-labelledby={`${id}-label`}
-        aria-describedby={`${id}-detail`}
-        value={value}
-        onChange={(event) => onChange(event.target.value as Value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </select>
+      <div className="preference-select-control">
+        <Select
+          id={id}
+          role="combobox"
+          aria-labelledby={`${id}-label`}
+          hint={detail}
+          value={value}
+          onChange={(event) => onChange(event.target.value as Value)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </Select>
+      </div>
     </div>
   );
 }
@@ -380,29 +377,30 @@ function PreferenceToggle({
   onChange,
 }: {
   label: string;
-  detail: string;
+  detail?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
   return (
-    <label className="setting-row toggle-setting">
-      <span>
+    <>
+      <label className="setting-row toggle-setting">
         <strong id={`${id}-label`}>{label}</strong>
-        <small id={`${id}-detail`}>{detail}</small>
-      </span>
-      <span className="preference-toggle-control" data-ui-anchor="toggle-control">
-        <input
-          type="checkbox"
-          checked={checked}
-          aria-labelledby={`${id}-label`}
-          aria-describedby={`${id}-detail`}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span className="preference-toggle-track" aria-hidden="true">
-          <i />
+        <span className="preference-toggle-control" data-ui-anchor="toggle-control">
+          <input
+            id={id}
+            type="checkbox"
+            checked={checked}
+            aria-labelledby={`${id}-label`}
+            aria-describedby={detail ? `${id}-detail` : undefined}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+          <span className="preference-toggle-track" aria-hidden="true">
+            <i />
+          </span>
         </span>
-      </span>
-    </label>
+      </label>
+      {detail && <ControlHint id={`${id}-detail`} htmlFor={id}>{detail}</ControlHint>}
+    </>
   );
 }

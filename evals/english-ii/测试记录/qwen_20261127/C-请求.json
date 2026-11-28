@@ -1,0 +1,31 @@
+{
+  "status": 202,
+  "request": {
+    "goal": "考研英语二。我容易把推断当成事实。请结合邻里投票（ballot, attendance, inference）写一篇新阅读，训练识别证据支持的结论。",
+    "kinds": [
+      "reading_skill"
+    ]
+  },
+  "material": {
+    "material_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+    "title": "正在生成个性化阅读",
+    "paragraphs": [],
+    "focus_points": [
+      "目标: 考研英语二。我容易把推断当成事实。请结合邻里投票（ballot, attendance, inference）写一篇新阅读，训练识别证据支持的结论。"
+    ],
+    "source_context_count": 6,
+    "source_kind": "agent_generated",
+    "request_origin": "learner_generated",
+    "training_eligible": false,
+    "start_block_reason": "material_not_ready",
+    "status": "requested",
+    "quality_status": "not_evaluated",
+    "failure_reason": null,
+    "generation_elapsed_ms": null,
+    "started_at": null,
+    "completed_at": null,
+    "created_at": "2026-11-27T18:20:01.720169Z",
+    "updated_at": "2026-11-27T18:20:01.720169Z"
+  },
+  "ui_interruptions": []
+}

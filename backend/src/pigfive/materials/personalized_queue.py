@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pigfive.agent.memory.factual_memory_retrieval import retrieve_factual_memories
 from pigfive.agent.runtime.observability import observe, stable_trace_id
+from pigfive.agent.runtime.usage_context import model_input_guard
 from pigfive.agent.workflows.personalized_generation import _handle_langgraph_generation_failure
 from pigfive.agent.workflows.personalized_graph import _generate_langgraph_with_claim
 from pigfive.agent.workflows.personalized_runtime import (
@@ -18,6 +19,7 @@ from pigfive.agent.workflows.personalized_runtime import (
 from pigfive.identity.learner_usage import learner_usage_scope
 from pigfive.materials.personalized_operations import (
     _insert_event,
+    check_material_sources,
     material_context_rows,
     material_memory_invocation_key,
     new_material_job,
@@ -36,11 +38,7 @@ async def process_next_personalized_material() -> bool:
     claimed = await _claim_personalized_material(worker_id=_worker_identity())
     if claimed is None:
         return False
-    with learner_usage_scope(
-        str(claimed["learner_id"]),
-        workflow_run_id=str(claimed["material_id"]),
-    ):
-        await _generate_claimed_personalized_material(claimed)
+    await _generate_claimed_personalized_material(claimed)
     return True
 
 
@@ -332,6 +330,16 @@ async def _claim_personalized_material(
                 tables.personalized_training_materials.c.next_generation_attempt_at <= now,
             ),
         ]
+        settings = get_settings()
+        if (
+            settings.model_adapter == "deepseek"
+            and settings.enable_remote_model_calls
+            and settings.deepseek_off_peak_automatic_reviews
+            and _deepseek_weekday_peak(now)
+        ):
+            filters.append(
+                tables.personalized_training_materials.c.request_origin != "automatic_due"
+            )
         if material_id is not None:
             filters.append(tables.personalized_training_materials.c.material_id == material_id)
         row = (
@@ -384,29 +392,32 @@ async def _claim_personalized_material(
 
 async def _generate_claimed_personalized_material(row: dict[str, Any]) -> str:
     settings = get_settings()
-    with observe(
-        "personalized.material.pipeline",
-        as_type="agent",
-        input={
-            "material_id": str(row["material_id"]),
-            "source_context_count": len(list(row["source_context_ids"])),
-            "requested_goal": str(row["requested_goal"]),
-        },
-        metadata={
-            "project_key": "pigfive",
-            "operation": "personalized_material_pipeline",
-            "material_id": str(row["material_id"]),
-            "source_kind": str(row["source_kind"]),
-            "runtime_kind": str(row["runtime_kind"]),
-            "generation_attempt": int(row["generation_attempt_count"]),
-            "provider": settings.model_adapter,
-        },
-        trace_id=stable_trace_id(
-            "personalized_material",
-            f"{row['material_id']}:{row['generation_attempt_count']}",
-        ),
-        version=str(row["graph_version"]),
-    ) as observation:
+    with (
+        learner_usage_scope(str(row["learner_id"]), workflow_run_id=str(row["material_id"])),
+        observe(
+            "personalized.material.pipeline",
+            as_type="agent",
+            input={
+                "material_id": str(row["material_id"]),
+                "source_context_count": len(list(row["source_context_ids"])),
+                "requested_goal": str(row["requested_goal"]),
+            },
+            metadata={
+                "project_key": "pigfive",
+                "operation": "personalized_material_pipeline",
+                "material_id": str(row["material_id"]),
+                "source_kind": str(row["source_kind"]),
+                "runtime_kind": str(row["runtime_kind"]),
+                "generation_attempt": int(row["generation_attempt_count"]),
+                "provider": settings.model_adapter,
+            },
+            trace_id=stable_trace_id(
+                "personalized_material",
+                f"{row['material_id']}:{row['generation_attempt_count']}",
+            ),
+            version=str(row["graph_version"]),
+        ) as observation,
+    ):
         try:
             result = await run_with_material_lease(
                 str(row["material_id"]), str(row["claimed_by"]), _generate_with_claim(row)
@@ -418,7 +429,13 @@ async def _generate_claimed_personalized_material(row: dict[str, Any]) -> str:
         return result
 
 
+def _deepseek_weekday_peak(now: datetime) -> bool:
+    utc = now.astimezone(UTC)
+    return utc.weekday() < 5 and (1 <= utc.hour < 4 or 6 <= utc.hour < 10)
+
+
 async def _generate_with_claim(row: dict[str, Any]) -> str:
+    stage = "prepare_context"
     try:
         async with get_engine().begin() as connection:
             context_rows = await material_context_rows(connection, row, record_injection=True)
@@ -427,11 +444,13 @@ async def _generate_with_claim(row: dict[str, Any]) -> str:
             adaptation_profile["recent_material_feedback"] = await recent_material_feedback_context(
                 connection, learner_id
             )
-        return await _generate_langgraph_with_claim(
-            row,
-            contexts=tuple(context_rows),
-            context_rows=context_rows,
-            adaptation_profile=adaptation_profile,
-        )
+        stage = "prepare_objective"
+        with model_input_guard(lambda: check_material_sources(row)):
+            return await _generate_langgraph_with_claim(
+                row,
+                contexts=tuple(context_rows),
+                context_rows=context_rows,
+                adaptation_profile=adaptation_profile,
+            )
     except (PermissionError, ValueError) as exc:
-        return await _handle_langgraph_generation_failure(row, exc, failed_node=None)
+        return await _handle_langgraph_generation_failure(row, exc, failed_node=stage)

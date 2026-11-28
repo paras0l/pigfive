@@ -63,7 +63,31 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
   const showAnnotationComposer = annotationMode && selection && !showSelectionToolbar && activeWorkspaceTab === "annotations";
   const isPaused = task.state === "paused";
   const pausedTitleRef = useRef<HTMLHeadingElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
   const wasPaused = useRef(false);
+
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    const selected = list?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!list || !selected) return;
+
+    const revealSelected = () => {
+      if (list.scrollWidth <= list.clientWidth) return;
+      const start = selected.offsetLeft;
+      const end = start + selected.offsetWidth;
+      if (start < list.scrollLeft) list.scrollTo({ left: start });
+      else if (end > list.scrollLeft + list.clientWidth) list.scrollTo({ left: end - list.clientWidth });
+    };
+    revealSelected();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealSelected);
+    observer?.observe(list);
+    for (const tab of list.querySelectorAll('[role="tab"]')) observer?.observe(tab);
+    selected.addEventListener("click", revealSelected);
+    return () => {
+      observer?.disconnect();
+      selected.removeEventListener("click", revealSelected);
+    };
+  }, [activeWorkspaceTab, annotationMode, isPaused, preferences.temporaryTasksEnabled]);
 
   useLayoutEffect(() => {
     if (!isPaused && !wasPaused.current) return;
@@ -139,6 +163,7 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
         >
           <ReadingPane
             taskId={task.task_id}
+            taskVersion={task.version}
             material={material}
             materialRef={materialRef}
             annotations={savedAnnotations}
@@ -185,14 +210,19 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
             }}
             onIntensiveMarksChange={(marks) => {
               if (!activeIntensiveSessionId) return;
-              updateIntensiveSession(activeIntensiveSessionId, (current) => ({
-                ...current,
-                marks,
-                analysis: null,
-                analysisError: null,
-                followUps: [],
-                phase: current.phase === "review" ? "attempt" : current.phase,
-              }));
+              updateIntensiveSession(activeIntensiveSessionId, (current) => {
+                if (current.phase === "analyzing") return current;
+                return {
+                  ...current,
+                  marks,
+                  analysis: null,
+                  analysisProgress: undefined,
+                  analysisTiming: undefined,
+                  analysisError: null,
+                  followUps: [],
+                  phase: "attempt",
+                };
+              });
             }}
             onIntensiveStylesChange={(styles) => {
               if (!activeIntensiveSessionId) return;
@@ -219,6 +249,7 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
               <a className="workspace-jump-link" href="#reading-passage">返回阅读材料</a>
             ) : null}
             <div
+              ref={tabListRef}
               className="workspace-tabs"
               role="tablist"
               aria-label="任务与学习记录"

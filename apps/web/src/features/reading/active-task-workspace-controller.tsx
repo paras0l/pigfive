@@ -172,7 +172,7 @@ export function useActiveTaskWorkspaceController({
   });
   const markSelectionUncertain = () => {
     setAnnotationKind("uncertain");
-    setProgressMessage("先在左侧选中看不懂的原文，再点选区旁的“仍没看懂”。");
+    setProgressMessage("选中原文后，点击选区旁的“标记为不确定”。");
     materialRef.current?.focus();
   };
 

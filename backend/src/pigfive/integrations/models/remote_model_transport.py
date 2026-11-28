@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -21,6 +22,8 @@ from pigfive.agent.runtime.provider_admission import (
     ProviderAdmissionRejected,
     ProviderAdmissionUnavailable,
 )
+from pigfive.agent.runtime.provider_usage import ProviderAttempt, measure_provider_attempt
+from pigfive.agent.runtime.usage_context import check_model_input
 from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY, PromptRuntimePort, RenderedPrompt
 from pigfive.agent.skills.runtime import current_learning_skill
 from pigfive.identity.learner_usage import (
@@ -28,6 +31,7 @@ from pigfive.identity.learner_usage import (
     provider_token_usage,
     record_model_usage,
 )
+from pigfive.integrations.models.provider_attempts import record_provider_attempt
 
 ProviderName = Literal["ollama", "deepseek", "longcat"]
 ThinkingMode = Literal["enabled", "disabled"]
@@ -54,6 +58,7 @@ class RemoteModelAdapterBase:
         prompt_resolver: PromptRuntimePort | None = None,
         provider_admission: ProviderAdmissionPort | None = None,
         ollama_context_tokens: int | None = None,
+        model_operation_overrides: Mapping[str, str] | None = None,
     ) -> None:
         self.name: str = provider
         self.estimated_cost_usd = estimated_cost_usd
@@ -67,6 +72,7 @@ class RemoteModelAdapterBase:
         self._prompt_resolver = prompt_resolver
         self._provider_admission = provider_admission or NoopProviderAdmission()
         self._ollama_context_tokens = ollama_context_tokens
+        self._model_operation_overrides = model_operation_overrides or {}
 
     async def _resolve_prompt(self, prompt_id: str, variables: dict[str, Any]) -> RenderedPrompt:
         if self._prompt_resolver is not None:
@@ -79,7 +85,17 @@ class RemoteModelAdapterBase:
         *,
         trace_name: str | None = None,
         trace_metadata: dict[str, Any] | None = None,
+        attempts: int = 2,
+        reserve_module_tokens: bool = False,
+        model_route: str | None = None,
     ) -> ModelAdapterResponse:
+        operation = str(
+            (trace_metadata or {}).get("operation") or trace_name or "model_provider_request"
+        )
+        model = self._model_operation_overrides.get(operation, self._model)
+        if model_route is not None:
+            model = self._model_operation_overrides.get(model_route, model)
+        payload = {**payload, "model": model}
         active_skill = current_learning_skill()
         skill_metadata = (
             {
@@ -106,6 +122,7 @@ class RemoteModelAdapterBase:
             max_output_tokens=(
                 requested_output_tokens if isinstance(requested_output_tokens, int) else 0
             ),
+            reserve_module_tokens=reserve_module_tokens,
         )
         if self._provider != "ollama" and not self._api_key:
             raise RuntimeError(f"{self._provider}_api_key_not_configured")
@@ -113,18 +130,18 @@ class RemoteModelAdapterBase:
             await asyncio.to_thread(
                 self._provider_admission.admit,
                 provider=self._provider,
-                model=self._model,
+                model=model,
             )
         except ProviderAdmissionRejected as exc:
-            raise self._provider_error(exc.reason_code, attempts=0) from exc
+            raise self._provider_error(exc.reason_code, attempts=0, model=model) from exc
         except ProviderAdmissionUnavailable as exc:
-            raise self._provider_error("provider_admission_unavailable", attempts=0) from exc
+            raise self._provider_error(
+                "provider_admission_unavailable", attempts=0, model=model
+            ) from exc
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
-        attempts = 2
         content = ""
-        response_payload: object = {}
         for attempt in range(attempts):
             try:
                 with observe(
@@ -139,7 +156,7 @@ class RemoteModelAdapterBase:
                         **skill_metadata,
                         **(trace_metadata or {}),
                     },
-                    model=self._model,
+                    model=model,
                     model_parameters={
                         "temperature": payload.get("temperature"),
                         "max_tokens": payload.get("max_tokens"),
@@ -152,34 +169,42 @@ class RemoteModelAdapterBase:
                         headers=headers,
                         transport=self._transport,
                     ) as client:
-                        response = await client.post(self._path(), json=payload)
-                        response.raise_for_status()
+                        await check_model_input()
+                        measurement = ProviderAttempt(
+                            self._provider, model, operation, attempt_number=attempt + 1
+                        )
                         try:
-                            response_payload = response.json()
-                        except ValueError as exc:
-                            raise self._provider_error(
-                                "model_response_json_invalid",
-                                attempts=attempt + 1,
-                            ) from exc
-                        content = self._content(response_payload, attempts=attempt + 1)
+                            with measure_provider_attempt(measurement):
+                                response = await client.post(self._path(), json=payload)
+                                response.raise_for_status()
+                                try:
+                                    response_payload = response.json()
+                                except ValueError as exc:
+                                    raise self._provider_error(
+                                        "model_response_json_invalid",
+                                        attempts=attempt + 1,
+                                        model=model,
+                                    ) from exc
+                                measurement.read_response(response_payload)
+                                content = self._content(
+                                    response_payload, attempts=attempt + 1, model=model
+                                )
+                        finally:
+                            await record_provider_attempt(measurement)
                     input_tokens, output_tokens, counting_method = provider_token_usage(
-                        response_payload,
+                        measurement.usage,
                         request_payload=payload.get("messages", payload),
                         output=content,
                     )
                     await record_model_usage(
                         provider=self._provider,
-                        model=self._model,
-                        operation=str(
-                            (trace_metadata or {}).get("operation")
-                            or trace_name
-                            or "model_provider_request"
-                        ),
+                        model=measurement.usage.model or model,
+                        operation=operation,
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
                         cost_usd=self.estimated_cost_usd,
                         counting_method=counting_method,
-                        requested_model=self._model,
+                        requested_model=model,
                     )
                     if observation is not None:
                         observation.update(
@@ -203,17 +228,17 @@ class RemoteModelAdapterBase:
                 balance_error = provider_balance_error_from(exc, provider=self._provider)
                 if balance_error is not None:
                     raise balance_error from exc
-                request_error = self._request_error(exc, attempts=attempt + 1)
+                request_error = self._request_error(exc, attempts=attempt + 1, model=model)
                 try:
                     await asyncio.to_thread(
                         self._provider_admission.record_failure,
                         provider=self._provider,
-                        model=self._model,
+                        model=model,
                         reason_code=request_error.reason_code,
                     )
                 except ProviderAdmissionUnavailable as admission_error:
                     raise self._provider_error(
-                        "provider_admission_unavailable", attempts=attempt + 1
+                        "provider_admission_unavailable", attempts=attempt + 1, model=model
                     ) from admission_error
                 if attempt + 1 < attempts and _retryable_provider_error(exc):
                     await asyncio.sleep(0.25)
@@ -225,6 +250,7 @@ class RemoteModelAdapterBase:
             raise self._provider_error(
                 "model_output_json_invalid",
                 attempts=attempt + 1,
+                model=model,
             ) from exc
         return ModelAdapterResponse(
             payload=parsed,
@@ -238,16 +264,20 @@ class RemoteModelAdapterBase:
             return "/v1/chat/completions"
         return "/chat/completions"
 
-    def _content(self, payload: object, *, attempts: int) -> str:
+    def _content(self, payload: object, *, attempts: int, model: str) -> str:
         if not isinstance(payload, dict):
-            raise self._provider_error("model_response_must_be_an_object", attempts=attempts)
+            raise self._provider_error(
+                "model_response_must_be_an_object", attempts=attempts, model=model
+            )
         if self._provider == "ollama":
             message = payload.get("message")
             finish_reason = None
         else:
             choices = payload.get("choices")
             if not isinstance(choices, list) or not choices:
-                raise self._provider_error("model_response_choices_missing", attempts=attempts)
+                raise self._provider_error(
+                    "model_response_choices_missing", attempts=attempts, model=model
+                )
             first = choices[0]
             message = first.get("message") if isinstance(first, dict) else None
             finish_reason = first.get("finish_reason") if isinstance(first, dict) else None
@@ -256,6 +286,7 @@ class RemoteModelAdapterBase:
             raise self._provider_error(
                 "model_response_content_missing",
                 attempts=attempts,
+                model=model,
                 finish_reason=(str(finish_reason)[:40] if finish_reason is not None else None),
             )
         return content
@@ -268,9 +299,10 @@ class RemoteModelAdapterBase:
         temperature: float,
         max_tokens: int,
         thinking_mode: ThinkingMode,
+        include_learning_skill: bool = True,
     ) -> dict[str, Any]:
         bounded_max_tokens = min(self._max_tokens, max_tokens)
-        active_skill = current_learning_skill()
+        active_skill = current_learning_skill() if include_learning_skill else None
         if active_skill is not None:
             messages = [
                 messages[0],
@@ -319,9 +351,10 @@ class RemoteModelAdapterBase:
         error: httpx2.TransportError | httpx2.HTTPStatusError,
         *,
         attempts: int,
+        model: str,
     ) -> ModelProviderRequestError:
         if isinstance(error, httpx2.TransportError):
-            return self._provider_error("provider_transport_error", attempts=attempts)
+            return self._provider_error("provider_transport_error", attempts=attempts, model=model)
         status = error.response.status_code
         if status == 429:
             reason_code = "provider_rate_limited"
@@ -329,7 +362,7 @@ class RemoteModelAdapterBase:
             reason_code = "provider_server_error"
         else:
             reason_code = "provider_request_rejected"
-        return self._provider_error(reason_code, attempts=attempts, http_status=status)
+        return self._provider_error(reason_code, attempts=attempts, http_status=status, model=model)
 
     def _provider_error(
         self,
@@ -338,12 +371,13 @@ class RemoteModelAdapterBase:
         attempts: int,
         http_status: int | None = None,
         finish_reason: str | None = None,
+        model: str | None = None,
     ) -> ModelProviderRequestError:
         logger.warning(
             "model provider request rejected: provider=%s model=%s reason=%s "
             "http_status=%s attempts=%s finish_reason=%s",
             self._provider,
-            self._model,
+            model or self._model,
             reason_code,
             http_status,
             attempts,

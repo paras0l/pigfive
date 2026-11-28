@@ -1,4 +1,5 @@
 import type { AnnotationAnalysisView, TextSelection } from "../../shared/api/contracts";
+import type { IntensiveModuleUpdate } from "../../shared/api/intensive-module-update";
 import type { IntensiveSurfaceMessage } from "./intensive-reading-surface";
 
 export type SentenceComponentRole =
@@ -64,6 +65,7 @@ export interface IntensiveFollowUpThread {
   evidenceQuotes: string[];
   nextQuestions: string[];
   error: string | null;
+  elapsedMs?: number;
 }
 
 export interface IntensiveReadingSession {
@@ -77,8 +79,65 @@ export interface IntensiveReadingSession {
   styles: ComponentStyleMap;
   analysis: AnnotationAnalysisView | null;
   analysisSurface?: IntensiveSurfaceMessage | null;
+  analysisProgress?: IntensiveAnalysisProgress;
+  analysisTiming?: {
+    elapsedMs?: number;
+    modules: Partial<Record<IntensiveModuleUpdate["module"], number>>;
+  };
   analysisError: string | null;
   followUps: IntensiveFollowUpThread[];
+}
+
+export interface IntensiveAnalysisProgress {
+  taskVersion: number;
+  runId: string | null;
+  modules: {
+    [Key in IntensiveModuleUpdate["module"]]?: Extract<IntensiveModuleUpdate, { module: Key }>;
+  };
+}
+
+export function canRefreshComponentMap(analysis: AnnotationAnalysisView | null): boolean {
+  return analysis?.component_map_status === "omitted" && (
+    analysis.component_retry_available ?? (
+      analysis.source === "model" && Boolean(analysis.component_map_reason_codes?.length)
+    )
+  );
+}
+
+export function canRefreshTranslationReview(
+  analysis: AnnotationAnalysisView | null,
+  learnerTranslation: string,
+): boolean {
+  if (!analysis) return false;
+  if (analysis.translation_retry_available != null) return analysis.translation_retry_available;
+  if (analysis.source !== "model" || !analysis.translation || !analysis.translation_review?.issues.length) return false;
+  return sameTranslation(analysis.translation, learnerTranslation);
+}
+
+export function sameTranslation(first: string, second: string): boolean {
+  const comparisonText = (value: string) =>
+    value.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[.。]+$/u, "").trimEnd();
+  return comparisonText(first) === comparisonText(second);
+}
+
+export function invalidateIntensiveReadingProgress(
+  session: IntensiveReadingSession,
+  taskVersion: number,
+): IntensiveReadingSession {
+  const progress = session.analysisProgress;
+  if (progress ? progress.taskVersion === taskVersion : session.phase !== "analyzing") {
+    return session;
+  }
+  return {
+    ...session,
+    phase: "attempt",
+    analysis: null,
+    analysisSurface: null,
+    analysisProgress: undefined,
+    analysisTiming: undefined,
+    analysisError: "任务已更新，请重新核对这句。",
+    followUps: [],
+  };
 }
 
 export type ComponentComparisonStatus =

@@ -89,6 +89,7 @@ export interface CompletedSessionRecord {
   completedTaskCount: number;
   supportedTaskCount: number;
   matchedContentVersionId: string | null;
+  materialTitle: string | null;
 }
 
 export function loadTemporaryTasksCompleted(learnerId: string): number {

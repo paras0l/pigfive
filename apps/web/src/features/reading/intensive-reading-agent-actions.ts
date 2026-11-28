@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { createClientToken } from "../../shared/ui/client-id";
+import { LearnerApiError } from "../../shared/api/api-client";
 import type { AnnotationAnalysisView, LearnerTaskView } from "../../shared/api/contracts";
-import type {
-  IntensiveFollowUpTarget,
-  IntensiveFollowUpThread,
-  IntensiveReadingSession,
+import type { IntensiveModuleUpdate } from "../../shared/api/intensive-module-update";
+import { INTENSIVE_MODULE_DELIVERY_ENABLED } from "../../shared/api/learner-agent-protocol";
+import {
+  canRefreshComponentMap,
+  canRefreshTranslationReview,
+  type IntensiveAnalysisProgress,
+  type IntensiveFollowUpTarget,
+  type IntensiveFollowUpThread,
+  type IntensiveReadingSession,
 } from "./intensive-reading";
 import { readIntensiveSurface } from "./intensive-reading-surface";
 import { runAnnotationAnalysis } from "../../shared/api/task-api";
@@ -57,15 +63,17 @@ export function useIntensiveReadingAgentActions({
   updateIntensiveSession,
   completeIntensiveTask,
 }: IntensiveReadingAgentContext) {
-  const runs = useRef(new Map<string, AbortController>());
+  const analysisRuns = useRef(new Map<string, AbortController>());
+  const followUpRuns = useRef(new Map<string, AbortController>());
 
-  useEffect(() => {
-    const activeRuns = runs.current;
-    return () => {
-      for (const run of activeRuns.values()) run.abort();
-      activeRuns.clear();
-    };
-  }, [task.task_id]);
+  useLayoutEffect(
+    () => cancelRunsOnCleanup(analysisRuns.current),
+    [task.task_id, task.current_content_version_id, task.version],
+  );
+  useEffect(
+    () => cancelRunsOnCleanup(followUpRuns.current),
+    [task.task_id, task.current_content_version_id],
+  );
 
   const analyzeIntensiveReading = async (sessionId: string) => {
     const session = intensiveSessions[sessionId];
@@ -74,17 +82,71 @@ export function useIntensiveReadingAgentActions({
       session.phase === "analyzing" ||
       !session.translation.trim() ||
       session.marks.length === 0 ||
-      runs.current.has(sessionId)
+      analysisRuns.current.has(sessionId)
     )
       return;
 
     const run = new AbortController();
-    runs.current.set(sessionId, run);
-    updateIntensiveSession(sessionId, (current) => ({
-      ...current,
-      phase: "analyzing",
-      analysisError: null,
-    }));
+    const startedAt = performance.now();
+    const refreshing = INTENSIVE_MODULE_DELIVERY_ENABLED && session.phase === "review" &&
+      (canRefreshComponentMap(session.analysis) || canRefreshTranslationReview(session.analysis, session.translation));
+    const resumingAnalysis = refreshing || Boolean(session.analysisError && session.analysisProgress?.runId);
+    const previousElapsed = resumingAnalysis
+      ? session.analysisTiming?.elapsedMs ?? 0
+      : 0;
+    const attemptElapsed = () => Math.round(performance.now() - startedAt);
+    const elapsed = () => previousElapsed + attemptElapsed();
+    analysisRuns.current.set(sessionId, run);
+    updateIntensiveSession(sessionId, (current) => {
+      const progress = INTENSIVE_MODULE_DELIVERY_ENABLED
+        ? restartProgress(current.analysisProgress, task.version, refreshing ? session : null)
+        : undefined;
+      const times = current.analysisTiming?.modules;
+      return {
+        ...current,
+        phase: "analyzing",
+        analysisError: null,
+        analysisProgress: progress,
+        analysisTiming: refreshing ? {
+          modules: {
+            ...(progress?.modules.components && { components: times?.components }),
+            ...(progress?.modules.translation && { translation: times?.translation, reference: times?.reference }),
+          },
+        } : resumingAnalysis ? current.analysisTiming : undefined,
+      };
+    });
+    let backendRunId: string | null = null;
+    const onModule = (update: IntensiveModuleUpdate) => {
+      if (run.signal.aborted || analysisRuns.current.get(sessionId) !== run) return;
+      if (backendRunId && backendRunId !== update.run_id) return;
+      backendRunId = update.run_id;
+      const moduleElapsed = refreshing ? attemptElapsed() : elapsed();
+      updateIntensiveSession(sessionId, (current) => {
+        const progress = current.analysisProgress;
+        if (current.phase !== "analyzing" || !progress || progress.taskVersion !== task.version) {
+          return current;
+        }
+        const modules = progress.runId === update.run_id ? progress.modules : {};
+        const existing = modules[update.module];
+        if (existing && (existing.status !== "failed" || existing.status === update.status)) {
+          return current;
+        }
+        return {
+          ...current,
+          analysisProgress: {
+            ...progress,
+            runId: update.run_id,
+            modules: { ...modules, [update.module]: update },
+          },
+          analysisTiming: {
+            modules: {
+              ...(progress.runId === update.run_id ? current.analysisTiming?.modules : {}),
+              ...(update.status === "ready" && { [update.module]: moduleElapsed }),
+            },
+          },
+        };
+      });
+    };
     try {
       const { result, surface } = await runAnnotationAnalysis(
         task,
@@ -95,25 +157,40 @@ export function useIntensiveReadingAgentActions({
           learnerComponentMarks: session.marks,
         },
         run.signal,
+        onModule,
       );
       if (run.signal.aborted) return;
+      const elapsedMs = elapsed();
       updateIntensiveSession(sessionId, (current) => ({
         ...current,
         phase: "review",
         analysis: normalizeAnalysis(result),
         analysisSurface: readIntensiveSurface(surface, result.analysis_id),
+        analysisProgress: undefined,
+        analysisTiming: result.replayed && !current.analysisTiming
+          ? undefined
+          : { modules: current.analysisTiming?.modules ?? {}, elapsedMs },
         analysisError: null,
       }));
       completeIntensiveTask(session.taskItemId);
     } catch (error) {
       if (run.signal.aborted) return;
+      const taskChanged = error instanceof LearnerApiError && error.code === "SESSION_CONFLICT";
+      const elapsedMs = elapsed();
       updateIntensiveSession(sessionId, (current) => ({
         ...current,
         phase: "attempt",
         analysisError: messageFor(error),
+        ...(taskChanged && { analysis: null, followUps: [] }),
+        analysisProgress: !taskChanged && current.analysisProgress?.runId
+          ? current.analysisProgress
+          : undefined,
+        analysisTiming: taskChanged
+          ? undefined
+          : { modules: current.analysisTiming?.modules ?? {}, elapsedMs },
       }));
     } finally {
-      if (runs.current.get(sessionId) === run) runs.current.delete(sessionId);
+      if (analysisRuns.current.get(sessionId) === run) analysisRuns.current.delete(sessionId);
     }
   };
 
@@ -133,10 +210,11 @@ export function useIntensiveReadingAgentActions({
       target.content,
       normalizedQuestion,
     ]);
-    if (runs.current.has(runKey)) return;
+    if (followUpRuns.current.has(runKey)) return;
 
     const run = new AbortController();
-    runs.current.set(runKey, run);
+    const startedAt = performance.now();
+    followUpRuns.current.set(runKey, run);
     const failedThread = session.followUps.find((thread) =>
       thread.status === "failed" &&
       thread.question === normalizedQuestion &&
@@ -180,10 +258,16 @@ export function useIntensiveReadingAgentActions({
       );
       if (run.signal.aborted) return;
       const answer = result.follow_up_answer;
+      const elapsedMs = Math.round(performance.now() - startedAt);
       updateIntensiveSession(sessionId, (current) => ({
         ...current,
         followUps: current.followUps.map((item) =>
-          item.id === followUpId ? applyFollowUpAnswer(item, answer) : item,
+          item.id === followUpId
+            ? {
+                ...applyFollowUpAnswer(item, answer),
+                elapsedMs: answer && !result.replayed ? elapsedMs : undefined,
+              }
+            : item,
         ),
       }));
     } catch (error) {
@@ -195,9 +279,55 @@ export function useIntensiveReadingAgentActions({
         ),
       }));
     } finally {
-      if (runs.current.get(runKey) === run) runs.current.delete(runKey);
+      if (followUpRuns.current.get(runKey) === run) followUpRuns.current.delete(runKey);
     }
   };
 
   return { analyzeIntensiveReading, askIntensiveFollowUp };
+}
+
+function cancelRunsOnCleanup(runs: Map<string, AbortController>) {
+  return () => {
+    for (const run of runs.values()) run.abort();
+    runs.clear();
+  };
+}
+
+function restartProgress(
+  progress: IntensiveAnalysisProgress | undefined,
+  taskVersion: number,
+  previous: IntensiveReadingSession | null,
+): IntensiveAnalysisProgress {
+  const previousAnalysis = previous?.analysis;
+  if (previous && previousAnalysis) {
+    const runId = previousAnalysis.analysis_id;
+    const modules: IntensiveAnalysisProgress["modules"] = {};
+    if (!canRefreshTranslationReview(previousAnalysis, previous.translation)) {
+      modules.translation = {
+        run_id: runId, module: "translation", status: "ready",
+        result: {
+          translation: previousAnalysis.translation,
+          translation_review: previousAnalysis.translation_review ?? null,
+        },
+      };
+    }
+    if (!canRefreshComponentMap(previousAnalysis)) {
+      modules.components = {
+        run_id: runId, module: "components",
+        status: previousAnalysis.component_map_status === "complete" ? "ready" : "omitted",
+        result: {
+          sentence_components: previousAnalysis.sentence_components,
+          component_map_status: previousAnalysis.component_map_status,
+        },
+      };
+    }
+    return { taskVersion, runId, modules };
+  }
+  if (progress?.taskVersion !== taskVersion) return { taskVersion, runId: null, modules: {} };
+  return {
+    ...progress,
+    modules: Object.fromEntries(
+      Object.entries(progress.modules).filter(([, update]) => update.status !== "failed"),
+    ),
+  };
 }

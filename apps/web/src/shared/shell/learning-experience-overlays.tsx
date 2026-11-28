@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 
 import type { LearnerUsage } from "../api/api";
 import type { LearnerWorkspaceView } from "../api/contracts";
@@ -22,8 +22,8 @@ export function CompletionPanel({
   );
   const supportedTasks = completedTasks.filter((task) => (task.highest_hint_level ?? 0) > 0).length;
   return (
-    <main className="completion-shell">
-      <h1>本次阅读已结束</h1>
+    <main className="reading-completion" aria-labelledby="reading-completion-title">
+      <h1 id="reading-completion-title">本次阅读已结束</h1>
       <p>{completedTasks.length > 0 ? `本次完整作答 ${completedTasks.length} 项。` : "已保存阅读记录。本次没有完整作答。"}</p>
       {completedTasks.length > 0 ? (
         <div className="completion-evidence" aria-label="本次完成证据">
@@ -172,7 +172,8 @@ export function LearnerUsageDrawer({ usage, placement }: {
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const edge = placement === "edge";
-  const status = usageRemainingStatus(usage.remaining_percent);
+  const remainingPercent = Math.min(100, Math.max(0, usage.remaining_percent));
+  const status = usageRemainingStatus(remainingPercent);
 
   return (
     <div
@@ -191,11 +192,18 @@ export function LearnerUsageDrawer({ usage, placement }: {
         type="button"
         className="learner-usage-trigger"
         ref={triggerRef}
+        style={{ "--usage-remaining": `${remainingPercent}%` } as CSSProperties}
+        aria-describedby={`${panelId}-remaining`}
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={() => setExpanded((current) => !current)}
       >
-        {edge ? "词元用量" : "AI 用量"}
+        <span className="learner-usage-water" aria-hidden="true">
+          <svg className="learner-usage-wave" viewBox="0 0 80 8" preserveAspectRatio="none" focusable="false">
+            <path d="M0 4 Q10 -2 20 4 T40 4 T60 4 T80 4 V8 H0 Z" />
+          </svg>
+        </span>
+        <span className="learner-usage-trigger-label">{edge ? "词元用量" : "AI 用量"}</span>
       </button>
       <section
         id={panelId}
@@ -206,11 +214,11 @@ export function LearnerUsageDrawer({ usage, placement }: {
         data-usage-status={status}
       >
         <div className="learner-usage-meter" data-usage-status={status}>
-          <span className="learner-usage-heading">
-            <small>剩余使用额度</small>
-            <strong>{usage.remaining_percent.toFixed(1)}%</strong>
+          <span className="learner-usage-heading" id={`${panelId}-remaining`}>
+            <small>剩余使用额度</small>{" "}
+            <strong>{remainingPercent.toFixed(1)}%</strong>
           </span>
-          <progress max={100} value={usage.remaining_percent} aria-label="剩余使用额度百分比" />
+          <progress max={100} value={remainingPercent} aria-label="剩余使用额度百分比" />
           <span className="learner-usage-detail">
             <small>剩余 {compactTokenCount(usage.remaining_tokens)} 词元</small>
             <small>

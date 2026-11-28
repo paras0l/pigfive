@@ -1,0 +1,9 @@
+{
+  "material_id": "training_material_b16f40712ebc4865bba31d0de913e516",
+  "status": 422,
+  "response": {
+    "code": "CONTENT_NOT_ELIGIBLE",
+    "reason": "personalized_training_material_not_ready",
+    "current_version": null
+  }
+}

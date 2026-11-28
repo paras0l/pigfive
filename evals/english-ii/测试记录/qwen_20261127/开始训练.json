@@ -1,0 +1,144 @@
+{
+  "status": 201,
+  "material_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+  "run": {
+    "workflow_run_id": "workflow_run_38aac162bd9e48c79bd26b8ad3d54f54",
+    "run_kind": "practice",
+    "predecessor_run_id": null,
+    "lifecycle": "running",
+    "stage": "matched_reading",
+    "version": 1,
+    "current_task_id": "task_05bf8c1ab72147b3ab90f3bd6ff80cbd",
+    "task_refs": [
+      {
+        "task_id": "task_05bf8c1ab72147b3ab90f3bd6ff80cbd",
+        "role": "matched_reading",
+        "task_type": "matched_reading",
+        "content_version_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+        "completed": false,
+        "completed_task_version": null,
+        "highest_hint_level": null,
+        "ended_early": false
+      }
+    ],
+    "match_decisions": [
+      {
+        "decision_id": "match_decision_194583c0255b475b8e5415f536a2c306",
+        "selected_content_version_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+        "policy_version": "learner_selected_personalized_reading_v1",
+        "conservative": true,
+        "reason_codes": [
+          "learner_selected_queue_material",
+          "personalized_reading_agent_generated",
+          "existing_reading_lab_reused"
+        ]
+      }
+    ],
+    "difficulty_feedback_status": "pending",
+    "difficulty_rating": null,
+    "next_task_placeholder_id": null,
+    "completion_gaps": [
+      "matched_reading_completed",
+      "difficulty_feedback_or_explicit_skip",
+      "next_task_placeholder",
+      "run_not_in_wrap_up"
+    ],
+    "created_at": "2026-11-27T18:23:09.675399Z",
+    "updated_at": "2026-11-27T18:23:09.675399Z",
+    "replayed": false
+  },
+  "task_id": "task_05bf8c1ab72147b3ab90f3bd6ff80cbd",
+  "material": {
+    "content_type": "matched_reading",
+    "content_version_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0",
+    "title": "The Ballot and the Silence",
+    "paragraphs": [
+      {
+        "paragraph_id": "personalized_p_01",
+        "text": "In the quiet courtyard, a ballot was prepared to decide on a new covered seat. The committee hoped that a simple majority would reflect the will of every resident. They assumed that if no one spoke out an objection during the meeting, everyone must have agreed with the plan."
+      },
+      {
+        "paragraph_id": "personalized_p_02",
+        "text": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat."
+      },
+      {
+        "paragraph_id": "personalized_p_03",
+        "text": "The tutor pointed out that the silence of the absent was not proof of support. The attendance sheet recorded neither their preferences nor the reasons for their absence. A confident guess about the outcome often ignored the evidence left by those who did not show up."
+      },
+      {
+        "paragraph_id": "personalized_p_04",
+        "text": "People could express a preference only if they could reach the hall before the doors closed. Those who stayed home might have preferred the current arrangement, yet the record showed no objection from the majority present. The conclusion that everyone was satisfied rested on incomplete data."
+      }
+    ],
+    "allowed_annotations": [
+      "vocabulary",
+      "grammar",
+      "claim",
+      "evidence",
+      "logic",
+      "uncertain",
+      "reusable_expression"
+    ],
+    "question": {
+      "question_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_01",
+      "question_type": "detail_comprehension",
+      "difficulty_tier": "foundation",
+      "prompt": "What function does the opening paragraph serve in the passage?",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "It presents the final conclusion after all evidence is considered."
+        },
+        {
+          "option_id": "B",
+          "text": "It introduces the central situation developed by the later paragraphs."
+        },
+        {
+          "option_id": "C",
+          "text": "It adds an unrelated example that the passage immediately abandons."
+        }
+      ]
+    },
+    "question_count": 3,
+    "grammar_challenge": {
+      "challenge_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_grammar_01",
+      "construction_id": "clause.adverbial.concession.although.v1",
+      "construction_title": "although 让步从句",
+      "selection_reason_codes": [
+        "catalog_priority_without_existing_evidence"
+      ],
+      "tested_facet": "meaning",
+      "status": "pending",
+      "attempt_count": 0,
+      "hint_revealed": false,
+      "error_type": null,
+      "hint": null,
+      "answer": null,
+      "task_kind": "relation_choice",
+      "prompt": "Identify the relationship expressed by the conjunction in this sentence.",
+      "options": [
+        {
+          "option_id": "A",
+          "text": "Cause and effect"
+        },
+        {
+          "option_id": "B",
+          "text": "Contrast or concession"
+        },
+        {
+          "option_id": "C",
+          "text": "Time sequence"
+        }
+      ]
+    },
+    "material_feedback": null
+  },
+  "workspace_http": 200,
+  "same_workspace": true,
+  "trial_answer": {
+    "http": 200,
+    "question_id": "training_material_2bbc2716baec4ca9891d4bfd91acc4c0_question_01",
+    "option_id": "A",
+    "persisted": true
+  }
+}

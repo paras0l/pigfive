@@ -6,6 +6,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+type IntensiveDetailKind = Literal["knowledge_cards", "grammar_points"]
+type IntensiveDetailMode = Literal["eager", "deferred"]
+
 
 class TeachingAction(StrEnum):
     COMPARE_LEARNER_ATTEMPT = "compare_learner_attempt"

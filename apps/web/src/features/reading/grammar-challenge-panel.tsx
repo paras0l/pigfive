@@ -51,6 +51,7 @@ export function GrammarChallengePanel({ model }: { model: ActiveTaskWorkspaceMod
   } = model;
 
   const challenge = material.grammar_challenge;
+  const isRelationChoice = challenge.task_kind === "relation_choice";
   const taskLabel = {
     correct_form: "语法找茬",
     identify_span: "结构定位",
@@ -96,14 +97,14 @@ export function GrammarChallengePanel({ model }: { model: ActiveTaskWorkspaceMod
         <>
           <p>{challenge.prompt}</p>
           <form
-            className="grammar-correction-form"
+            className={isRelationChoice ? "grammar-choice-form" : "grammar-correction-form"}
             onSubmit={(event) => {
               event.preventDefault();
               void submitGrammarCorrection();
             }}
           >
-            {challenge.task_kind === "relation_choice" ? (
-              <fieldset>
+            {isRelationChoice ? (
+              <fieldset className="option-list" disabled={isGrammarPending}>
                 <legend>选择最符合原句的关系或功能</legend>
                 {challenge.options.map((option) => (
                   <label key={option.option_id}>
@@ -116,17 +117,15 @@ export function GrammarChallengePanel({ model }: { model: ActiveTaskWorkspaceMod
                         setGrammarCorrection(event.target.value);
                         setGrammarFeedback(null);
                       }}
-                      disabled={isGrammarPending}
                     />
-                    <span>
-                      {option.option_id}. {option.text}
-                    </span>
+                    <strong>{option.option_id}.</strong>{" "}
+                    <span lang="en">{option.text}</span>
                   </label>
                 ))}
               </fieldset>
             ) : (
-              <label>
-                <span>{challenge.task_kind === "correct_form" ? "正确写法" : "你的答案"}</span>
+              <label className="pigfive-floating-field">
+                <span className="floating-label">{challenge.task_kind === "correct_form" ? "正确写法" : "你的答案"}</span>
                 <input
                   type="text"
                   lang="en"

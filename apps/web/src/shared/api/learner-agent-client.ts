@@ -2,9 +2,11 @@ import { EventSchema } from "@ag-ui/core/schemas";
 import { createParser } from "eventsource-parser";
 
 import { fetchLearner, LearnerApiError, publicErrorBody, readLearnerJson } from "./api-client";
+import { readIntensiveModuleUpdate, type IntensiveModuleUpdate } from "./intensive-module-update";
 import {
   AG_UI_CONTENT_TYPE,
   EventType,
+  INTENSIVE_MODULE_EVENT,
   INTENSIVE_SURFACE_EVENT,
   UNAVAILABLE_AGENT_RUN,
 } from "./learner-agent-protocol";
@@ -14,11 +16,17 @@ interface AgentResult<T> {
   surface?: unknown;
 }
 
+interface AgentRequestOptions {
+  signal?: AbortSignal;
+  idempotencyKey?: string;
+  onIntensiveModule?: (update: IntensiveModuleUpdate) => void;
+}
+
 export async function requestLearnerAgent<T>(
   threadId: string,
   path: string,
   body: object,
-  { signal, idempotencyKey }: { signal?: AbortSignal; idempotencyKey?: string } = {},
+  { signal, idempotencyKey, onIntensiveModule }: AgentRequestOptions = {},
 ): Promise<AgentResult<T>> {
   try {
     const response = await fetchLearner(path, {
@@ -37,14 +45,18 @@ export async function requestLearnerAgent<T>(
     ) {
       return { result: await readLearnerJson<T>(response) };
     }
-    return await readAgentRun<T>(response, threadId);
+    return await readAgentRun<T>(response, threadId, onIntensiveModule);
   } catch (error) {
     if (signal?.aborted || error instanceof LearnerApiError) throw error;
     throw new LearnerApiError(UNAVAILABLE_AGENT_RUN, 503);
   }
 }
 
-async function readAgentRun<T>(response: Response, threadId: string): Promise<AgentResult<T>> {
+async function readAgentRun<T>(
+  response: Response,
+  threadId: string,
+  onIntensiveModule: AgentRequestOptions["onIntensiveModule"],
+): Promise<AgentResult<T>> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Missing AG-UI stream");
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -74,9 +86,14 @@ async function readAgentRun<T>(response: Response, threadId: string): Promise<Ag
           result = value as T;
           break;
         }
-        case EventType.CUSTOM:
+        case EventType.CUSTOM: {
           if (event.name === INTENSIVE_SURFACE_EVENT) surface = event.value;
+          if (event.name === INTENSIVE_MODULE_EVENT && onIntensiveModule) {
+            const update = readIntensiveModuleUpdate(event.value);
+            if (update) onIntensiveModule(update);
+          }
           break;
+        }
         case EventType.RUN_ERROR: {
           const status: unknown = event.metadata?.httpStatus;
           const metadata = publicErrorBody(event.metadata?.publicError);
