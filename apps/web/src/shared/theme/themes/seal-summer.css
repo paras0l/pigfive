@@ -782,12 +782,19 @@
     .summary-intro,
     .completion-shell > header
   ) {
+  --seal-heading-crest-width: min(270px, 28vw);
   border-bottom: 1px solid color-mix(in srgb, var(--theme-line-strong) 62%, transparent);
   padding-bottom: 28px;
   background-image: var(--theme-asset-heading-crest);
   background-repeat: no-repeat;
   background-position: center bottom -4px;
-  background-size: min(270px, 28vw) auto;
+  background-size: var(--seal-heading-crest-width) auto;
+}
+
+:root[data-theme="seal-summer"] .assets-heading[data-ui-anchor="workspace-header"] {
+  /* Leave space for the full crest below the last row of controls. */
+  padding-block-end: calc(var(--seal-heading-crest-width) * 414 / 1949 + var(--ui-space-2));
+  background-position: center bottom;
 }
 
 :root[data-theme="seal-summer"]
@@ -871,7 +878,7 @@
 }
 
 :root[data-theme="seal-summer"]
-  [data-ui-anchor="app-shell"]
+  :is([data-ui-anchor="app-shell"], [data-ui-anchor="modal"])
   :is(.primary-button.strong-action, .analysis-button) {
   border-color: #e96885;
   color: #59323f;
@@ -988,6 +995,7 @@
   --theme-control-background: #102e3a;
   --theme-control-hover: #143a57;
   --theme-control-active: #19496d;
+  --theme-scrim: color-mix(in srgb, var(--theme-canvas) 68%, transparent);
   --theme-popover-background: #0d2935;
   --theme-selection-background: #1d5277;
   --theme-selection-ink: #f4ffff;
@@ -1035,7 +1043,7 @@
   }
 
   :root[data-theme="seal-summer"][data-collector-mode="night"]
-    :is([data-ui-anchor="auth-shell"], .experience-login-panel) .primary-button.strong-action {
+    [data-ui-anchor="auth-shell"] .primary-button.strong-action {
     color: var(--theme-canvas);
   }
 
@@ -1695,7 +1703,7 @@
 }
 
 :root[data-theme="seal-summer"][data-collector-mode="night"]
-  [data-ui-anchor="app-shell"]
+  :is([data-ui-anchor="app-shell"], [data-ui-anchor="modal"])
   :is(.primary-button.strong-action, .analysis-button) {
   border-color: #8bd2ff;
   color: #21465f;

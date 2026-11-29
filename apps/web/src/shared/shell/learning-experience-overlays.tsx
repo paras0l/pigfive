@@ -1,10 +1,12 @@
 "use client";
 
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { X } from "@phosphor-icons/react";
+import { type CSSProperties, useId, useRef, useState } from "react";
 
 import type { LearnerUsage } from "../api/api";
 import type { LearnerWorkspaceView } from "../api/contracts";
 import { recommendationFor } from "../../features/progress/learning-experience-display";
+import { dismissModalFrom, Modal } from "../ui/modal";
 
 export function CompletionPanel({
   workspace,
@@ -80,35 +82,26 @@ export function ThemeArtbook({ label, onClose }: { label: string; onClose: () =>
     },
   ] as const;
   const [activeChapter, setActiveChapter] = useState<(typeof chapters)[number]["id"]>("guide");
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const active = chapters.find((chapter) => chapter.id === activeChapter) ?? chapters[0];
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    closeRef.current?.focus();
-    return () => dialog.close();
-  }, []);
-
   return (
-    <dialog
-      ref={dialogRef}
+    <Modal
       className="theme-artbook"
       aria-labelledby="theme-artbook-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+      onDismiss={onClose}
     >
       <header>
         <div>
           <p>典藏皮肤图鉴</p>
           <h2 id="theme-artbook-title">{label}</h2>
         </div>
-        <button ref={closeRef} type="button" aria-label="关闭皮肤图鉴" onClick={onClose}>
-          ×
+        <button
+          type="button"
+          data-ui-anchor="modal-close"
+          aria-label="关闭皮肤图鉴"
+          onClick={(event) => dismissModalFrom(event.currentTarget)}
+        >
+          <X size={18} aria-hidden="true" />
         </button>
       </header>
       <div className="theme-artbook-grid">
@@ -145,7 +138,7 @@ export function ThemeArtbook({ label, onClose }: { label: string; onClose: () =>
           </figcaption>
         </figure>
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

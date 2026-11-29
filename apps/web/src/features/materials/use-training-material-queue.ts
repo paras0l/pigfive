@@ -136,13 +136,21 @@ export function useTrainingMaterialQueue(learnerId: string) {
       if (loadState !== "ready") void readQueue();
       return true;
     } catch (reason) {
-      const message =
-        action === "import" && reason instanceof LearnerApiError && reason.status === 422
-          ? "导入未完成。请填写标题，并用空行将正文分为 3–6 段。"
-          : reason instanceof LearnerApiError && reason.code !== "UNKNOWN"
-            ? reason.message
-            : "暂时无法加入训练队列，请重试。";
+      const error = reason instanceof LearnerApiError ? reason : null;
+      const staleRetry = action.startsWith("retry:") && (
+        error?.detail === "training_material_retry_not_allowed" ||
+        error?.detail === "training_material_not_found"
+      );
+      const unconfirmed = !error || error.status >= 500 || error.status === 408;
+      let message = "提交失败。现有信息无法确认具体原因。";
+      if (unconfirmed) message = "暂时无法确认任务是否已提交。请查看材料列表后再试。";
+      else if (staleRetry) message = "这份材料的状态已变更。请查看材料列表里的最新状态。";
+      else if (error.code !== "UNKNOWN") message = error.message;
+      else if (action === "import" && error.status === 422) {
+        message = "导入未完成。请检查标题、正文和练习目标是否符合输入要求。";
+      }
       setFeedback((current) => ({ ...current, [action]: { status: "failed", message } }));
+      if (staleRetry || unconfirmed) void readQueue();
       return false;
     } finally {
       pending.current.delete(action);

@@ -26,6 +26,12 @@ from pigfive.integrations.obsidian.knowledge_extraction_service import (
     extraction_model_config,
     model_from_settings,
 )
+from pigfive.integrations.obsidian.study_excerpts import study_excerpt
+from pigfive.integrations.obsidian.study_publication import (
+    KIND_TITLES,
+    current_passage_topic_key,
+    mark_topics_due,
+)
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.settings import get_settings
@@ -75,8 +81,17 @@ async def _sources(
         tables.learning_asset_index,
         tables.obsidian_sync_connections,
     )
+    effective_key = current_passage_topic_key()
     q = (
-        sa.select(p, r.c.title, r.c.source_key, s.c.source_stream_id, g.c.version, a.c.vault_id)
+        sa.select(
+            p,
+            r.c.title,
+            r.c.source_key,
+            s.c.source_stream_id,
+            g.c.version,
+            a.c.vault_id,
+            effective_key.label("effective_topic_key"),
+        )
         .select_from(
             p.join(r, r.c.source_revision_id == p.c.source_revision_id)
             .join(s, s.c.retrievable_head_revision_id == r.c.source_revision_id)
@@ -97,19 +112,23 @@ async def _sources(
         )
     )
     if topic_key is not None:
-        q = q.where(p.c.topic_key == topic_key)
+        q = q.where(effective_key == topic_key)
     groups: dict[str, tuple[str, list[TopicSource]]] = {}
     seen = set()
     for row in (
-        await connection.execute(q.order_by(p.c.topic_key, s.c.source_stream_id, p.c.start_offset))
+        await connection.execute(q.order_by(effective_key, s.c.source_stream_id, p.c.start_offset))
     ).mappings():
+        # Older indexes contain raw template lines. Keep original passage IDs for pinned materials.
+        if (excerpt := study_excerpt(row["quote"], row["heading"])) is None:
+            continue
+        prefix_length, excerpt_text = excerpt
         # The citation survives a scheduling-only edit. Its current revision is resolved on read.
         ref = sha256(
             json.dumps(
-                [row["source_stream_id"], row["heading"], row["quote"]], ensure_ascii=False
+                [row["source_stream_id"], row["heading"], excerpt_text], ensure_ascii=False
             ).encode()
         ).hexdigest()[:24]
-        key = row["topic_key"]
+        key = row["effective_topic_key"]
         if (key, ref) in seen:
             continue
         seen.add((key, ref))
@@ -121,14 +140,15 @@ async def _sources(
             if row["vault_id"]
             else None
         )
-        groups.setdefault(key, (row["topic_title"], []))[1].append(
+        title = row["topic_title"] if key == row["topic_key"] else KIND_TITLES[key]
+        groups.setdefault(key, (title, []))[1].append(
             TopicSource(
                 ref=ref,
                 title=row["title"],
-                quote=row["quote"],
+                quote=excerpt_text,
                 source_key=row["source_key"],
                 source_revision_id=row["source_revision_id"],
-                start_offset=row["start_offset"],
+                start_offset=row["start_offset"] + prefix_length,
                 uri=uri,
                 grant_version=row["version"],
             )
@@ -298,6 +318,7 @@ async def topic_pages(connection: AsyncConnection, owner: str) -> list[TopicPage
         ).mappings()
     }
     result = []
+    needs_build: set[str] = set()
     for key, (title, sources) in (await _sources(connection, owner)).items():
         saved = compiled.get(key)
         current = (
@@ -305,6 +326,8 @@ async def topic_pages(connection: AsyncConnection, owner: str) -> list[TopicPage
             and saved["input_hash"] == _digest(sources)
             and saved["summary_kind"] != "retry"
         )
+        if not current and (saved is None or saved["next_build_at"] is None):
+            needs_build.add(key)
         result.append(
             TopicPage(
                 topic_key=key,
@@ -315,4 +338,5 @@ async def topic_pages(connection: AsyncConnection, owner: str) -> list[TopicPage
                 source_count=len(sources),
             )
         )
+    await mark_topics_due(connection, owner, needs_build, only_idle=True)
     return result

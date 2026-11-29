@@ -1,0 +1,337 @@
+.training-queue .material-progress-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-2);
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
+  border-color: color-mix(in srgb, var(--theme-accent) 38%, var(--theme-line));
+}
+
+.material-progress-trigger-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+@media (min-width: 901px) {
+  .training-queue .personalized-task[data-generation-running] .training-queue-icon {
+    margin-block-start: calc(
+      var(--ui-space-1) +
+      (var(--ui-font-body) * var(--queue-title-line) - var(--ui-control-compact)) / 2
+    );
+  }
+}
+
+.material-progress-drawer[data-ui-anchor="modal"] {
+  --modal-reveal-offset: 100% 0;
+
+  position: fixed;
+  inset: 0 0 0 auto;
+  inline-size: min(36rem, 100%);
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border-width: 0 0 0 1px;
+  border-radius: var(--theme-modal-radius) 0 0 var(--theme-modal-radius);
+  overflow: hidden;
+}
+
+.material-progress-drawer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.material-progress-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-7) var(--ui-space-6) var(--ui-space-5);
+  border-block-end: 1px solid var(--theme-line);
+  background: var(--theme-surface-raised);
+}
+
+.material-progress-header h1 {
+  margin: 0;
+  font-size: var(--ui-font-section);
+  line-height: var(--ui-line-heading);
+}
+
+.material-progress-header p {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+  overflow-wrap: anywhere;
+}
+
+.material-progress-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.material-progress-motion-control {
+  display: none;
+  inline-size: var(--ui-control-compact);
+  block-size: var(--ui-control-compact);
+  place-items: center;
+  border: 1px solid var(--theme-line);
+  border-radius: 50%;
+  color: var(--theme-ink-muted);
+  background: var(--theme-surface-raised);
+  cursor: pointer;
+}
+
+.material-progress-motion-control:hover {
+  color: var(--theme-accent-strong);
+  border-color: var(--theme-accent);
+}
+
+.material-progress-body {
+  container: material-progress / inline-size;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--ui-space-8) var(--ui-space-7);
+  background-color: color-mix(in srgb, var(--theme-surface-muted) 40%, var(--theme-surface-raised));
+  background-image: radial-gradient(
+    circle, color-mix(in srgb, var(--theme-line-strong) 52%, transparent) 1px, transparent 1.2px
+  );
+  background-size: 1.25rem 1.25rem;
+}
+
+.material-progress-feedback {
+  margin: 0 0 var(--ui-space-4);
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+}
+
+.material-progress-feedback[data-step-failure] {
+  color: var(--theme-danger);
+}
+
+.material-progress-map {
+  position: relative;
+  isolation: isolate;
+}
+
+.material-progress-trail {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.material-progress-trail path {
+  fill: none;
+  stroke: var(--theme-line-strong);
+  stroke-width: 2px;
+  stroke-dasharray: 3 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.material-progress-trail path[data-trail-state="completed"] {
+  stroke: var(--theme-success);
+}
+
+.material-progress-trail path[data-trail-state="running"] {
+  stroke: var(--theme-accent);
+  stroke-width: 2.5px;
+}
+
+.material-progress-route {
+  --marker-size: 2.25rem;
+
+  position: relative;
+  display: flex;
+  flex-flow: row-reverse wrap;
+  align-items: center;
+  gap: clamp(1.65rem, 4.4dvh, 2.6rem) var(--ui-space-7);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.material-progress-route > li {
+  --step-line: var(--theme-line-strong);
+  --step-ink: var(--theme-ink-muted);
+  --step-surface: var(--theme-surface-muted);
+
+  display: flex;
+  flex: 0 0 100%;
+  min-inline-size: 0;
+  align-items: center;
+}
+
+.material-progress-route > li:nth-child(3n + 2):not([data-route-turn]) {
+  margin-block-start: var(--ui-space-2);
+}
+
+@container material-progress (min-width: 25rem) {
+  .material-progress-route > li[data-route-turn] {
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+  }
+}
+
+.material-progress-route > li[data-step-state="completed"] {
+  --step-line: var(--theme-success);
+  --step-ink: var(--theme-success);
+  --step-surface: var(--theme-success-soft);
+}
+
+.material-progress-route > li:is([data-step-state="running"], [data-step-state="review"], [data-step-state="retrying"]) {
+  --step-line: var(--theme-accent);
+  --step-ink: var(--theme-accent-strong);
+  --step-surface: var(--theme-accent-soft);
+}
+
+.material-progress-route > li:is([data-step-state="failed"], [data-step-state="rejected"]) {
+  --step-line: var(--theme-danger);
+  --step-ink: var(--theme-danger);
+  --step-surface: var(--theme-danger-soft);
+}
+
+.material-progress-node {
+  position: relative;
+  left: var(--station-position);
+  translate: calc(-1 * var(--station-position)) 0;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  inline-size: max-content;
+  max-inline-size: min(100%, 18rem);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-block-size: var(--ui-control-prominent);
+  padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-2) var(--ui-space-2);
+  border: 1px solid var(--theme-line);
+  border-radius: 1.5rem;
+  color: var(--theme-ink);
+  background: var(--theme-surface-raised);
+  box-shadow: var(--theme-shadow-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+:is([data-step-state="failed"], [data-step-state="rejected"]) > .material-progress-node {
+  border-color: color-mix(in srgb, var(--step-line) 48%, var(--theme-line));
+}
+
+.material-progress-node:hover,
+.material-progress-node:focus-visible,
+.material-progress-node[aria-current="step"] {
+  border-color: var(--step-line);
+}
+
+.material-progress-node[aria-current="step"] {
+  background: color-mix(in srgb, var(--step-surface) 74%, var(--theme-surface-raised));
+}
+
+.material-progress-node[aria-current="step"]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -5px;
+  border: 2px solid var(--step-line);
+  border-radius: inherit;
+  opacity: 0.34;
+  pointer-events: none;
+  content: "";
+}
+
+.material-progress-marker {
+  position: relative;
+  display: grid;
+  inline-size: var(--marker-size);
+  block-size: var(--marker-size);
+  place-items: center;
+  border-radius: 50%;
+  color: var(--step-ink);
+  background: var(--step-surface);
+}
+
+.material-progress-node[aria-current="step"] .material-progress-marker::after {
+  position: absolute;
+  inset: -2px;
+  border: 1.5px solid transparent;
+  border-block-start-color: var(--step-line);
+  border-inline-end-color: var(--step-line);
+  border-radius: 50%;
+  pointer-events: none;
+  content: "";
+}
+
+.material-progress-step-copy {
+  display: grid;
+  gap: 1px;
+}
+
+.material-progress-step-label {
+  font-size: var(--ui-font-control);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.material-progress-step-status {
+  color: var(--step-ink);
+  font-size: var(--ui-font-label);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .material-progress-drawer[data-ui-anchor="modal"] {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .material-progress-header,
+  .material-progress-body {
+    padding-inline: var(--ui-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .material-progress-motion-control {
+    display: inline-grid;
+  }
+
+  :root:not([data-motion="reduced"]) .material-progress-trigger[data-running="true"] .material-progress-trigger-icon {
+    animation: material-progress-spin 950ms linear infinite;
+  }
+
+  :root:not([data-motion="reduced"]) .material-progress-drawer:not([data-motion-paused])
+    .material-progress-node[aria-current="step"]::before {
+    animation: material-progress-ripple 1.65s ease-out infinite;
+  }
+
+  :root:not([data-motion="reduced"]) .material-progress-drawer:not([data-motion-paused])
+    .material-progress-node[aria-current="step"] .material-progress-marker::after {
+    animation: material-progress-spin 1.85s linear infinite;
+  }
+
+  :root:not([data-motion="reduced"]) .material-progress-drawer:not([data-motion-paused])
+    .material-progress-trail path[data-trail-state="running"] {
+    animation: material-progress-flow 850ms linear infinite;
+  }
+}
+
+@keyframes material-progress-spin {
+  to { rotate: 1turn; }
+}
+
+@keyframes material-progress-ripple {
+  from { scale: 1; opacity: 0.58; }
+  80%, to { scale: 1.095 1.24; opacity: 0; }
+}
+
+@keyframes material-progress-flow {
+  to { stroke-dashoffset: -9px; }
+}

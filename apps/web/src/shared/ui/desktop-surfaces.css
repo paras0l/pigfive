@@ -903,59 +903,60 @@
   white-space: nowrap;
 }
 
-.asset-organizer-notice {
-  margin: -16px 0 20px;
-  color: #51645a;
-  font-size: 13px;
-  text-align: right;
-}
-
 .asset-organizer-guide {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px;
   margin: -10px 0 22px;
   padding: 16px 18px;
-  border: 1px solid #cbdcd1;
-  border-radius: 14px;
-  color: #344b3e;
-  background: #f1f7f3;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-card-radius);
+  color: var(--theme-ink);
+  background: var(--theme-surface-soft);
+  overflow-wrap: anywhere;
 }
 
-.asset-organizer-guide > div {
+.asset-organizer-heading {
   display: flex;
   align-items: flex-start;
   gap: 10px;
 }
 
-.asset-organizer-guide svg {
+.asset-organizer-heading > svg {
   flex: 0 0 auto;
-  color: #397453;
+  color: var(--theme-accent-strong);
 }
 
-.asset-organizer-guide strong,
+.asset-organizer-steps {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
 .asset-organizer-guide p,
 .asset-organizer-guide ol {
   margin: 0;
 }
 
-.asset-organizer-guide > p,
+.asset-organizer-heading strong + p,
+.asset-organizer-steps > p,
 .asset-organizer-guide small {
-  color: #596a60;
+  color: var(--theme-ink-muted);
 }
 
 .asset-organizer-guide ol {
   display: grid;
   gap: 6px;
-  padding-left: 22px;
+  padding-inline-start: 22px;
 }
 
-.asset-organizer-guide kbd,
-.asset-organizer-guide code {
-  border: 1px solid #c6d1ca;
-  border-radius: 5px;
+.asset-organizer-guide :is(kbd, code) {
+  border: 1px solid var(--theme-line-strong);
+  border-radius: calc(var(--theme-control-radius) / 2);
   padding: 2px 5px;
-  color: #263d30;
-  background: #fff;
+  color: var(--theme-ink);
+  background: var(--theme-control-background);
   font: inherit;
   font-size: 0.92em;
 }
@@ -1013,22 +1014,11 @@
   line-height: 1.35;
 }
 
-.vault-setup-dialog::backdrop,
-.asset-comparison-dialog::backdrop {
-  background: rgb(25 35 29 / 42%);
-}
-
 .vault-setup-dialog {
   width: min(690px, calc(100% - 2rem));
   max-height: min(760px, calc(100dvh - 2rem));
   overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid #d2d8d1;
-  border-radius: 16px;
   padding: 0;
-  color: var(--color-ink);
-  background: #fbfaf6;
-  box-shadow: 0 22px 64px rgb(23 38 28 / 26%);
 }
 
 .vault-setup-dialog > header,
@@ -1041,31 +1031,15 @@
 }
 
 .vault-setup-dialog > header {
-  border-bottom: 1px solid #e0e3dd;
+  border-bottom: 1px solid var(--theme-line);
 }
 
 .vault-setup-dialog h2 {
   margin: 3px 0 0;
-  color: #263c30;
-  font-family: Georgia, "Times New Roman", serif;
+  color: inherit;
+  font-family: var(--theme-font-display);
   font-size: 25px;
   font-weight: 500;
-}
-
-.vault-setup-dialog > header button {
-  display: grid;
-  flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  color: #66716b;
-  background: transparent;
-}
-
-.vault-setup-dialog > header button:hover {
-  background: #edf0ea;
 }
 
 .vault-connection {
@@ -1074,17 +1048,16 @@
   flex-wrap: wrap;
   gap: 10px;
   margin: 18px 26px 0;
-  border: 1px solid #e2c899;
-  border-radius: 10px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-control-radius);
   padding: 12px 14px;
-  color: #845d20;
-  background: #fff8e9;
+  background: var(--theme-surface-soft);
 }
 
 .vault-connection.connected {
-  border-color: #bbd5c2;
-  color: #316349;
-  background: #eff8f1;
+  border-color: var(--theme-line-strong);
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
 }
 
 .vault-connection span {
@@ -1100,10 +1073,9 @@
 
 .vault-connection small {
   overflow: hidden;
-  color: inherit;
+  color: var(--theme-ink-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.8;
 }
 
 .vault-connection button {
@@ -1111,7 +1083,7 @@
   margin-left: auto;
   border: 0;
   padding: 5px 0;
-  color: inherit;
+  color: var(--theme-accent-strong);
   background: transparent;
   font-size: 0.8125rem;
   text-decoration: underline;
@@ -1138,29 +1110,49 @@
   height: 25px;
   place-items: center;
   border-radius: 50%;
-  color: #f8fbf7;
-  background: #4d7b61;
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
   font-size: 11px;
   font-weight: 700;
 }
 
-.vault-setup-steps strong {
-  color: #304337;
+.vault-setup-steps > li > div > strong {
   font-size: 13px;
+}
+
+.vault-setup-steps p,
+.vault-plugin-install-steps {
+  color: var(--theme-ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.65;
 }
 
 .vault-setup-steps p {
   margin: 5px 0 0;
-  color: #68736c;
-  font-size: 0.875rem;
-  line-height: 1.65;
+}
+
+.vault-plugin-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 10px;
+  text-decoration: none;
+}
+
+.vault-plugin-install-steps {
+  margin-block: 9px;
+  padding-inline-start: 1.25em;
+}
+
+.vault-setup-steps p + .quiet-button {
+  margin-block-start: 8px;
 }
 
 .vault-setup-steps code {
   border-radius: 3px;
   padding: 1px 4px;
-  color: #345e46;
-  background: #e8efe9;
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 0.93em;
 }
@@ -1168,11 +1160,11 @@
 .vault-setup-steps pre {
   overflow: auto;
   margin: 10px 0 8px;
-  border: 1px solid #dfe4dd;
-  border-radius: 8px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-control-radius);
   padding: 11px 12px;
-  color: #dfeeda;
-  background: #263d2f;
+  color: var(--theme-ink);
+  background: var(--theme-surface-soft);
   font-size: 0.8125rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -1197,18 +1189,18 @@
   display: grid;
   flex: 1 1 10rem;
   gap: 4px;
-  color: #66716a;
+  color: var(--theme-ink-muted);
   font-size: 0.875rem;
 }
 
 .vault-setup-fields input {
   min-width: 0;
   min-height: 40px;
-  border: 1px solid #d5dad3;
-  border-radius: 7px;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-control-radius);
   padding: 0 9px;
-  color: #35463a;
-  background: #fff;
+  color: var(--theme-ink);
+  background: var(--theme-control-background);
   font: inherit;
 }
 
@@ -1223,9 +1215,9 @@
 
 .vault-setup-dialog > footer {
   justify-content: flex-start;
-  border-top: 1px solid #e0e3dd;
-  color: #69736d;
-  background: #f3f5f0;
+  border-top: 1px solid var(--theme-line);
+  color: var(--theme-ink-muted);
+  background: var(--theme-surface-soft);
   font-size: 0.8125rem;
   line-height: 1.5;
 }
@@ -1564,7 +1556,7 @@
   place-items: center;
   border: 0;
   border-radius: 50%;
-  color: #707872;
+  color: var(--theme-ink-muted);
   background: transparent;
 }
 
@@ -1586,7 +1578,7 @@
 
 .asset-form-grid label > span,
 .asset-form-field > span {
-  color: #596a60;
+  color: var(--theme-ink-muted);
   font-size: 0.8125rem;
   font-weight: 700;
 }
@@ -1595,11 +1587,11 @@
   width: 100%;
   min-height: 40px;
   min-width: 0;
-  border: 1px solid #ccd4cf;
-  border-radius: 8px;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-control-radius);
   padding: 9px 10px;
-  color: #35453c;
-  background: #fff;
+  color: var(--theme-ink);
+  background: var(--theme-control-background);
   font-size: 0.875rem;
 }
 
@@ -1659,8 +1651,8 @@
 .asset-card header > span {
   border-radius: 99px;
   padding: 4px 8px;
-  color: #3d6751;
-  background: #e9f0eb;
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
   font-size: 9px;
   font-weight: 700;
 }
@@ -1738,13 +1730,14 @@
   gap: 5px;
   border: 0;
   padding: 5px 0;
-  color: #496253;
+  color: var(--theme-ink-muted);
   background: transparent;
   font-size: 0.8125rem;
 }
 
 .asset-card footer button {
   min-height: 36px;
+  color: var(--theme-accent-strong);
   text-align: start;
 }
 
@@ -1756,13 +1749,7 @@
   width: min(1080px, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid #d9ddd7;
-  border-radius: 18px;
   padding: 22px;
-  color: var(--color-ink);
-  background: #fbfcf8;
-  box-shadow: 0 24px 70px rgb(20 35 25 / 22%);
 }
 
 .asset-comparison-dialog > header {
@@ -1774,19 +1761,9 @@
 
 .asset-comparison-dialog > header h2 {
   margin: 3px 0 0;
-  color: #263c30;
+  font-family: var(--theme-font-display);
   font-size: 20px;
   overflow-wrap: anywhere;
-}
-
-.asset-comparison-dialog > header button {
-  flex: 0 0 auto;
-  min-width: 40px;
-  min-height: 40px;
-  border: 0;
-  padding: 6px;
-  color: #526259;
-  background: transparent;
 }
 
 .asset-comparison-summary {
@@ -1799,8 +1776,8 @@
 .asset-comparison-summary span {
   border-radius: 999px;
   padding: 6px 10px;
-  color: #3f5c4b;
-  background: #e8efe9;
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
   font-size: 11px;
 }
 
@@ -1812,21 +1789,21 @@
 
 .asset-comparison-columns article {
   min-width: 0;
-  border: 1px solid #dfe3dc;
-  border-radius: 12px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-card-radius);
   padding: 14px;
-  background: #fff;
+  background: var(--theme-surface-soft);
 }
 
 .asset-comparison-columns h3 {
   margin: 0 0 10px;
-  color: #476052;
+  color: var(--theme-ink-muted);
   font-size: 12px;
 }
 
 .asset-comparison-columns pre {
   margin: 0;
-  color: #28372f;
+  color: var(--theme-ink);
   font-family: inherit;
   font-size: 0.875rem;
   line-height: 1.75;
@@ -1838,12 +1815,8 @@
   display: grid;
   gap: 5px;
   margin-top: 14px;
-  color: #59665f;
+  color: var(--theme-ink-muted);
   font-size: 11px;
-}
-
-.asset-comparison-dialog > footer small {
-  color: var(--color-muted);
 }
 
 .asset-comparison-dialog > footer > button {
@@ -1906,7 +1879,7 @@
 
 .asset-empty h3 {
   margin: 16px 0 7px;
-  color: #35483e;
+  color: var(--theme-ink);
   font-size: 18px;
 }
 

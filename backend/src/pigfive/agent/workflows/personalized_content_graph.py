@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Hashable
-from typing import Any, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
@@ -60,6 +60,9 @@ ReviewDecider = Callable[
 ]
 ContentPublisher = Callable[["PersonalizedContentState", str], MaybeAwaitable[str]]
 FaultInjector = Callable[[str, str], None]
+StepObserver = Callable[[str, Literal["started", "finished", "reused"]], Awaitable[None]]
+
+PERSONALIZED_CONTENT_STEPS = ("article", "question", "language", "quality")
 
 
 class PersonalizedContentState(TypedDict, total=False):
@@ -81,6 +84,10 @@ class PersonalizedContentState(TypedDict, total=False):
     graph_version: str
 
 
+class _ContentNode(Protocol):
+    async def __call__(self, state: PersonalizedContentState) -> dict[str, Any]: ...
+
+
 def build_personalized_content_graph(
     *,
     article_generator: ArticleGenerator,
@@ -92,6 +99,7 @@ def build_personalized_content_graph(
     package_quality_validator: PackageQualityValidator | None = None,
     review_decider: ReviewDecider | None = None,
     fault_injector: FaultInjector | None = None,
+    observe_step: StepObserver | None = None,
     graph_version: str = GRAPH_VERSION,
     compatible_graph_versions: frozenset[str] = frozenset(),
 ) -> Any:
@@ -363,19 +371,38 @@ def build_personalized_content_graph(
             "graph_version": graph_version,
         }
 
+    def with_progress(name: str, node: _ContentNode) -> _ContentNode:
+        if observe_step is None:
+            return node
+        observe = observe_step
+
+        async def run(state: PersonalizedContentState) -> dict[str, Any]:
+            await observe(name, "started")
+            update = await node(state)
+            await observe(name, "finished" if update else "reused")
+            return update
+
+        return run
+
     graph = StateGraph(PersonalizedContentState)
-    graph.add_node("article", article_node)
-    graph.add_node("question", question_node)
-    if language_generator is not None:
-        graph.add_node("language", language_node)
-    graph.add_node("quality", quality_node)
-    graph.add_node("review", review_node)
-    graph.add_node("publish", publish_node)
-    graph.add_edge(START, "article")
-    graph.add_edge("article", "question")
-    graph.add_edge("question", "language" if language_generator is not None else "quality")
-    if language_generator is not None:
-        graph.add_edge("language", "quality")
+    nodes = {
+        "article": article_node,
+        "question": question_node,
+        "language": language_node,
+        "quality": quality_node,
+    }
+    sequence = (
+        step
+        for step in PERSONALIZED_CONTENT_STEPS
+        if step != "language" or language_generator is not None
+    )
+    previous = START
+    for step in sequence:
+        graph.add_node(step, with_progress(step, nodes[step]))
+        graph.add_edge(previous, step)
+        previous = step
+    graph.add_node("review", with_progress("review", review_node))
+    graph.add_node("publish", with_progress("publish", publish_node))
     graph.add_conditional_edges(
         "quality",
         quality_route,

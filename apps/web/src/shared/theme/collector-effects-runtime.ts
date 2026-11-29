@@ -379,7 +379,9 @@ export function mountCollectorEffects(options: CollectorEffectOptions): () => vo
   const scanHeadings = () => {
     scanFrame = 0;
     const connectedHeadings = new Set(
-      document.querySelectorAll<HTMLHeadingElement>('h1:not([data-particle-heading="off"])'),
+      document.querySelectorAll<HTMLHeadingElement>(
+        'h1:not([data-particle-heading="off"], [data-ui-anchor="modal"] h1)',
+      ),
     );
     scenes.slice().forEach((scene) => {
       if (!connectedHeadings.has(scene.heading) || !scene.canvas.isConnected) removeScene(scene);

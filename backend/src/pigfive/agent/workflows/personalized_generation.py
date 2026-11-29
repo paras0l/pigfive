@@ -14,6 +14,10 @@ from pigfive.agent.agents.grammar_curriculum import (
     generated_article_grammar_target,
 )
 from pigfive.agent.runtime.model_errors import ModelProviderRequestError
+from pigfive.agent.runtime.provider_admission import (
+    ProviderAdmissionRejected,
+    ProviderAdmissionUnavailable,
+)
 from pigfive.agent.workflows.personalized_article_repair import (
     apply_concession_repair,
     duplicate_concession_repair,
@@ -755,6 +759,32 @@ async def _release_model_invocation(invocation_key: str, request_hash: str) -> N
         )
 
 
+def _generation_failure_reason(exc: Exception, error_code: str) -> str:
+    if isinstance(exc, ModelProviderRequestError):
+        if exc.reason_code == "provider_transport_error" and isinstance(
+            exc.__cause__, httpx2.TimeoutException
+        ):
+            return "provider_timeout"
+        return exc.reason_code
+    if isinstance(exc, ProviderAdmissionRejected):
+        return exc.reason_code
+    if isinstance(exc, ProviderAdmissionUnavailable):
+        return "provider_admission_unavailable"
+    if isinstance(exc, httpx2.TimeoutException):
+        return "provider_timeout"
+    if isinstance(exc, httpx2.TransportError):
+        return "provider_transport_error"
+    if isinstance(exc, httpx2.HTTPStatusError):
+        if exc.response.status_code == 429:
+            return "provider_rate_limited"
+        return (
+            "provider_server_error"
+            if exc.response.status_code >= 500
+            else "provider_request_rejected"
+        )
+    return material_failure_code(error_code)
+
+
 async def _handle_langgraph_generation_failure(
     row: dict[str, Any],
     exc: Exception,
@@ -762,8 +792,12 @@ async def _handle_langgraph_generation_failure(
     failed_node: str | None,
 ) -> str:
     if isinstance(exc, MaterialSourcesChanged):
-        await requeue_after_source_change(row)
-        return "requested"
+        try:
+            await requeue_after_source_change(row)
+        except PermissionError as revalidation_error:
+            exc = revalidation_error
+        else:
+            return "requested"
     now = datetime.now(UTC)
     attempts = int(row["generation_attempt_count"])
     balance_failure = _model_balance_failure(exc)
@@ -813,13 +847,10 @@ async def _handle_langgraph_generation_failure(
             ),
             detail={
                 "error_code": error_code,
-                "reason_code": (
-                    exc.reason_code
-                    if isinstance(exc, ModelProviderRequestError)
-                    else material_failure_code(error_code)
-                ),
+                "reason_code": _generation_failure_reason(exc, error_code),
                 "diagnostic": str(exc)[:1000],
                 "runtime_kind": "langgraph",
+                "graph_thread_id": row.get("graph_thread_id"),
                 "failed_node": failed_node,
                 "recovery_mode": (
                     "human_checkpoint_resume" if terminal else "automatic_checkpoint_resume"

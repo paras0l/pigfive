@@ -550,6 +550,7 @@ async def _reject_reviewed_material(
                 "reviewer_id": reviewer_id,
                 "reason": reason,
                 "reason_code": issue_code or rejection_code,
+                "graph_thread_id": graph_thread_id,
                 "repair_attempts": repair_attempts,
                 "repair_history": repair_history or [],
                 "exhausted": repair_attempts >= 2,

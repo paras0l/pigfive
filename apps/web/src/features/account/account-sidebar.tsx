@@ -12,8 +12,10 @@ import {
   Sparkle,
   SignOut,
   UserCircle,
+  X,
 } from "@phosphor-icons/react";
 
+import { dismissModalFrom, openModalFrom } from "../../shared/ui/modal";
 import {
   AuthApiError,
   upgradeGuestAccount,
@@ -143,8 +145,9 @@ export function AccountSidebar({
         ref={themeArtbookTriggerRef}
         data-ui-anchor="theme-artbook-trigger"
         aria-label={`打开${activeThemeLabel}皮肤图鉴`}
+        aria-haspopup="dialog"
         title={navCollapsed ? "打开皮肤图鉴" : undefined}
-        onClick={onThemeArtbookOpen}
+        onClick={(event) => openModalFrom(event.currentTarget, onThemeArtbookOpen)}
       >
         <Sparkle size={18} weight="fill" />
         <span>皮肤图鉴</span>
@@ -197,6 +200,7 @@ function AccountIdentity({
   const [logoutPending, startLogout] = useTransition();
   const [bindingStatus, setBindingStatus] = useState("");
   const logoutRef = useRef<HTMLButtonElement>(null);
+  const upgradeRef = useRef<HTMLButtonElement>(null);
   const isGuest = identity.account_type === "guest";
   const accountLabel =
     identity.account_type === "guest"
@@ -227,8 +231,9 @@ function AccountIdentity({
         </span>
         {isGuest ? (
           <button
+            ref={upgradeRef}
             type="button"
-            onClick={() => setUpgradeOpen(true)}
+            onClick={(event) => openModalFrom(event.currentTarget, () => setUpgradeOpen(true))}
             aria-label="绑定邮箱"
             aria-haspopup="dialog"
             title="绑定邮箱"
@@ -241,7 +246,10 @@ function AccountIdentity({
         <button
           ref={logoutRef}
           type="button"
-          onClick={() => isGuest ? setGuestLogoutOpen(true) : logout()}
+          onClick={(event) => {
+            if (isGuest) openModalFrom(event.currentTarget, () => setGuestLogoutOpen(true));
+            else logout();
+          }}
           aria-label={logoutPending ? "正在退出登录" : "退出登录"}
           aria-haspopup={isGuest ? "dialog" : undefined}
           aria-busy={logoutPending}
@@ -269,20 +277,27 @@ function AccountIdentity({
             退出后，再次以游客身份进入会创建新账号。先绑定邮箱，下次就能继续当前学习进度。
           </p>
           <div className="guest-logout-actions">
-            <button type="button" className="quiet-button" data-dialog-initial-focus="" onClick={() => setGuestLogoutOpen(false)}>
+            <button
+              type="button"
+              className="quiet-button"
+              data-dialog-initial-focus=""
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
+            >
               继续学习
             </button>
             <button
               type="button"
               className="primary-button strong-action"
-              onClick={() => {
-                setGuestLogoutOpen(false);
+              onClick={(event) => dismissModalFrom(event.currentTarget, () => {
+                upgradeRef.current?.focus({ preventScroll: true });
                 setUpgradeOpen(true);
-              }}
+              })}
             >
               先绑定邮箱
             </button>
-            <button type="button" className="text-button" onClick={logout}>仍要退出</button>
+            <button type="button" className="text-button" onClick={(event) => dismissModalFrom(event.currentTarget, logout)}>
+              仍要退出
+            </button>
           </div>
         </AuthDialog>
       ) : null}
@@ -364,12 +379,12 @@ function GuestUpgradeDialog({
         <h2 id="guest-upgrade-title">绑定邮箱</h2>
         <button
           type="button"
-          className="experience-login-close"
+          data-ui-anchor="modal-close"
           aria-label="关闭邮箱绑定"
-          onClick={onClose}
+          onClick={(event) => dismissModalFrom(event.currentTarget)}
           disabled={isPending}
         >
-          ×
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
       <p id="guest-upgrade-description">绑定后可保留学习进度、获得更多智能辅助用量，并邀请其他人加入。</p>

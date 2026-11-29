@@ -403,8 +403,13 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
   };
 
   const onWorkspaceKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.nativeEvent.isComposing || isComposing) return;
     const target = event.target;
+    if (
+      event.nativeEvent.isComposing ||
+      isComposing ||
+      (target instanceof Element && target.closest("dialog[open]"))
+    ) return;
+
     const isTyping =
       target instanceof HTMLInputElement ||
       target instanceof HTMLTextAreaElement ||

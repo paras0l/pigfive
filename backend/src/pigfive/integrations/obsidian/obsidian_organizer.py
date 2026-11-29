@@ -19,18 +19,11 @@ from pigfive.agent.agents.obsidian_inbox_organizer import (
 )
 from pigfive.agent.workflows import GRAPH_VERSION, stable_thread_id
 from pigfive.integrations.models.model_adapters import inbox_classification_adapter
+from pigfive.integrations.obsidian.library_folders import TARGET_FOLDER_BY_KIND
 from pigfive.persistence import tables
 from pigfive.settings import get_settings
 
 _INBOX_PREFIX = "BinnAgentX/00-Inbox/"
-_TARGET_BY_KIND = {
-    "vocabulary": "BinnAgentX/01-Vocabulary",
-    "grammar": "BinnAgentX/02-Grammar",
-    "reading_skill": "BinnAgentX/03-Reading",
-    "exam_skill": "BinnAgentX/03-Reading",
-    "writing_expression": "BinnAgentX/04-Writing",
-    "writing_skill": "BinnAgentX/04-Writing",
-}
 
 
 async def enqueue_login_organization(
@@ -264,7 +257,7 @@ async def plan_pending_organization(
         {
             "action_id": sha256(f"{run['run_id']}:{row['context_id']}".encode()).hexdigest()[:24],
             "source_key": str(row["source_key"]),
-            "target_folder": _TARGET_BY_KIND[classifications[str(row["context_id"])]],
+            "target_folder": TARGET_FOLDER_BY_KIND[classifications[str(row["context_id"])]],
             "kind": classifications[str(row["context_id"])],
             "reason": "inbox_organizer_agent",
         }

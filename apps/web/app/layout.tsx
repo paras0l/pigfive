@@ -10,6 +10,7 @@ import "../src/shared/ui/learner-surfaces.css";
 import "../src/shared/ui/desktop-surfaces.css";
 import "../src/features/reading/reading-layout.css";
 import "../src/features/materials/training-queue.css";
+import "../src/features/materials/material-generation-progress.css";
 import "../src/features/reading/annotation-layout.css";
 import "../src/shared/ui/motion.css";
 import "../src/shared/ui/learning-skill-guide.css";

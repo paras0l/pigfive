@@ -1,6 +1,9 @@
 "use client";
 
+import { X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
+
+import { dismissModalFrom, openModalFrom } from "../../shared/ui/modal";
 
 import {
   AuthApiError,
@@ -198,7 +201,7 @@ export function EmailAccountLogin({
             type="button"
             className="text-button"
             aria-haspopup="dialog"
-            onClick={onExperienceOpen}
+            onClick={(event) => openModalFrom(event.currentTarget, onExperienceOpen)}
             disabled={alternativeBusy}
           >
             有体验码？直接体验
@@ -421,11 +424,11 @@ export function ExperienceCodeLogin({
         <h2 id="experience-login-title">使用体验码</h2>
         <button
           type="button"
-          className="experience-login-close"
+          data-ui-anchor="modal-close"
           aria-label="关闭体验码登录"
-          onClick={onClose}
+          onClick={(event) => dismissModalFrom(event.currentTarget)}
         >
-          ×
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
       <p id="experience-login-description">使用相同的体验码和用户名，可找回之前的体验进度。</p>

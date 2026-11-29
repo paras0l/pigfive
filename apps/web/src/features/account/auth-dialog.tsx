@@ -1,7 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+
+import { Modal } from "../../shared/ui/modal";
 
 export function AuthDialog({
   titleId,
@@ -16,29 +18,17 @@ export function AuthDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    dialog?.querySelector<HTMLElement>("[data-dialog-initial-focus], input")?.focus();
-    return () => dialog?.close();
-  }, []);
-
   return createPortal(
-    <dialog
-      ref={dialogRef}
+    <Modal
       className="experience-login-panel"
-      data-ui-anchor="modal"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!closingDisabled) onClose();
-      }}
+      initialFocus="[data-dialog-initial-focus], input"
+      dismissDisabled={closingDisabled}
+      onDismiss={onClose}
     >
       {children}
-    </dialog>,
+    </Modal>,
     document.body,
   );
 }

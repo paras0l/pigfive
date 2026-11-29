@@ -1500,19 +1500,7 @@
   max-height: calc(100dvh - 28px);
   margin: auto;
   overflow: auto;
-  overscroll-behavior: contain;
   padding: clamp(16px, 4vw, 26px);
-  border: 1px solid var(--theme-line-strong);
-  border-radius: var(--theme-modal-radius);
-  color: var(--theme-ink);
-  background: var(--theme-popover-background);
-  box-shadow: var(--theme-shadow-md);
-}
-
-.experience-login-panel::backdrop {
-  background: var(--theme-scrim);
-  overflow: hidden;
-  overscroll-behavior: contain;
 }
 
 .guest-logout-actions {
@@ -1580,17 +1568,6 @@
   border-color: var(--theme-focus);
   outline: 2px solid var(--theme-focus);
   outline-offset: 2px;
-}
-
-.experience-login-close {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  color: var(--theme-ink);
-  background: var(--theme-control-background);
-  font-size: 24px;
 }
 
 .account-logout-error {

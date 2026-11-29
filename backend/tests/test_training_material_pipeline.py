@@ -1,4 +1,5 @@
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from os import environ
 from typing import Any
@@ -12,9 +13,13 @@ from pigfive.agent.agents.grammar_curriculum import (
     build_objective_bundle,
     imported_article_target_plan,
 )
+from pigfive.agent.memory.agent_working_memory import working_memory
 from pigfive.agent.workflows import personalized_generation, personalized_graph
 from pigfive.agent.workflows.personalized_assessment_fallback import deterministic_assessment
-from pigfive.agent.workflows.personalized_generation import _validated_component_fallback
+from pigfive.agent.workflows.personalized_generation import (
+    _generation_failure_reason,
+    _validated_component_fallback,
+)
 from pigfive.agent.workflows.personalized_model_outputs import (
     BlindQuestionReviewsOutput,
     PersonalizedAssessmentOutput,
@@ -25,13 +30,21 @@ from pigfive.agent.workflows.personalized_model_outputs import (
 from pigfive.agent.workflows.personalized_package import build_article, build_imported_article
 from pigfive.entrypoints.api import apps
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
+from pigfive.materials import personalized_queue
 from pigfive.materials.content_quality import LearningObjectiveBundle
+from pigfive.materials.generation_progress import (
+    _project_progress,
+    load_material_generation_progress,
+)
+from pigfive.materials.personalized_operations import _insert_event, new_material_job
 from pigfive.materials.personalized_queue import process_personalized_material
 from pigfive.materials.personalized_reading_content import has_reviewed_reading_package
+from pigfive.materials.training_material_routes import _latest_generation_events, _material_view
 from pigfive.persistence import tables
 from pigfive.persistence.database import dispose_engine, get_engine
 from pigfive.settings import get_settings
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
 
 _IMPORTED_TITLE = "A Shared Garden"
 _QUOTED_KEYWORD = 'The editor circled the word "although" because it had been misspelled.'
@@ -284,6 +297,39 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
         return identity
 
     monkeypatch.setattr(apps, "resolve_request_identity", resolve_test_identity)
+    if not question_repair:
+        original_context_rows = personalized_queue.material_context_rows
+        fail_context_once = True
+
+        async def fail_selection_history(**_: Any) -> None:
+            raise RuntimeError("test selection history write failure")
+
+        async def prepare_context(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+            nonlocal fail_context_once
+            if fail_context_once:
+                fail_context_once = False
+                raise TimeoutError("temporary context preparation failure")
+            return await original_context_rows(*args, **kwargs)
+
+        monkeypatch.setattr(working_memory, "remember", fail_selection_history)
+        monkeypatch.setattr(personalized_queue, "material_context_rows", prepare_context)
+    original_generate_article = personalized_graph._cached_personalized_reading
+    article_started = asyncio.Event()
+    release_article = asyncio.Event()
+    retry_article = not question_repair
+
+    async def pause_article_generation(**kwargs: Any) -> PersonalizedReadingOutput:
+        nonlocal retry_article
+        article_started.set()
+        await release_article.wait()
+        if retry_article:
+            retry_article = False
+            raise TimeoutError("temporary article generation failure")
+        return await original_generate_article(**kwargs)
+
+    monkeypatch.setattr(
+        personalized_graph, "_cached_personalized_reading", pause_article_generation
+    )
     article = [
         "The town started a shared garden on an empty piece of public land.",
         "Although the soil was poor, volunteers improved it over several seasons.",
@@ -305,6 +351,16 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
             personalized_graph, "build_content_reviewer_adapter", lambda _: reviewer
         )
     jobs: list[str] = []
+
+    async def make_retry_due(material_id: str) -> None:
+        async with get_engine().begin() as connection:
+            material = tables.personalized_training_materials
+            await connection.execute(
+                material.update()
+                .where(material.c.material_id == material_id)
+                .values(next_generation_attempt_at=datetime.now(UTC))
+            )
+
     try:
         async with get_engine().begin() as connection:
             await ensure_identity_learner(connection, identity, datetime.now(UTC))
@@ -325,7 +381,56 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                 assert body["status"] == "requested"
                 assert body["source_context_count"] == 0
                 assert body["generation_elapsed_ms"] is None
-                processed = await process_personalized_material(body["material_id"])
+                progress_url = f"/v1/training-materials/{body['material_id']}/progress"
+                queued = await client.get(progress_url)
+                assert queued.status_code == 200, queued.text
+                assert queued.json()["steps"][0]["state"] == "waiting"
+                if body["source_kind"] == "agent_generated":
+                    if not question_repair:
+                        assert (
+                            await process_personalized_material(body["material_id"]) == "requested"
+                        )
+                        preparation = (await client.get(progress_url)).json()
+                        states = {step["id"]: step["state"] for step in preparation["steps"]}
+                        assert states["prepare"] == "retrying"
+                        assert states["article"] == "waiting"
+                        assert preparation["generation_issue"]["code"] == "operation_timeout"
+                        await make_retry_due(body["material_id"])
+                    generation = asyncio.create_task(
+                        process_personalized_material(body["material_id"])
+                    )
+                    try:
+                        await asyncio.wait_for(article_started.wait(), timeout=10)
+                        running = (await client.get(progress_url)).json()
+                        states = {step["id"]: step["state"] for step in running["steps"]}
+                        assert running["status"] == "generating"
+                        assert states["prepare"] == "completed"
+                        assert states["article"] == "running"
+                        assert states["question"] == "waiting"
+                    finally:
+                        release_article.set()
+                        processed = await generation
+                    if not question_repair:
+                        assert processed == "requested"
+                        retrying = (await client.get(progress_url)).json()
+                        states = {step["id"]: step["state"] for step in retrying["steps"]}
+                        assert states["article"] == "retrying"
+                        assert states["prepare"] == "completed"
+                        assert retrying["generation_issue"]["code"] == "operation_timeout"
+                        assert retrying["generation_issue"]["retry_at"] is not None
+                        queued_cards = (await client.get("/v1/training-materials")).json()
+                        retried_card = next(
+                            item
+                            for item in queued_cards
+                            if item["material_id"] == body["material_id"]
+                        )
+                        assert retried_card["failure_reason"] is None
+                        assert retried_card["generation_issue"] == retrying["generation_issue"]
+                        await make_retry_due(body["material_id"])
+                        processed = await process_personalized_material(body["material_id"])
+                else:
+                    assert queued.json()["steps"][2]["label"] == "整理导入原文"
+                    processed = await process_personalized_material(body["material_id"])
                 if processed != "ready":
                     async with get_engine().connect() as connection:
                         last_event = await connection.scalar(
@@ -338,6 +443,15 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                             .limit(1)
                         )
                     pytest.fail(f"{body['source_kind']} worker returned {processed}: {last_event}")
+                finished = (await client.get(progress_url)).json()
+                assert finished["status"] == "ready"
+                assert finished["generation_issue"] is None
+                assert all(step["state"] == "completed" for step in finished["steps"])
+                assert finished["steps"][-1]["id"] == "publish"
+                completed_ids = {step["id"] for step in finished["steps"]}
+                assert ("review" in completed_ids) == (
+                    question_repair and body["source_kind"] == "imported"
+                )
 
             listed = await client.get("/v1/training-materials")
             assert listed.status_code == 200
@@ -423,3 +537,311 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
             )
         await dispose_engine()
         get_settings.cache_clear()
+
+
+def _material_with_status(status: str, now: datetime) -> dict[str, Any]:
+    return new_material_job(
+        material_id="training_material_issue_test",
+        learner_id="test_learner",
+        title="Material issue test",
+        paragraphs=[],
+        focus_points=[],
+        goal="Reading practice",
+        origin="learner_generated",
+        now=now - timedelta(seconds=1),
+    ) | {
+        "status": status,
+        "claimed_by": None,
+        "next_generation_attempt_at": now + timedelta(seconds=30)
+        if status == "requested"
+        else None,
+        "generation_error_code": None,
+        "active_workflow_run_id": None,
+        "started_at": None,
+        "completed_at": None,
+        "updated_at": now,
+    }
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected_code", "expected_text"),
+    [
+        (
+            {"error_code": "LEARNER_MODEL_BALANCE_INSUFFICIENT"},
+            "learner_model_balance_insufficient",
+            "你的 AI 模型额度不足。",
+        ),
+        (
+            {"error_code": "MODEL_PROVIDER_BALANCE_INSUFFICIENT"},
+            "model_provider_balance_insufficient",
+            "AI 模型服务余额不足。",
+        ),
+        (
+            {"error_code": "WorkflowTokenBudgetExceededError:workflow_token_budget_exhausted"},
+            "workflow_token_budget_exhausted",
+            "单次任务的模型用量上限",
+        ),
+        (
+            {
+                "reason_code": "provider_timeout",
+                "error_code": (
+                    "ModelProviderRequestError:model_provider_request_failed:ollama:"
+                    "provider_transport_error"
+                ),
+            },
+            "provider_timeout",
+            "模型服务响应超时",
+        ),
+        ({"reason_code": "provider_rate_limited"}, "provider_rate_limited", "当前请求过多"),
+        ({"reason_code": "provider_cooldown_active"}, "provider_cooldown_active", "暂缓接收请求"),
+        ({"reason_code": "provider_server_error"}, "provider_unavailable", "当前无法处理请求"),
+        (
+            {"reason_code": "provider_transport_error"},
+            "provider_transport_error",
+            "连接 AI 模型服务时出错",
+        ),
+        ({"reason_code": "provider_request_rejected"}, "provider_request_rejected", "拒绝了请求"),
+        (
+            {"reason_code": "model_output_json_invalid"},
+            "model_response_invalid",
+            "数据格式不符合要求",
+        ),
+        (
+            {"reason_code": "model_response_content_missing"},
+            "model_response_content_missing",
+            "没有返回可用内容",
+        ),
+        (
+            {"error_code": "PermissionError:personalized_memory_authority_revalidation_failed"},
+            "personalized_memory_authority_revalidation_failed",
+            "所选笔记的授权已变更",
+        ),
+        (
+            {"error_code": "ValueError:imported_article_grammar_target_unavailable"},
+            "imported_article_grammar_target_unavailable",
+            "请换一篇文章",
+        ),
+        (
+            {"error_code": "ValueError:personalized_article_grammar_target_not_unique:target"},
+            "article_target_invalid",
+            "语法练习位置",
+        ),
+        (
+            {"error_code": "ValueError:personalized_question_contract_invalid"},
+            "content_validation_failed",
+            "结构或内容校验",
+        ),
+        (
+            {"error_code": "RuntimeError:private diagnostic text"},
+            "unknown",
+            "无法确认这次处理失败的具体原因",
+        ),
+    ],
+)
+def test_generation_failure_uses_the_same_safe_reason_on_card_and_progress(
+    detail: dict[str, str], expected_code: str, expected_text: str
+) -> None:
+    now = datetime.now(UTC)
+    material = _material_with_status("generation_failed", now)
+    event = {
+        "event_type": "generation_failed",
+        "detail": {**detail, "failed_node": "article", "diagnostic": "private diagnostic text"},
+        "occurred_at": now,
+    }
+    card = _material_view(
+        material, active_workflow_run_id=None, events={"generation_failed": event}
+    )
+    progress = _project_progress([material | event])
+    assert card.generation_issue == progress.generation_issue
+    assert card.generation_issue is not None
+    assert card.generation_issue.code == expected_code
+    assert card.generation_issue.retry_at is None
+    assert card.failure_reason is not None and expected_text in card.failure_reason
+    assert card.generation_elapsed_ms == 1000
+    failed = next(step for step in progress.steps if step.state == "failed")
+    assert failed.id == "article" and failed.detail == card.failure_reason
+    assert "private diagnostic text" not in card.model_dump_json() + progress.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("event_type", "detail", "expected_code", "step_id"),
+    [
+        (
+            "generation_retry_scheduled",
+            {"reason_code": "provider_timeout", "failed_node": "question"},
+            "provider_timeout",
+            "question",
+        ),
+        ("lease_recovered", {}, "generation_lease_expired", "queue"),
+        ("note_sources_updated", {}, "note_sources_updated", "queue"),
+        (
+            "semantic_review_rejected",
+            {"reason_code": "QUESTION_NOT_ANSWERABLE"},
+            "question_review_rejected",
+            "review",
+        ),
+    ],
+)
+def test_generation_feedback_matches_the_outcome(
+    event_type: str, detail: dict[str, str], expected_code: str, step_id: str
+) -> None:
+    now = datetime.now(UTC)
+    rejected = event_type == "semantic_review_rejected"
+    material = _material_with_status("rejected" if rejected else "requested", now)
+    event = {"event_type": event_type, "detail": detail, "occurred_at": now}
+    card = _material_view(material, active_workflow_run_id=None, events={event_type: event})
+    progress = _project_progress([material | event])
+    issue = card.generation_issue
+    assert issue is not None and issue == progress.generation_issue and issue.code == expected_code
+    assert issue.retry_at == material["next_generation_attempt_at"]
+    step = next(step for step in progress.steps if step.id == step_id)
+    assert step.state == ("rejected" if rejected else "retrying") and step.detail == issue.message
+    assert card.failure_reason == (issue.message if rejected else None)
+
+
+def test_old_failure_does_not_appear_on_a_new_attempt() -> None:
+    now = datetime.now(UTC)
+    material = _material_with_status("requested", now)
+    event = {
+        "event_type": "generation_retry_scheduled",
+        "detail": {"graph_thread_id": "older_attempt", "reason_code": "provider_timeout"},
+        "occurred_at": now,
+    }
+    card = _material_view(
+        material, active_workflow_run_id=None, events={event["event_type"]: event}
+    )
+    assert card.generation_issue is None
+    assert _project_progress([material | event]).generation_issue is None
+
+
+def test_card_and_progress_use_the_same_issue_if_events_share_a_timestamp() -> None:
+    now = datetime.now(UTC)
+    material = _material_with_status("requested", now)
+    retry = {
+        "event_id": 1,
+        "event_type": "generation_retry_scheduled",
+        "detail": {"reason_code": "provider_timeout"},
+        "occurred_at": now,
+    }
+    recovery = {
+        "event_id": 2,
+        "event_type": "lease_recovered",
+        "detail": {},
+        "occurred_at": now,
+    }
+    card = _material_view(
+        material,
+        active_workflow_run_id=None,
+        events={"generation_retry_scheduled": retry, "lease_recovered": recovery},
+    )
+    progress = _project_progress([material | retry, material | recovery])
+    assert card.generation_issue is not None and card.generation_issue == progress.generation_issue
+    assert card.generation_issue.code == "generation_lease_expired"
+
+
+def test_legacy_failure_uses_the_saved_reason_without_guessing_a_failed_step() -> None:
+    now = datetime.now(UTC)
+    material = _material_with_status("generation_failed", now) | {
+        "generation_error_code": "LEARNER_MODEL_BALANCE_INSUFFICIENT",
+    }
+    progress = _project_progress(
+        [
+            material
+            | {
+                "event_type": "generation_step",
+                "stage": "article",
+                "detail": {"phase": "started", "claim": "previous_claim"},
+                "occurred_at": now,
+            },
+        ]
+    )
+    card = _material_view(material, active_workflow_run_id=None)
+    assert card.generation_issue is not None and card.generation_issue == progress.generation_issue
+    assert card.generation_issue.code == "learner_model_balance_insufficient"
+    assert card.generation_elapsed_ms is None
+    assert next(step for step in progress.steps if step.id == "article").state == "interrupted"
+    assert next(step for step in progress.steps if step.state == "failed").id == "workflow"
+
+
+@pytest.mark.parametrize(
+    ("http_status", "expected"),
+    [
+        (429, "provider_rate_limited"),
+        (502, "provider_server_error"),
+        (401, "provider_request_rejected"),
+    ],
+)
+def test_review_provider_failures_record_a_stable_reason(http_status: int, expected: str) -> None:
+    request = httpx2.Request("POST", "http://test")
+    response = httpx2.Response(http_status, request=request)
+    error = httpx2.HTTPStatusError("upstream diagnostic", request=request, response=response)
+    assert _generation_failure_reason(error, "HTTPStatusError:upstream diagnostic") == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_failed_progress_recovers_the_latest_legacy_step() -> None:
+    database_url = environ.get("PIGFIVE_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PIGFIVE_TEST_DATABASE_URL is unset")
+    assert (make_url(database_url).database or "").endswith("_test")
+
+    unique = uuid4().hex
+    identity = LearnerIdentity(
+        learner_id=f"learner_material_test_{unique}",
+        nickname="Material test",
+        email=f"{unique}@pigfive.invalid",
+        invite_code=unique[:8],
+        account_type="registered",
+    )
+    now = datetime.now(UTC)
+    material_id = f"training_material_{unique}"
+    job = new_material_job(
+        material_id=material_id,
+        learner_id=identity.learner_id,
+        title="Material progress test",
+        paragraphs=[],
+        focus_points=[],
+        goal="Reading practice",
+        origin="learner_generated",
+        now=now - timedelta(minutes=1),
+    )
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            await ensure_identity_learner(connection, identity, now)
+            await connection.execute(
+                tables.personalized_training_materials.insert().values(
+                    {**job, "status": "generation_failed", "updated_at": now}
+                )
+            )
+            for detail, occurred_at in (
+                ({"failed_node": "review", "reason_code": "provider_timeout"}, now),
+                ({"failed_node": "question"}, now - timedelta(seconds=10)),
+                ({"failed_node": "article", "graph_thread_id": "earlier-run"}, now),
+            ):
+                await _insert_event(
+                    connection,
+                    material_id=material_id,
+                    event_type="generation_failed",
+                    stage="generation_failed",
+                    message="Material progress test",
+                    detail=detail,
+                    occurred_at=occurred_at,
+                )
+            progress = await load_material_generation_progress(
+                connection, learner_id=identity.learner_id, material_id=material_id
+            )
+            assert progress is not None
+            assert progress.status == "generation_failed"
+            assert [(step.id, step.state) for step in progress.steps] == [
+                ("queue", "completed"),
+                ("review", "failed"),
+            ]
+            assert progress.steps[-1].updated_at == now
+            events = await _latest_generation_events(connection, [material_id])
+            assert events[material_id]["generation_failed"]["detail"]["failed_node"] == "review"
+            assert progress.generation_issue is not None
+            assert progress.generation_issue.code == "provider_timeout"
+    finally:
+        await engine.dispose()

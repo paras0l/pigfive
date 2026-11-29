@@ -717,7 +717,7 @@ describe("learner home", () => {
     expect(screen.queryByRole("heading", { name: "阅读材料" })).not.toBeInTheDocument();
   });
 
-  it("queues the existing Inbox organizer flow from the asset page", async () => {
+  it("queues Inbox organization and lets the learner dismiss its instructions", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/session")) {
@@ -762,7 +762,8 @@ describe("learner home", () => {
 
     render(<LearnerHomePage />);
     fireEvent.click(await screen.findByRole("button", { name: "学习资产" }));
-    fireEvent.click(await screen.findByRole("button", { name: "整理 Obsidian 收件箱" }));
+    const organizeButton = await screen.findByRole("button", { name: "整理 Obsidian 收件箱" });
+    fireEvent.click(organizeButton);
 
     expect(await screen.findByText("整理任务已提交")).toBeVisible();
     expect(screen.getByText(/插件通常会在 60 秒内自动整理/)).toBeVisible();
@@ -772,6 +773,15 @@ describe("learner home", () => {
       "/api/learner/v1/assets/obsidian-organizer-runs",
       expect.objectContaining({ method: "POST" }),
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭收件箱整理提示" }));
+    expect(screen.queryByText("整理任务已提交")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sync approved learning context")).not.toBeInTheDocument();
+    expect(organizeButton).toHaveFocus();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/obsidian-organizer-runs"))).toHaveLength(1);
+
+    fireEvent.click(organizeButton);
+    expect(await screen.findByText("整理任务已提交")).toBeVisible();
   });
 
   it("opens a plugin-synced asset through its Obsidian URI without calling the bridge", async () => {
@@ -962,7 +972,7 @@ describe("learner home", () => {
     render(<LearnerHomePage />);
 
     expect(await screen.findByRole("heading", { name: "阅读材料" })).toBeVisible();
-    expect(screen.getByText("AI 生成原文与训练内容 · 3 段 · 参考 2 篇笔记 · 7/21")).toBeVisible();
+    expect(screen.getByText("AI 生成原文与训练内容 · 3 段 · 选取 2 条笔记内容 · 7/21")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "开始阅读" }));
     expect(await screen.findByText(/recent evidence supports shared spaces/)).toBeVisible();
     expect(
@@ -1031,7 +1041,11 @@ describe("learner home", () => {
     fireEvent.change(within(prompt).getByLabelText("练习目标（可选）"), { target: { value: "练习主旨判断" } });
     expect(submitted).not.toHaveBeenCalled();
     fireEvent.click(within(prompt).getByRole("button", { name: "去配置 Obsidian" }));
-    expect(screen.getByRole("dialog", { name: "连接你的知识库" })).toBeVisible();
+    const setup = screen.getByRole("dialog", { name: "连接你的知识库" });
+    const download = within(setup).getByRole("link", { name: "下载 Obsidian 插件（ZIP）" });
+    expect(download).toBeVisible();
+    expect(download).toHaveAttribute("href", "/downloads/pigfive-learning-sync.zip");
+    expect(download).toHaveAttribute("download");
     fireEvent.click(screen.getByRole("button", { name: "生成插件连接凭据" }));
     expect(
       await screen.findByText(/PigFive 地址: http:\/\/localhost:3000\/api\/learner/),

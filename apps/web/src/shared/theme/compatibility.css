@@ -14,7 +14,7 @@
 }
 
 [data-ui-anchor="auth-shell"]
-  :is(.login-card, .account-list button, .experience-login-panel, .invite-preview) {
+  :is(.login-card, .account-list button, .invite-preview) {
   border-color: var(--theme-line);
   color: var(--theme-ink);
   background: var(--theme-surface-raised);
@@ -168,7 +168,7 @@
   background: var(--theme-surface-raised);
 }
 
-[data-ui-anchor="app-shell"] :is(.shortcut-panel, .selection-toolbar, .early-end-confirmation) {
+[data-ui-anchor="app-shell"] :is(.shortcut-panel, .selection-toolbar) {
   border-color: var(--theme-line-strong);
   color: var(--theme-ink);
   background: var(--theme-popover-background);
@@ -187,17 +187,20 @@
   background: var(--theme-surface-soft);
 }
 
-[data-ui-anchor="app-shell"] :is(.primary-button, .secondary-button, .quiet-button) {
+:is([data-ui-anchor="app-shell"], [data-ui-anchor="modal"])
+  :is(.primary-button, .secondary-button, .quiet-button) {
   border-radius: var(--theme-control-radius);
 }
 
-[data-ui-anchor="app-shell"] :is(.secondary-button, .quiet-button) {
+:is([data-ui-anchor="app-shell"], [data-ui-anchor="modal"])
+  :is(.secondary-button, .quiet-button) {
   border-color: var(--theme-line-strong);
   color: var(--theme-ink);
   background: var(--theme-control-background);
 }
 
-[data-ui-anchor="app-shell"] :is(.secondary-button, .quiet-button):hover:not(:disabled) {
+:is([data-ui-anchor="app-shell"], [data-ui-anchor="modal"])
+  :is(.secondary-button, .quiet-button):hover:not(:disabled) {
   border-color: var(--theme-accent);
   color: var(--theme-accent-strong);
   background: var(--theme-control-hover);

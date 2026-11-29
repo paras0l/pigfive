@@ -8,6 +8,8 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pigfive.agent.memory.memory_text_analysis import READABLE_ANALYZER_VERSIONS
+from pigfive.integrations.obsidian.library_folders import library_asset_kind_sql
+from pigfive.integrations.obsidian.study_excerpts import study_excerpt
 from pigfive.persistence import tables
 
 
@@ -38,6 +40,7 @@ async def evidence_rows(
             supports.c.source_revision_id,
             sa.literal(None, type_=sa.String()).label("passage_asset_id"),
             sa.literal("reviewed").label("evidence_kind"),
+            sa.literal(None, type_=sa.String()).label("passage_heading"),
         )
         .select_from(
             versions.join(
@@ -61,6 +64,7 @@ async def evidence_rows(
         passages.c.source_revision_id,
         passages.c.asset_id,
         sa.literal("learner_note"),
+        passages.c.heading,
     ).where(passages.c.learner_id == learner_id)
     if not include_notes:
         passage = passage.where(sa.false())
@@ -95,7 +99,14 @@ async def evidence_rows(
         )
         passage = passage.add_columns(sa.null()).where(passages.c.passage_id.in_(pinned_ids))
     evidence = accepted.union_all(passage).subquery()
-    kind = sa.func.coalesce(evidence.c.kind, revisions.c.asset_kind)
+    note_kind = sa.case(
+        (
+            streams.c.provider == "obsidian_plugin",
+            library_asset_kind_sql(revisions.c.source_key, revisions.c.asset_kind),
+        ),
+        else_=revisions.c.asset_kind,
+    )
+    kind = sa.func.coalesce(evidence.c.kind, note_kind)
     asset_id = sa.func.coalesce(
         evidence.c.passage_asset_id,
         revisions.c.study_asset_id,
@@ -160,4 +171,12 @@ async def evidence_rows(
         }
         expanded = set(kinds).union(*(by_kind.get(k, ()) for k in kinds))
         sql = sql.where(kind.in_(expanded))
-    return (await connection.execute(sql)).mappings().all()
+    rows = (await connection.execute(sql)).mappings().all()
+    if pinned_ids is not None:
+        return rows
+    return [
+        row
+        for row in rows
+        if row["evidence_kind"] != "learner_note"
+        or study_excerpt(row["claim"], row["passage_heading"]) is not None
+    ]

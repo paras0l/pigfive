@@ -233,14 +233,14 @@
     box-shadow: none;
   }
 
-  .assets-shell :is(.asset-add-form header > button, .asset-card header > button, .vault-setup-dialog > header button) {
+  .assets-shell :is(.asset-add-form header > button, .asset-card header > button) {
     inline-size: var(--ui-control-compact);
     block-size: var(--ui-control-compact);
     border-radius: var(--theme-control-radius);
     color: var(--theme-ink-muted);
   }
 
-  .assets-shell :is(.asset-add-form header > button, .asset-card header > button, .vault-setup-dialog > header button):hover {
+  .assets-shell :is(.asset-add-form header > button, .asset-card header > button):hover {
     color: var(--theme-accent-strong);
     background: var(--theme-accent-soft);
   }
@@ -293,17 +293,12 @@
 
   .assets-shell .asset-card footer button {
     min-block-size: var(--ui-control-compact);
-    color: var(--theme-accent-strong);
     font-size: var(--ui-font-control);
   }
 
   .assets-shell .asset-card footer button:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
-  }
-
-  .assets-shell .asset-card footer > span {
-    color: var(--theme-ink-muted);
   }
 
   .assets-shell .asset-empty {
@@ -349,7 +344,7 @@
     scale: 0.98;
   }
 
-  :root:not([data-motion="reduced"]) .assets-shell :is(.asset-add-form, dialog[open]) {
+  :root:not([data-motion="reduced"]) .assets-shell .asset-add-form {
     animation: asset-action-reveal var(--ui-motion-reveal) var(--ui-motion-ease);
   }
 }
@@ -362,10 +357,138 @@
 }
 
 .asset-study-topics {
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 0.65rem;
+  padding: var(--ui-space-2);
+  border: 1px solid var(--theme-line);
+  border-radius: var(--radius-md);
+  background: var(--theme-surface-raised);
 }
-.asset-study-topics summary { cursor: pointer; font-weight: 600; }
-.asset-study-topics details { margin-block: 0.75rem; }
-.asset-study-topics blockquote { margin: 0.3rem 0 0.8rem; overflow-wrap: anywhere; }
+
+.asset-study-topics > summary,
+.asset-study-topic > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.asset-study-topics > summary::-webkit-details-marker,
+.asset-study-topic > summary::-webkit-details-marker {
+  display: none;
+}
+
+.asset-study-topics > summary::before,
+.asset-study-topic > summary::before {
+  content: "";
+  flex: none;
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  margin-inline-end: var(--ui-space-1);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+}
+
+.asset-study-topics[open] > summary::before,
+.asset-study-topic[open] > summary::before {
+  rotate: 45deg;
+}
+
+.asset-study-topics > summary:focus-visible,
+.asset-study-topic > summary:focus-visible {
+  outline: 2px solid var(--theme-accent-strong);
+  outline-offset: 1px;
+}
+
+.asset-study-topics > summary {
+  min-block-size: var(--ui-control-prominent);
+  font-size: var(--ui-font-section);
+  font-weight: 700;
+}
+
+.asset-study-topics > summary:hover,
+.asset-study-topic > summary:hover {
+  background: var(--theme-surface-soft);
+}
+
+.asset-study-topics-body {
+  margin: var(--ui-space-1) var(--ui-space-2) var(--ui-space-2) var(--ui-space-3);
+}
+
+.asset-study-topics-body > p {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+
+.asset-study-topic-list {
+  display: grid;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--ui-space-3);
+  border-inline-start: 1px solid var(--theme-line-strong);
+  list-style: none;
+}
+
+.asset-study-topic {
+  position: relative;
+}
+
+.asset-study-topic::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--ui-control-default) / 2);
+  inset-inline-end: 100%;
+  inline-size: var(--ui-space-3);
+  border-block-start: 1px solid var(--theme-line-strong);
+}
+
+.asset-study-topic > summary {
+  min-block-size: var(--ui-control-default);
+  font-size: var(--ui-font-control);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.asset-study-topic[open] > summary {
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
+}
+
+.asset-study-topic-content {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-4) var(--ui-space-7);
+  font-size: var(--ui-font-body);
+  overflow-wrap: anywhere;
+}
+
+.asset-study-topic-content :is(p, ul, ol) {
+  margin: 0;
+}
+
+.asset-study-topic-content :is(ul, ol) {
+  padding-inline-start: 1.25em;
+}
+
+.asset-study-topic-content a {
+  color: var(--theme-accent-strong);
+  text-underline-offset: 0.16em;
+}
+
+.asset-study-topic-content .asset-study-topic-label {
+  margin-block-end: var(--ui-space-2);
+  font-weight: 600;
+}
+
+.asset-study-topic-sources li + li {
+  margin-block-start: var(--ui-space-3);
+}
+
+.asset-study-topic-sources blockquote {
+  margin: var(--ui-space-1) 0 0;
+  padding-inline-start: var(--ui-space-2);
+  border-inline-start: 2px solid var(--theme-line-strong);
+}

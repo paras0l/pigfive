@@ -26,38 +26,48 @@ function TopicDetails({ page }: { page: TopicPage }) {
   const numbers = new Map(page.sources.map((source, index) => [source.ref, index + 1]));
 
   return (
-    <details>
+    <details className="asset-study-topic">
       <summary>{page.title}</summary>
-      {page.summary_kind === "updating" && <p role="status">专题正在更新，可先查看来源摘录。</p>}
-      {page.summary_kind === "synthesis" && (
-        <ul>
-          {page.points.map((point, index) => (
-            <li key={index}>
-              {point.text}{" "}
-              {point.refs.map((ref) => (
-                <a key={ref} href={`#${sourceId(ref)}`}>[来源 {numbers.get(ref)}] </a>
+      <div className="asset-study-topic-content">
+        {page.summary_kind === "updating" && (
+          <p role="status">专题正在更新，可先查看来源摘录。</p>
+        )}
+        {page.summary_kind === "synthesis" && (
+          <div>
+            <p className="asset-study-topic-label" id={`${id}-points`}>专题要点</p>
+            <ul aria-labelledby={`${id}-points`}>
+              {page.points.map((point, index) => (
+                <li key={index}>
+                  {point.text}{" "}
+                  {point.refs.map((ref) => (
+                    <a key={ref} href={`#${sourceId(ref)}`}>[来源 {numbers.get(ref)}] </a>
+                  ))}
+                </li>
               ))}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p>
-        {page.source_count > page.sources.length
-          ? `显示 ${page.sources.length} / ${page.source_count} 条摘录`
-          : "来源摘录"}
-      </p>
-      <ol>
-        {page.sources.map((source) => (
-          <li id={sourceId(source.ref)} key={source.ref}>
-            {source.uri?.startsWith("obsidian://open?") ? (
-              <a href={source.uri}>{source.title}</a>
-            ) : (
-              <strong>{source.title}</strong>
+            </ul>
+          </div>
+        )}
+        <div>
+          <p className="asset-study-topic-label" id={`${id}-sources`}>
+            来源摘录
+            {page.source_count > page.sources.length && (
+              <span>（{page.sources.length} / {page.source_count} 条）</span>
             )}
-            <blockquote>{source.quote}</blockquote>
-          </li>
-        ))}
-      </ol>
+          </p>
+          <ol aria-labelledby={`${id}-sources`} className="asset-study-topic-sources">
+            {page.sources.map((source) => (
+              <li id={sourceId(source.ref)} key={source.ref}>
+                {source.uri?.startsWith("obsidian://open?") ? (
+                  <a href={source.uri}>{source.title}</a>
+                ) : (
+                  <strong>{source.title}</strong>
+                )}
+                <blockquote>{source.quote}</blockquote>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
     </details>
   );
 }
@@ -111,17 +121,25 @@ export function StudyTopics() {
       }}
     >
       <summary>笔记专题</summary>
-      {failed && (
-        <p role="status">
-          专题暂时无法读取。{" "}
-          <button type="button" className="quiet-button" onClick={() => setRevision((value) => value + 1)}>
-            重试
-          </button>
-        </p>
-      )}
-      {!failed && pages === null && <p role="status">正在读取专题…</p>}
-      {pages?.length === 0 && <p>已授权笔记整理完成后，专题会出现在这里。</p>}
-      {pages?.map((page) => <TopicDetails key={page.topic_key} page={page} />)}
+      <div className="asset-study-topics-body">
+        {failed && (
+          <p role="status">
+            专题暂时无法读取。{" "}
+            <button type="button" className="quiet-button" onClick={() => setRevision((value) => value + 1)}>
+              重试
+            </button>
+          </p>
+        )}
+        {!failed && pages === null && <p role="status">正在读取专题…</p>}
+        {pages?.length === 0 && <p>暂无可摘录的笔记正文。</p>}
+        {pages && pages.length > 0 && (
+          <ul className="asset-study-topic-list" role="list" aria-label="专题分类">
+            {pages.map((page) => (
+              <li key={page.topic_key}><TopicDetails page={page} /></li>
+            ))}
+          </ul>
+        )}
+      </div>
     </details>
   );
 }

@@ -498,6 +498,7 @@ export interface PersonalizedTrainingMaterial {
     | "rejected"
     | "unverified_legacy";
   failure_reason: string | null;
+  generation_issue?: MaterialGenerationIssue | null;
   generation_elapsed_ms?: number | null;
   status:
     | "requested"
@@ -531,6 +532,36 @@ export interface ImportedTrainingArticleInput {
   title: string;
   content: string;
   goal: string;
+}
+
+export interface MaterialGenerationProgress {
+  status: PersonalizedTrainingMaterial["status"];
+  steps: MaterialProgressStep[];
+  generation_issue?: MaterialGenerationIssue | null;
+}
+
+export interface MaterialGenerationIssue {
+  code: string;
+  message: string;
+  retry_at: string | null;
+}
+
+export interface MaterialProgressStep {
+  id: string;
+  label: string;
+  state: "waiting" | "running" | "completed" | "retrying" | "review" | "failed" | "rejected" | "interrupted" | "skipped";
+  detail: string;
+  updated_at: string | null;
+}
+
+export function getMaterialGenerationProgress(
+  materialId: string,
+  signal: AbortSignal,
+): Promise<MaterialGenerationProgress> {
+  return request<MaterialGenerationProgress>(
+    `/v1/training-materials/${encodeURIComponent(materialId)}/progress`,
+    { signal },
+  );
 }
 
 export async function listTrainingMaterials(

@@ -78,10 +78,11 @@ function bindHintInteractions(control: HTMLElement, hint: HTMLElement, anchor: H
 
 type HintPlacement = "top" | "right";
 
-export function ControlHint({ id, htmlFor, placement = "top", children }: {
+export function ControlHint({ id, htmlFor, placement = "top", trigger = "interest", children }: {
   id: string;
   htmlFor: string;
   placement?: HintPlacement;
+  trigger?: "interest" | "click";
   children: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -96,9 +97,11 @@ export function ControlHint({ id, htmlFor, placement = "top", children }: {
     const name = `--control-hint-${id.replace(/[^\w-]/g, "-")}`;
     anchor.style.setProperty("anchor-name", name);
     hint.style.setProperty("position-anchor", name);
-    // Some browsers support popovers but interpret the newer hint type as manual.
-    if (hint.popover === "manual") hint.popover = "auto";
-    bindHintInteractions(control, hint, anchor, events.signal);
+    if (trigger === "interest") {
+      // Some browsers support popovers but interpret the newer hint type as manual.
+      if (hint.popover === "manual") hint.popover = "auto";
+      bindHintInteractions(control, hint, anchor, events.signal);
+    }
 
     if (!globalThis.CSS?.supports?.("position-area: top")) {
       const place = () => {
@@ -132,6 +135,11 @@ export function ControlHint({ id, htmlFor, placement = "top", children }: {
         place();
         window.addEventListener("resize", place, options);
         window.addEventListener("scroll", place, options);
+        if (trigger === "click" && typeof ResizeObserver !== "undefined") {
+          const resize = new ResizeObserver(place);
+          resize.observe(hint);
+          positioning.signal.addEventListener("abort", () => resize.disconnect(), { once: true });
+        }
       }, { signal: events.signal });
       events.signal.addEventListener("abort", () => positioning?.abort(), { once: true });
     }
@@ -139,9 +147,14 @@ export function ControlHint({ id, htmlFor, placement = "top", children }: {
       events.abort();
       anchor.style.removeProperty("anchor-name");
     };
-  }, [id, htmlFor, placement]);
+  }, [id, htmlFor, placement, trigger]);
 
-  return <span ref={ref} className="control-hint" popover="hint" role="tooltip" id={id} data-placement={placement}>{children}</span>;
+  return (
+    <span ref={ref} className="control-hint" popover={trigger === "click" ? "auto" : "hint"}
+      role={trigger === "click" ? "status" : "tooltip"} id={id} data-placement={placement}>
+      {children}
+    </span>
+  );
 }
 
 export function HintButton({ hint, hintPlacement, id, children, "aria-describedby": describedBy, ...props }:

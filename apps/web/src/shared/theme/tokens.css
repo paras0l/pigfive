@@ -38,7 +38,7 @@
   --theme-control-background: #fff;
   --theme-control-hover: #f5f7f4;
   --theme-control-active: #e8eee9;
-  --theme-scrim: rgb(27 39 33 / 44%);
+  --theme-scrim: color-mix(in srgb, var(--theme-ink) 44%, transparent);
   --theme-popover-background: #fff;
   --theme-selection-background: #e5eee9;
   --theme-selection-ink: #24352c;
@@ -71,6 +71,7 @@
   --theme-font-accent: var(--theme-font-display);
   --theme-transition-fast: var(--primitive-duration-fast);
   --theme-transition-base: var(--primitive-duration-base);
+  --theme-modal-expand-duration: 280ms;
   --theme-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --theme-space-factor: 1;
   --theme-tier-rank: 1;

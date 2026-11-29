@@ -19,10 +19,14 @@ it("loads upon expansion and links the synthesized point to its source", async (
   render(<StudyTopics />);
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("笔记专题"));
-  fireEvent.click(await screen.findByText("让步从句"));
+  const categories = await screen.findByRole("list", { name: "专题分类" });
+  expect(categories).toHaveTextContent("让步从句");
+  fireEvent.click(screen.getByText("让步从句"));
   const cite = await screen.findByRole("link", { name: "[来源 1]" });
   const fragment = cite.getAttribute("href")!.slice(1);
-  expect(document.getElementById(fragment)).toHaveTextContent("Although it rained");
+  const sources = screen.getByRole("list", { name: "来源摘录" });
+  expect(sources).toContainElement(document.getElementById(fragment));
+  expect(sources).toHaveTextContent("Although it rained");
   expect(screen.getByRole("link", { name: "第二次订正" })).toHaveAttribute("href", uri);
 });
 
@@ -31,5 +35,5 @@ it("allows a failed read to retry and shows the empty state", async () => {
   render(<StudyTopics />);
   fireEvent.click(screen.getByText("笔记专题"));
   fireEvent.click(await screen.findByRole("button", { name: "重试" }));
-  expect(await screen.findByText("已授权笔记整理完成后，专题会出现在这里。")).toBeVisible();
+  expect(await screen.findByText("暂无可摘录的笔记正文。")).toBeVisible();
 });

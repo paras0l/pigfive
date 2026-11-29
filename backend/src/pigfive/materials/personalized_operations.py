@@ -259,6 +259,40 @@ async def _heartbeat_personalized_lease(*, material_id: str, claimed_by: str) ->
                 raise MaterialLeaseLostError(material_id)
 
 
+MATERIAL_GENERATION_STEP_EVENT = "generation_step"
+
+
+async def record_material_generation_step(
+    row: dict[str, Any], step: str, phase: Literal["started", "finished", "reused"]
+) -> None:
+    material = tables.personalized_training_materials.c
+    async with get_engine().begin() as connection:
+        material_id = await connection.scalar(
+            sa.select(material.material_id)
+            .where(
+                material.material_id == row["material_id"],
+                material.claimed_by == row["claimed_by"],
+                material.graph_thread_id == row["graph_thread_id"],
+            )
+            .with_for_update()
+        )
+        if material_id is None:
+            return  # The publish transaction also releases the claim.
+        await _insert_event(
+            connection,
+            material_id=material_id,
+            event_type=MATERIAL_GENERATION_STEP_EVENT,
+            stage=step,
+            attempt=int(row["generation_attempt_count"]),
+            message=f"{step}: {phase}",
+            detail={
+                "phase": phase,
+                "graph_thread_id": row["graph_thread_id"],
+                "claim": row["claimed_by"],
+            },
+        )
+
+
 async def _record_event(
     material_id: str,
     *,

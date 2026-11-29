@@ -15,7 +15,7 @@ import {
 
 import type { ActiveTaskWorkspaceModel } from "./active-task-workspace-controller";
 import { GrammarChallengePanel } from "./grammar-challenge-panel";
-import { WorkspaceModal } from "./workspace-modal";
+import { dismissModalFrom, Modal } from "../../shared/ui/modal";
 
 export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspaceModel }) {
   const {
@@ -271,7 +271,7 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
           className="early-end-trigger"
           type="button"
           onClick={(event) => {
-            event.currentTarget.focus();
+            event.currentTarget.focus({ preventScroll: true });
             openEarlyEndConfirmation();
           }}
           disabled={isPending}
@@ -282,14 +282,13 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
       </div>
 
       {showEarlyEndConfirm ? (
-        <WorkspaceModal
+        <Modal
           className="early-end-confirmation"
           role="alertdialog"
           aria-labelledby="early-end-title"
           aria-describedby="early-end-description"
-          data-ui-anchor="popover"
           onDismiss={() => setShowEarlyEndConfirm(false)}
-          onCancel={(event) => { if (isPending) event.preventDefault(); }}
+          dismissDisabled={isPending}
         >
           <h1 id="early-end-title">确定提前结束这一步吗？</h1>
           <p id="early-end-description">
@@ -300,21 +299,21 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
             <button
               type="button"
               className="quiet-button"
-              onClick={(event) => event.currentTarget.closest("dialog")?.close()}
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
               disabled={isPending}
             >
               继续本步
             </button>
             <button
               type="button"
-              className="secondary-button early-end-confirm-button"
+              className="secondary-button"
               onClick={confirmEarlyEnd}
               disabled={isPending}
             >
               {isPending ? "正在保留记录…" : "确认提前结束"}
             </button>
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
     </div>
   );

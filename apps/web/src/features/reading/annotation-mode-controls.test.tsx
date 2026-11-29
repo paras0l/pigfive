@@ -27,7 +27,7 @@ describe("AnnotationModeControls", () => {
     fireEvent.click(screen.getByRole("button", { name: "标注帮助中心" }));
 
     const dialog = screen.getByRole("dialog", { name: "怎样选择标注？" });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toHaveAttribute("open");
     expect(within(dialog).getAllByRole("article")).toHaveLength(7);
     expect(within(dialog).getByRole("heading", { name: "生词 / 短语" })).toBeVisible();
     expect(within(dialog).getByRole("heading", { name: "可迁移表达" })).toBeVisible();
@@ -37,7 +37,7 @@ describe("AnnotationModeControls", () => {
     expect(within(dialog).getAllByText("什么时候用")).toHaveLength(7);
     expect(within(dialog).getAllByText("例子")).toHaveLength(7);
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(onExit).not.toHaveBeenCalled();
   });

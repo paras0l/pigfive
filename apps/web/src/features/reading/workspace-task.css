@@ -4,16 +4,6 @@
   scroll-padding-top: 18px;
 }
 
-.workspace-modal:modal {
-  overscroll-behavior: contain;
-}
-
-.workspace-modal::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: color-mix(in srgb, var(--theme-ink) 34%, transparent);
-}
-
 .workspace-tabs {
   --tab-underline-inset: 6px;
   --tab-underline-size: 3px;
@@ -1529,10 +1519,6 @@
 .early-end-confirmation {
   width: min(440px, calc(100vw - 2rem));
   padding: 18px;
-  border: 1px solid var(--theme-danger);
-  border-radius: var(--theme-card-radius);
-  background: var(--theme-danger-soft);
-  box-shadow: inset 3px 0 0 var(--theme-danger);
 }
 
 .early-end-confirmation h1 {
@@ -1559,12 +1545,6 @@
   justify-content: flex-end;
   gap: 10px;
   margin-top: 14px;
-}
-
-.early-end-confirm-button {
-  border-color: var(--theme-danger);
-  color: var(--theme-danger);
-  background: var(--theme-danger-soft);
 }
 
 .progress-message {

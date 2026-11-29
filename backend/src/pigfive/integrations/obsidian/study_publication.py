@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any
@@ -10,14 +9,16 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.elements import ColumnElement
 
 from pigfive.agent.memory.memory_text_analysis import analyze_memory_text
+from pigfive.integrations.obsidian.library_folders import library_asset_kind, library_asset_kind_sql
+from pigfive.integrations.obsidian.study_excerpts import study_blocks
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.reading.grammar_ontology import load_grammar_catalog, resolve_construction_from_text
 
-_REVIEW_COMMENT = re.compile(r"<!--\s*SR:.*?-->", re.DOTALL | re.IGNORECASE)
-_KIND_TITLES = {
+KIND_TITLES = {
     "vocabulary": "词汇与搭配",
     "grammar": "语法",
     "reading_skill": "阅读技巧",
@@ -25,40 +26,6 @@ _KIND_TITLES = {
     "writing_expression": "写作表达",
     "writing_skill": "写作技巧",
 }
-
-
-def study_blocks(text: str) -> list[tuple[int, str, str]]:
-    """Exact source offsets in the authorized payload, including after ignored Markdown."""
-    masked = _REVIEW_COMMENT.sub(lambda m: "\x00" * len(m[0]), text)
-    result = []
-    heading = ""
-    in_frontmatter = masked.startswith("---\n") or masked.startswith("---\r\n")
-    fence = ""
-    offset = 0
-    for line in masked.splitlines(keepends=True):
-        start = offset
-        offset += len(line)
-        value = line.strip()
-        if in_frontmatter:
-            if start and value == "---":
-                in_frontmatter = False
-            continue
-        if value.startswith(("```", "~~~")):
-            delimiter = value[:3]
-            if not fence or delimiter == fence:
-                fence = "" if fence else delimiter
-            continue
-        if fence or not value:
-            continue
-        if value.startswith("#") and re.match(r"^#{1,6}\s", value):
-            heading = value.lstrip("# ").strip()[:180]
-            continue
-        for segment in re.finditer(r"[^\x00\r\n]+", line):
-            content = segment[0]
-            for part in re.finditer(r"\S(?:.{0,698}\S)?(?=\s|$)|\S{1,700}", content):
-                quote = part[0]
-                result.append((start + segment.start() + part.start(), heading, quote))
-    return result
 
 
 def study_topic(tags: list[str], kind: str, concept: str | None) -> tuple[str, str]:
@@ -74,17 +41,33 @@ def study_topic(tags: list[str], kind: str, concept: str | None) -> tuple[str, s
         return "tag-" + sha256(custom.casefold().encode()).hexdigest()[:32], custom[:240]
     if concept:
         return concept, load_grammar_catalog().by_id(concept).title_zh
-    return kind, _KIND_TITLES.get(kind, kind)
+    return kind, KIND_TITLES.get(kind, kind)
+
+
+def current_passage_topic_key() -> ColumnElement[str]:
+    passages, revisions = tables.note_study_passages, tables.memory_source_revisions
+    return sa.case(
+        (
+            passages.c.topic_key == revisions.c.asset_kind,
+            library_asset_kind_sql(revisions.c.source_key, revisions.c.asset_kind),
+        ),
+        else_=passages.c.topic_key,
+    )
 
 
 async def mark_topics_due(
-    connection: AsyncConnection, learner_id: str, topic_keys: set[str]
+    connection: AsyncConnection,
+    learner_id: str,
+    topic_keys: set[str],
+    *,
+    only_idle: bool = False,
 ) -> None:
     if not topic_keys:
         return
     now = datetime.now(UTC)
+    topics = tables.note_study_topics
     await connection.execute(
-        insert(tables.note_study_topics)
+        insert(topics)
         .values(
             [
                 {"learner_id": learner_id, "topic_key": key, "next_build_at": now}
@@ -94,6 +77,7 @@ async def mark_topics_due(
         .on_conflict_do_update(
             index_elements=["learner_id", "topic_key"],
             set_={"next_build_at": now, "lease_id": None},
+            where=topics.c.next_build_at.is_(None) if only_idle else None,
         )
     )
 
@@ -152,7 +136,7 @@ async def publish_next_revision(
         (
             await connection.execute(
                 sa.select(
-                    passages.c.topic_key,
+                    current_passage_topic_key(),
                     passages.c.topic_title,
                     passages.c.heading,
                     passages.c.quote,
@@ -182,9 +166,10 @@ async def publish_next_revision(
     asset = asset or row["stable_document_id"]
     records: list[dict[str, Any]] = []
     payload = row["study_body"] if row["study_body"] is not None else row["excerpt"]
+    kind = library_asset_kind(row["source_key"], row["asset_kind"])
     for start, heading, quote in study_blocks(payload):
         concept = resolve_construction_from_text(heading, row["title"], quote)
-        key, label = study_topic(list(row["tags"]), row["asset_kind"], concept)
+        key, label = study_topic(list(row["tags"]), kind, concept)
         analyzed = analyze_memory_text(
             " ".join((row["title"], heading, label, quote)), construction_id=concept
         )
@@ -233,7 +218,8 @@ async def refresh_stream_topics(
 ) -> None:
     revisions, passages = tables.memory_source_revisions, tables.note_study_passages
     keys = await connection.scalars(
-        sa.select(passages.c.topic_key)
+        sa.select(current_passage_topic_key())
+        .select_from(passages)
         .distinct()
         .join(revisions, revisions.c.source_revision_id == passages.c.source_revision_id)
         .where(revisions.c.learner_id == learner_id, revisions.c.source_stream_id.in_(streams))

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -18,6 +20,16 @@ from pigfive.agent.memory.agent_memory import obsidian_memory
 from pigfive.agent.memory.agent_working_memory import working_memory
 from pigfive.agent.workflows import stable_thread_id
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.materials.generation_failures import (
+    MaterialGenerationIssue,
+    current_material_issue_event,
+    current_material_issue_event_filter,
+    material_generation_issue,
+)
+from pigfive.materials.generation_progress import (
+    MaterialGenerationProgress,
+    load_material_generation_progress,
+)
 from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
 from pigfive.materials.personalized_operations import (
     material_memory_invocation_key,
@@ -32,6 +44,7 @@ from pigfive.reading.errors import DomainError
 from pigfive.reading.run_repository import latest_reading_run_id
 
 training_material_router = APIRouter(prefix="/v1/training-materials", tags=["training-materials"])
+_LOGGER = logging.getLogger(__name__)
 
 
 class PersonalizedTrainingMaterialView(BaseModel):
@@ -54,6 +67,7 @@ class PersonalizedTrainingMaterialView(BaseModel):
     status: str
     quality_status: str
     failure_reason: str | None
+    generation_issue: MaterialGenerationIssue | None = None
     generation_elapsed_ms: int | None = None
     started_at: datetime | None
     completed_at: datetime | None
@@ -118,10 +132,10 @@ class ImportedArticleRequest(BaseModel):
 
 
 def _material_view(
-    row: sa.RowMapping,
+    row: Mapping[str, Any],
     *,
     active_workflow_run_id: str | None,
-    events: dict[str, sa.RowMapping] | None = None,
+    events: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> PersonalizedTrainingMaterialView:
     owns_active_run = (
         active_workflow_run_id is not None
@@ -152,8 +166,16 @@ def _material_view(
         start_block_reason = "quality_review_required"
     elif not training_eligible:
         start_block_reason = "active_training"
-    failure_reason, generation_elapsed_ms = _generation_result_details(
-        material_status, submitted_at=row["created_at"], events=events or {}
+    result_events = events or {}
+    issue_event = current_material_issue_event(row, result_events.values())
+    issue = material_generation_issue(row, issue_event)
+    failed = issue is not None and issue.retry_at is None
+    finished_event = (
+        result_events.get("semantic_review_approved")
+        if material_ready
+        else issue_event
+        if failed
+        else None
     )
     return PersonalizedTrainingMaterialView(
         material_id=str(row["material_id"]),
@@ -167,8 +189,11 @@ def _material_view(
         start_block_reason=start_block_reason,
         status=material_status,
         quality_status=str(row["quality_status"]),
-        failure_reason=failure_reason,
-        generation_elapsed_ms=generation_elapsed_ms,
+        failure_reason=issue.message if issue is not None and failed else None,
+        generation_issue=issue,
+        generation_elapsed_ms=_generation_elapsed_ms(
+            row["created_at"], finished_event, result_events.get("manual_retry_requested")
+        ),
         started_at=row["started_at"],
         completed_at=row["completed_at"],
         created_at=row["created_at"],
@@ -176,38 +201,21 @@ def _material_view(
     )
 
 
-_GENERATION_RESULT_EVENTS = {
-    "ready": "semantic_review_approved",
-    "in_progress": "semantic_review_approved",
-    "completed": "semantic_review_approved",
-    "generation_failed": "generation_failed",
-    "rejected": "semantic_review_rejected",
-}
-
-
-def _generation_result_details(
-    status: str, *, submitted_at: datetime, events: dict[str, sa.RowMapping]
-) -> tuple[str | None, int | None]:
-    event_type = _GENERATION_RESULT_EVENTS.get(status)
-    result = events.get(event_type) if event_type is not None else None
-    if result is None:
-        return None, None
-    if (retry := events.get("manual_retry_requested")) is not None:
+def _generation_elapsed_ms(
+    submitted_at: datetime,
+    finished_event: Mapping[str, Any] | None,
+    retry: Mapping[str, Any] | None,
+) -> int | None:
+    if finished_event is None:
+        return None
+    if retry is not None:
         submitted_at = retry["occurred_at"]
-    finished_at = result["occurred_at"]
-    if finished_at < submitted_at:
-        return None, None
-    elapsed_ms = round((finished_at - submitted_at).total_seconds() * 1000)
-    if event_type == "semantic_review_approved":
-        return None, elapsed_ms
-    error_code = str(result["error_code"] or "")
-    if error_code.endswith("imported_article_grammar_target_unavailable"):
-        return "这篇文章里找不到能唯一定位的语法练习目标。请导入另一篇文章。", elapsed_ms
-    if error_code.endswith("personalized_memory_authority_revalidation_failed"):
-        return "所选笔记的授权已变更。请重新发起材料生成。", elapsed_ms
-    if event_type == "semantic_review_rejected":
-        return "这份材料未通过质量审核。材料未进入训练。你可以重新准备。", elapsed_ms
-    return "材料暂时未准备完成。你可以稍后重试。", elapsed_ms
+    finished_at = finished_event["occurred_at"]
+    return (
+        round((finished_at - submitted_at).total_seconds() * 1000)
+        if finished_at >= submitted_at
+        else None
+    )
 
 
 async def _latest_generation_events(
@@ -217,20 +225,27 @@ async def _latest_generation_events(
     """Collect persisted attempt endpoints for the learner's visible cards in one query."""
     if not material_ids:
         return {}
-    columns = tables.personalized_material_events.c
+    event = tables.personalized_material_events
+    material = tables.personalized_training_materials
+    columns = event.c
     events = (
         (
             await connection.execute(
                 sa.select(
+                    columns.event_id,
                     columns.material_id,
                     columns.event_type,
-                    columns.detail["error_code"].astext.label("error_code"),
+                    columns.detail,
                     columns.occurred_at,
                 )
+                .select_from(event.join(material, columns.material_id == material.c.material_id))
                 .where(
                     columns.material_id.in_(material_ids),
-                    columns.event_type.in_(
-                        {*_GENERATION_RESULT_EVENTS.values(), "manual_retry_requested"}
+                    sa.or_(
+                        columns.event_type.in_(
+                            ("semantic_review_approved", "manual_retry_requested")
+                        ),
+                        current_material_issue_event_filter(),
                     ),
                 )
                 .distinct(columns.material_id, columns.event_type)
@@ -283,6 +298,7 @@ async def list_training_materials(
         ),
     )
     async with get_engine().connect() as connection:
+        await connection.execution_options(isolation_level="REPEATABLE READ")
         active_workflow_run_id = await latest_reading_run_id(
             connection, identity.learner_id, completed=False
         )
@@ -320,6 +336,20 @@ async def list_training_materials(
         )
         for row in rows
     ]
+
+
+@training_material_router.get("/{material_id}/progress", response_model=MaterialGenerationProgress)
+async def get_material_generation_progress(
+    material_id: str, request: Request
+) -> MaterialGenerationProgress:
+    identity: LearnerIdentity = request.state.learner_identity
+    async with get_engine().connect() as connection:
+        progress = await load_material_generation_progress(
+            connection, learner_id=identity.learner_id, material_id=material_id
+        )
+    if progress is None:
+        raise HTTPException(status_code=404, detail="training_material_not_found")
+    return progress
 
 
 @training_material_router.api_route(
@@ -435,16 +465,20 @@ async def generate_personalized_training_material(
     remembered_ids = list(
         dict.fromkeys([memory.memory_id for memory in memories] + list(recent_ids))
     )
-    await working_memory.remember(
-        learner_id=identity.learner_id,
-        agent_name="personalized_reading.generate",
-        scope="material_generation",
-        payload={
-            "last_goal": generation.goal,
-            "recent_context_ids": remembered_ids[:18],
-            "last_material_id": material_id,
-        },
-    )
+    try:
+        await working_memory.remember(
+            learner_id=identity.learner_id,
+            agent_name="personalized_reading.generate",
+            scope="material_generation",
+            payload={
+                "last_goal": generation.goal,
+                "recent_context_ids": remembered_ids[:18],
+                "last_material_id": material_id,
+            },
+        )
+    except Exception:
+        # Preserve the successful response if saving the next request's selection history fails.
+        _LOGGER.warning("Could not remember the queued material selection", exc_info=True)
     return _material_view(
         row,
         active_workflow_run_id=active_workflow_run_id,

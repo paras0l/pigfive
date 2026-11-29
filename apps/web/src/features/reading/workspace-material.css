@@ -153,7 +153,6 @@
 }
 
 .component-role-picker,
-.component-conflict-dialog,
 .component-legend {
   width: min(100%, 880px);
   margin: 0.85rem auto;
@@ -174,8 +173,7 @@
   width: 100%;
 }
 
-.component-role-picker button,
-.component-conflict-dialog button {
+.component-role-picker button {
   padding: 0.45rem 0.7rem;
   border: 1px solid var(--theme-line);
   border-radius: 999px;
@@ -185,10 +183,7 @@
 
 .component-conflict-dialog {
   width: min(440px, calc(100vw - 2rem));
-  margin: auto;
-  color: var(--theme-ink);
-  border-color: color-mix(in srgb, var(--theme-warning, #b7791f) 55%, var(--theme-line));
-  box-shadow: var(--theme-shadow-lg);
+  padding: 1.15rem;
 }
 
 .component-conflict-dialog h1,
@@ -204,6 +199,7 @@
 .component-conflict-dialog > div {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.6rem;
 }
 
@@ -228,14 +224,9 @@
 
 .component-display-settings-dialog {
   width: min(680px, calc(100vw - 2rem));
-  max-height: min(760px, calc(100vh - 2rem));
+  max-height: min(760px, calc(100dvh - 2rem));
   padding: 1.15rem;
   overflow: auto;
-  border: 1px solid var(--theme-line-strong);
-  border-radius: var(--theme-card-radius);
-  color: var(--theme-ink);
-  background: var(--theme-popover-background);
-  box-shadow: var(--theme-shadow-lg);
 }
 
 .component-display-settings-dialog > header {

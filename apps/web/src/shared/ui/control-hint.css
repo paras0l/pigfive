@@ -5,7 +5,7 @@
   interest-delay-end: var(--interest-delay-end);
 }
 
-:root .control-hint[popover][role="tooltip"] {
+:root .control-hint[popover] {
   position: fixed;
   inset: auto;
   z-index: 100;
@@ -28,13 +28,13 @@
 }
 
 @supports (position-area: top) {
-  :root .control-hint[popover][role="tooltip"] {
+  :root .control-hint[popover] {
     position-area: top;
     position-try-fallbacks: flip-block, top span-right, top span-left, bottom span-right, bottom span-left;
     margin-block: 6px;
   }
 
-  :root .control-hint[popover][role="tooltip"][data-placement="right"] {
+  :root .control-hint[popover][data-placement="right"] {
     position-area: right;
     position-try-fallbacks: flip-inline, bottom span-right, bottom span-left, top span-right, top span-left;
     margin: 6px;

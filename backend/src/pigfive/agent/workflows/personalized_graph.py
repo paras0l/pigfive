@@ -1,6 +1,7 @@
 import asyncio
+import logging
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -71,6 +72,7 @@ from pigfive.materials.personalized_operations import (
     _graph_config,
     _record_event,
     check_material_sources,
+    record_material_generation_step,
     requeue_after_source_change,
     run_with_material_lease,
 )
@@ -88,6 +90,8 @@ from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.settings import get_settings
 
+_LOGGER = logging.getLogger(__name__)
+
 
 async def _generate_langgraph_with_claim(
     row: dict[str, Any],
@@ -97,33 +101,34 @@ async def _generate_langgraph_with_claim(
     adaptation_profile: dict[str, Any],
 ) -> str:
     material_id = str(row["material_id"])
-    if row.get("objective_bundle"):
-        objective = LearningObjectiveBundle.model_validate(row["objective_bundle"])
-    else:
-        if row.get("source_kind") == "imported":
-            target_plan, _, _, _ = imported_article_target_plan(
-                [str(value) for value in row["paragraphs"]]
-            )
-        else:
-            async with get_engine().connect() as connection:
-                target_plan = await plan_next_grammar_target(
-                    connection,
-                    learner_id=str(row["learner_id"]),
-                    goal=str(row["requested_goal"]),
-                    adaptation_level=str(adaptation_profile.get("overall_level", "developing")),
-                )
-        objective = build_objective_bundle(
-            material_id=material_id,
-            learner_id=str(row["learner_id"]),
-            source_asset_ids=[str(value["asset_id"]) for value in context_rows]
-            or [f"{material_id}_article"],
-            goal=str(row["requested_goal"]),
-            adaptation_profile=adaptation_profile,
-            plan=target_plan,
-        )
-    await _persist_objective(row, objective)
-    stage = "checkpoint"
+    stage = "prepare_objective"
     try:
+        if row.get("objective_bundle"):
+            objective = LearningObjectiveBundle.model_validate(row["objective_bundle"])
+        else:
+            if row.get("source_kind") == "imported":
+                target_plan, _, _, _ = imported_article_target_plan(
+                    [str(value) for value in row["paragraphs"]]
+                )
+            else:
+                async with get_engine().connect() as connection:
+                    target_plan = await plan_next_grammar_target(
+                        connection,
+                        learner_id=str(row["learner_id"]),
+                        goal=str(row["requested_goal"]),
+                        adaptation_level=str(adaptation_profile.get("overall_level", "developing")),
+                    )
+            objective = build_objective_bundle(
+                material_id=material_id,
+                learner_id=str(row["learner_id"]),
+                source_asset_ids=[str(value["asset_id"]) for value in context_rows]
+                or [f"{material_id}_article"],
+                goal=str(row["requested_goal"]),
+                adaptation_profile=adaptation_profile,
+                plan=target_plan,
+            )
+        await _persist_objective(row, objective)
+        stage = "checkpoint"
         database_url = get_settings().database_url.get_secret_value()
         async with open_postgres_checkpointer(database_url) as saver:
             graph = _build_personalized_material_graph(
@@ -147,6 +152,8 @@ async def _generate_langgraph_with_claim(
                         "recovery_mode": "checkpoint_resume",
                     },
                 )
+            await record_material_generation_step(row, "prepare", "finished")
+            stage = "graph_execution"
             try:
                 result = await graph.ainvoke(
                     (
@@ -163,14 +170,16 @@ async def _generate_langgraph_with_claim(
                 )
             except MaterialLeaseLostError:
                 raise
-            except Exception as exc:
-                failed_snapshot = await graph.aget_state(config)
-                failed_node = str(failed_snapshot.next[0]) if failed_snapshot.next else failed_node
-                return await _handle_langgraph_generation_failure(
-                    row,
-                    exc,
-                    failed_node=failed_node or "graph_execution",
-                )
+            except Exception:
+                try:
+                    failed_snapshot = await graph.aget_state(config)
+                    if len(failed_snapshot.next) == 1:
+                        stage = str(failed_snapshot.next[0])
+                except Exception:
+                    _LOGGER.warning(
+                        "Could not read the material's failed checkpoint", exc_info=True
+                    )
+                raise
         workflow_status = str(result.get("workflow_status", ""))
         if workflow_status == "completed":
             return "ready"
@@ -459,6 +468,9 @@ def _build_personalized_material_graph(
     ) -> dict[str, Any]:
         return decide_personalized_review(state, reports)
 
+    async def observe_step(step: str, phase: Literal["started", "finished", "reused"]) -> None:
+        await record_material_generation_step(row, step, phase)
+
     return build_personalized_content_graph(
         article_generator=generate_article,
         question_generator=generate_questions,
@@ -467,6 +479,7 @@ def _build_personalized_material_graph(
         package_quality_validator=validate_package,
         review_decider=decide_review,
         publisher=publish,
+        observe_step=observe_step,
         checkpointer=checkpointer,
         graph_version=str(row["graph_version"] or GRAPH_VERSION),
     )

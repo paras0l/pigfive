@@ -27,6 +27,7 @@ import {
   arrayStrings,
   inferKind,
   isAllowed,
+  pathMatchesScope,
   safeFilename,
   sha256,
   splitScope,
@@ -144,9 +145,10 @@ export default class PigfiveLearningSyncPlugin extends Plugin {
         const includeStudyBody = frontmatter.binnagent_study_full === true;
         if (includeStudyBody && [...content].length > 50_000)
           throw new Error(`专题笔记超过 50,000 字符，请拆分：${file.path}`);
+        const parentPath = file.path.slice(0, file.path.lastIndexOf("/") + 1);
         const scopePrefix =
-          folders.find((folder) => file.path.startsWith(folder)) ??
-          `${file.path.slice(0, file.path.lastIndexOf("/") + 1)}`;
+          folders.find((folder) => pathMatchesScope(file.path, folder)) ??
+          (parentPath || file.path);
         return {
           source_key: file.path,
           document_id: documentId,

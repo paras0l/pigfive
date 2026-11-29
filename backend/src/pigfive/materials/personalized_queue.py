@@ -23,6 +23,7 @@ from pigfive.materials.personalized_operations import (
     material_context_rows,
     material_memory_invocation_key,
     new_material_job,
+    record_material_generation_step,
     run_with_material_lease,
 )
 from pigfive.persistence import tables
@@ -435,8 +436,8 @@ def _deepseek_weekday_peak(now: datetime) -> bool:
 
 
 async def _generate_with_claim(row: dict[str, Any]) -> str:
-    stage = "prepare_context"
     try:
+        await record_material_generation_step(row, "prepare", "started")
         async with get_engine().begin() as connection:
             context_rows = await material_context_rows(connection, row, record_injection=True)
             learner_id = str(row["learner_id"])
@@ -444,13 +445,14 @@ async def _generate_with_claim(row: dict[str, Any]) -> str:
             adaptation_profile["recent_material_feedback"] = await recent_material_feedback_context(
                 connection, learner_id
             )
-        stage = "prepare_objective"
-        with model_input_guard(lambda: check_material_sources(row)):
-            return await _generate_langgraph_with_claim(
-                row,
-                contexts=tuple(context_rows),
-                context_rows=context_rows,
-                adaptation_profile=adaptation_profile,
-            )
-    except (PermissionError, ValueError) as exc:
-        return await _handle_langgraph_generation_failure(row, exc, failed_node=stage)
+    except MaterialLeaseLostError:
+        raise
+    except Exception as exc:
+        return await _handle_langgraph_generation_failure(row, exc, failed_node="prepare_context")
+    with model_input_guard(lambda: check_material_sources(row)):
+        return await _generate_langgraph_with_claim(
+            row,
+            contexts=tuple(context_rows),
+            context_rows=context_rows,
+            adaptation_profile=adaptation_profile,
+        )

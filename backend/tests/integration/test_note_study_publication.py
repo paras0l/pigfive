@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx2
@@ -11,6 +12,7 @@ import pytest
 import pytest_asyncio
 import sqlalchemy as sa
 from pigfive.agent.memory.factual_memory_retrieval import load_and_revalidate_selection
+from pigfive.agent.memory.study_retrieval import evidence_rows
 from pigfive.agent.workflows import personalized_generation
 from pigfive.entrypoints.api import apps
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
@@ -161,6 +163,102 @@ async def flow(monkeypatch):
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+async def test_import_and_existing_topics_follow_the_managed_folder_and_keep_real_quotes(flow):
+    example = "She bought fresh vegetables."
+    template_line = "> [!binn-example] 我的例句"
+    body = f"# 句型笔记\n> {example}\n{template_line}\n"
+    entry = note("句型笔记", body)
+    entry.update(
+        source_key="BinnAgentX/02-Grammar/子目录/句型笔记.md", kind="reading_skill", tags=[]
+    )
+    await flow.sync([entry], 0)
+    asset = (await flow.client.get("/v1/assets")).json()[0]
+    assert asset["kind"] == "grammar"
+    await flow.publish()
+    p, a, t = (
+        tables.note_study_passages,
+        tables.learning_asset_index,
+        tables.note_study_topics,
+    )
+    old_template_id = f"old_template_{flow.owner}"
+    async with get_engine().begin() as conn:
+        current = (await conn.execute(sa.select(p).where(p.c.learner_id == flow.owner))).mappings()
+        passage = dict(current.one())
+        assert passage["topic_key"] == "grammar" and passage["quote"] == example
+
+        # Reproduce the metadata and quotes already stored by the earlier importer.
+        await conn.execute(
+            a.update()
+            .where(a.c.learner_id == flow.owner)
+            .values(
+                asset_kind="reading_skill", document_uri="obsidian://open?vault=Study&file=old.md"
+            )
+        )
+        await conn.execute(
+            p.update()
+            .where(p.c.learner_id == flow.owner)
+            .values(
+                topic_key="reading_skill",
+                topic_title="阅读技巧",
+                quote=f"> {example}",
+                start_offset=body.index(f"> {example}"),
+            )
+        )
+        await conn.execute(
+            p.insert().values(
+                {
+                    **passage,
+                    "passage_id": old_template_id,
+                    "topic_key": "reading_skill",
+                    "topic_title": "阅读技巧",
+                    "quote": template_line,
+                    "start_offset": body.index(template_line),
+                }
+            )
+        )
+        await conn.execute(t.delete().where(t.c.learner_id == flow.owner))
+        candidates = await evidence_rows(conn, flow.owner, kinds=frozenset({"grammar"}))
+        assert [row["memory_id"] for row in candidates] == [passage["passage_id"]]
+        pinned = await evidence_rows(conn, flow.owner, pinned_ids=[old_template_id])
+        assert [row["claim"] for row in pinned] == [template_line]
+
+    old_asset = (await flow.client.get("/v1/assets")).json()[0]
+    assert old_asset["kind"] == "grammar" and old_asset["asset_id"] == asset["asset_id"]
+    assert parse_qs(urlsplit(old_asset["document_uri"]).query)["file"] == [entry["source_key"]]
+    page = (await flow.client.get("/v1/assets/study-topics")).json()[0]
+    assert (page["topic_key"], page["title"], page["source_count"]) == ("grammar", "语法", 1)
+    source = page["sources"][0]
+    assert source["quote"] == example and source["start_offset"] == body.index(example)
+    assert await process_next_study_topic(learner_id=flow.owner)
+    page = (await flow.client.get("/v1/assets/study-topics")).json()[0]
+    assert page["summary_kind"] == "extractive"
+    assert (await flow.sync([entry], 1))["conflicts"] == []
+
+
+async def test_full_content_scope_must_match_a_directory_boundary(flow):
+    entry = note("scope", "Only the chosen path is in scope.")
+    entry["source_key"] = "Notes-backup/scope.md"
+    entry["authorized_content"] = {
+        "scope_prefix": "Notes",
+        "content": entry["study_body"],
+        "content_hash": entry["content_hash"],
+    }
+    response = await flow.client.post(
+        flow.url,
+        headers=flow.auth,
+        json={
+            "schema_version": "learning-context/v1",
+            "vault_name": "Study",
+            "entries": [entry],
+            "scope_version": 0,
+        },
+    )
+    assert response.status_code == 422
+    assert "authorized_content_scope_mismatch" in response.text
+    entry["source_key"] = "Notes/nested/scope.md"
+    assert (await flow.sync([entry], 0))["imported"] == 1
 
 
 async def test_sync_publication_pinned_worker_and_topic_withdrawal(flow):

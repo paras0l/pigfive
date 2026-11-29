@@ -1,6 +1,7 @@
 "use client";
 
 import { ControlHint, HintButton } from "../../shared/ui/control-hint";
+import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
 
 import {
   useDeferredValue,
@@ -9,7 +10,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import {
   ArrowsClockwise,
@@ -17,6 +17,7 @@ import {
   Books,
   CheckCircle,
   CloudArrowUp,
+  DownloadSimple,
   GearSix,
   LinkSimple,
   MagnifyingGlass,
@@ -222,59 +223,17 @@ function recreateObsidianAsset(asset: LearningAsset, vaultName: string): void {
   window.location.assign(obsidianCreateUri(asset, vaultName));
 }
 
-function AssetDialog({ className, titleId, onClose, children }: {
-  className: string;
-  titleId: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement;
-    dialog.showModal();
-    return () => {
-      dialog.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className={className}
-      aria-labelledby={titleId}
-      aria-modal="true"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left || event.clientX > bounds.right ||
-          event.clientY < bounds.top || event.clientY > bounds.bottom
-        ) onClose();
-      }}
-    >
-      {children}
-    </dialog>
-  );
-}
-
 function ObsidianSetupDialog({
   status,
   vaultName,
+  fromTrigger,
   onClose,
   onSaveVault,
   onRefresh,
 }: {
   status: KnowledgeVaultStatus | null;
   vaultName: string;
+  fromTrigger: boolean;
   onClose: () => void;
   onSaveVault: (vaultName: string) => void;
   onRefresh: () => Promise<boolean>;
@@ -324,14 +283,25 @@ function ObsidianSetupDialog({
     ? `PigFive 地址: ${pluginApiBaseUrl}\n连接 ID: ${pluginConnection.connection_id}\n同步密钥: ${pluginConnection.sync_secret}`
     : null;
   return (
-    <AssetDialog className="vault-setup-dialog" titleId="vault-setup-title" onClose={onClose}>
+    <Modal
+      className="vault-setup-dialog"
+      aria-labelledby="vault-setup-title"
+      fromTrigger={fromTrigger}
+      dismissOnBackdrop
+      onDismiss={onClose}
+    >
       <header>
         <div>
           <p className="step-label">本机 Obsidian</p>
           <h2 id="vault-setup-title">连接你的知识库</h2>
         </div>
-        <button type="button" aria-label="关闭 Obsidian 配置" onClick={onClose}>
-          <X size={18} />
+        <button
+          type="button"
+          data-ui-anchor="modal-close"
+          aria-label="关闭 Obsidian 配置"
+          onClick={(event) => dismissModalFrom(event.currentTarget)}
+        >
+          <X size={18} aria-hidden="true" />
         </button>
       </header>
 
@@ -352,7 +322,43 @@ function ObsidianSetupDialog({
 
       <ol className="vault-setup-steps">
         <li>
-          <span>1</span>
+          <span aria-hidden="true">1</span>
+          <div>
+            <strong>安装并连接同步插件（可选）</strong>
+            <p>适用于 Obsidian 桌面版 1.6.0 及以上。</p>
+            <a
+              className="primary-button strong-action vault-plugin-download"
+              href="/downloads/pigfive-learning-sync.zip"
+              download
+            >
+              <DownloadSimple size={16} aria-hidden="true" /> 下载 Obsidian 插件（ZIP）
+            </a>
+            <ol className="vault-plugin-install-steps">
+              <li>在目标 Vault 的「设置 → 第三方插件」中，按提示关闭受限模式。</li>
+              <li>
+                点击「已安装插件」旁的文件夹图标。解压 ZIP 后，将整个 <code>pigfive-learning-sync</code> 文件夹放进去。
+              </li>
+              <li>刷新插件列表并启用 <strong>pigfive Learning Sync</strong>。</li>
+            </ol>
+            <p>生成连接凭据后，在插件设置中逐项填写 PigFive 地址、连接 ID 和同步密钥。</p>
+            {credentials ? (
+              <>
+                <pre><code>{credentials}</code></pre>
+                <button type="button" className="quiet-button" onClick={async () => {
+                  const copied = await copyTextToClipboard(credentials);
+                  setConnectionFeedback(copied ? "已复制连接信息。" : "无法复制，请选中上方的连接信息，逐项填入插件设置。");
+                }}>复制连接信息</button>
+              </>
+            ) : (
+              <button type="button" className="quiet-button" aria-disabled={isCreatingConnection} onClick={() => void createPluginConnection()}>
+                {isCreatingConnection ? "正在生成连接凭据…" : "生成插件连接凭据"}
+              </button>
+            )}
+            <p role="status">{connectionFeedback}</p>
+          </div>
+        </li>
+        <li>
+          <span aria-hidden="true">2</span>
           <div>
             <strong>打开 Obsidian 桌面端</strong>
             <p>
@@ -362,7 +368,7 @@ function ObsidianSetupDialog({
           </div>
         </li>
         <li>
-          <span>2</span>
+          <span aria-hidden="true">3</span>
           <div>
             <strong>选择 Vault</strong>
             <p>
@@ -391,7 +397,7 @@ function ObsidianSetupDialog({
           </div>
         </li>
         <li>
-          <span>3</span>
+          <span aria-hidden="true">4</span>
           <div>
             <strong>确认并开始积累</strong>
             <p>
@@ -401,37 +407,13 @@ function ObsidianSetupDialog({
             </p>
           </div>
         </li>
-        <li>
-          <span>4</span>
-          <div>
-            <strong>安装并连接同步插件（可选）</strong>
-            <p>
-              在 Obsidian
-              中启用学习同步插件，然后生成一对仅用于该插件的连接凭据，粘贴到插件设置页。
-            </p>
-            {credentials ? (
-              <>
-                <pre><code>{credentials}</code></pre>
-                <button type="button" className="quiet-button" onClick={async () => {
-                  const copied = await copyTextToClipboard(credentials);
-                  setConnectionFeedback(copied ? "已复制连接信息。" : "无法复制，请选中上方的连接信息，逐项填入插件设置。");
-                }}>复制连接信息</button>
-              </>
-            ) : (
-              <button type="button" className="quiet-button" aria-disabled={isCreatingConnection} onClick={() => void createPluginConnection()}>
-                {isCreatingConnection ? "正在生成连接凭据…" : "生成插件连接凭据"}
-              </button>
-            )}
-            <p role="status">{connectionFeedback}</p>
-          </div>
-        </li>
       </ol>
 
       <footer>
         <CheckCircle size={17} />
         <span>选择 Vault 后即可从资产卡片打开笔记。连接插件后还可以同步学习上下文。</span>
       </footer>
-    </AssetDialog>
+    </Modal>
   );
 }
 
@@ -472,9 +454,10 @@ export function LearningAssetsPanel({
   const focusAddTitle = useRef(false);
   const libraryTitleRef = useRef<HTMLHeadingElement>(null);
   const [showVaultSetup, setShowVaultSetup] = useState(openVaultSetupInitially);
+  const vaultSetupTriggerRef = useRef<HTMLButtonElement>(null);
+  const organizerTriggerRef = useRef<HTMLButtonElement>(null);
   const [isOrganizingInbox, setIsOrganizingInbox] = useState(false);
-  const [organizerNotice, setOrganizerNotice] = useState<string | null>(null);
-  const [organizerQueued, setOrganizerQueued] = useState(false);
+  const [organizerResult, setOrganizerResult] = useState<"queued" | { error: string } | null>(null);
   const [comparisonAsset, setComparisonAsset] = useState<LearningAsset | null>(null);
   const [comparison, setComparison] = useState<AssetDenoiseComparison | null>(null);
   const [comparisonError, setComparisonError] = useState("");
@@ -580,18 +563,22 @@ export function LearningAssetsPanel({
   const organizeInbox = async () => {
     if (isOrganizingInbox || !canOrganizeInbox) return;
     setIsOrganizingInbox(true);
-    setOrganizerQueued(false);
-    setOrganizerNotice(null);
+    setOrganizerResult(null);
     try {
       await onOrganizeInbox();
-      setOrganizerQueued(true);
+      setOrganizerResult("queued");
     } catch (reason) {
-      setOrganizerNotice(
-        reason instanceof LearnerApiError ? reason.message : "暂时无法提交整理任务，请重试。",
-      );
+      setOrganizerResult({
+        error: reason instanceof LearnerApiError ? reason.message : "暂时无法提交整理任务，请重试。",
+      });
     } finally {
       setIsOrganizingInbox(false);
     }
+  };
+
+  const dismissOrganizerResult = () => {
+    setOrganizerResult(null);
+    (organizerTriggerRef.current ?? vaultSetupTriggerRef.current)?.focus({ preventScroll: true });
   };
 
   const openDenoiseComparison = async (asset: LearningAsset) => {
@@ -643,11 +630,18 @@ export function LearningAssetsPanel({
             >
               <CloudArrowUp size={16} /> {assetsPending ? "正在读取…" : "刷新资产与同步"}
             </button>
-            <button type="button" className="quiet-button" onClick={() => setShowVaultSetup(true)}>
+            <button
+              ref={vaultSetupTriggerRef}
+              type="button"
+              className="quiet-button"
+              aria-haspopup="dialog"
+              onClick={(event) => openModalFrom(event.currentTarget, () => setShowVaultSetup(true))}
+            >
               <GearSix size={16} /> 配置 Obsidian
             </button>
             {canOrganizeInbox ? (
               <button
+                ref={organizerTriggerRef}
                 type="button"
                 className="quiet-button"
                 aria-disabled={isOrganizingInbox}
@@ -660,31 +654,43 @@ export function LearningAssetsPanel({
           </div>
         </div>
       </header>
-      {organizerQueued ? (
-        <aside className="asset-organizer-guide" aria-live="polite">
-          <div>
-            <CheckCircle size={22} weight="fill" aria-hidden="true" />
-            <div>
-              <strong>整理任务已提交</strong>
-              <p>保持 Obsidian 打开，插件通常会在 60 秒内自动整理。</p>
-            </div>
+      <div className={organizerResult ? "asset-organizer-guide" : undefined}>
+        <div className="asset-organizer-heading" role="status">
+          {organizerResult === "queued" ? (
+            <>
+              <CheckCircle size={22} weight="fill" aria-hidden="true" />
+              <div>
+                <strong>整理任务已提交</strong>
+                <p>保持 Obsidian 打开，插件通常会在 60 秒内自动整理。</p>
+              </div>
+            </>
+          ) : organizerResult ? <p>{organizerResult.error}</p> : null}
+        </div>
+        {organizerResult ? (
+          <button
+            type="button"
+            data-ui-anchor="notice-close"
+            aria-label="关闭收件箱整理提示"
+            onClick={dismissOrganizerResult}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        ) : null}
+        {organizerResult === "queued" ? (
+          <div className="asset-organizer-steps">
+            <p>想立即完成：</p>
+            <ol>
+              <li>
+                在 Obsidian 中按 <kbd>⌘ P</kbd>（Windows/Linux 按 <kbd>Ctrl P</kbd>）。
+              </li>
+              <li>
+                搜索并运行 <code>Sync approved learning context</code>。
+              </li>
+            </ol>
+            <small>看到“整理 N 条 Inbox 笔记”即表示完成。</small>
           </div>
-          <p>想立即完成：</p>
-          <ol>
-            <li>
-              在 Obsidian 中按 <kbd>⌘ P</kbd>（Windows/Linux 按 <kbd>Ctrl P</kbd>）。
-            </li>
-            <li>
-              搜索并运行 <code>Sync approved learning context</code>。
-            </li>
-          </ol>
-          <small>看到“整理 N 条 Inbox 笔记”即表示完成。</small>
-        </aside>
-      ) : organizerNotice ? (
-        <p className="asset-organizer-notice" role="status">
-          {organizerNotice}
-        </p>
-      ) : null}
+        ) : null}
+      </div>
 
       <StudyTopics />
 
@@ -751,7 +757,8 @@ export function LearningAssetsPanel({
             <button
               type="button"
               className="asset-vault-status"
-              onClick={() => setShowVaultSetup(true)}
+              aria-haspopup="dialog"
+              onClick={(event) => openModalFrom(event.currentTarget, () => setShowVaultSetup(true))}
             >
               <LinkSimple size={16} />
               <span>
@@ -1013,7 +1020,8 @@ export function LearningAssetsPanel({
                     {["annotation", "intervention", "task"].includes(item.sourceType) ? (
                       <button
                         type="button"
-                        onClick={() => void openDenoiseComparison(item)}
+                        aria-haspopup="dialog"
+                        onClick={(event) => openModalFrom(event.currentTarget, () => void openDenoiseComparison(item))}
                       >
                         <ArrowsLeftRight size={15} /> 查看内容对照
                       </button>
@@ -1030,7 +1038,11 @@ export function LearningAssetsPanel({
                         <LinkSimple size={15} /> 在 Obsidian 中创建
                       </button>
                     ) : (
-                      <button type="button" onClick={() => setShowVaultSetup(true)}>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={(event) => openModalFrom(event.currentTarget, () => setShowVaultSetup(true))}
+                      >
                         <GearSix size={15} /> 选择 Obsidian Vault
                       </button>
                     )}
@@ -1075,6 +1087,7 @@ export function LearningAssetsPanel({
         <ObsidianSetupDialog
           status={vaultStatus}
           vaultName={effectiveVaultName}
+          fromTrigger={!openVaultSetupInitially}
           onClose={() => {
             setShowVaultSetup(false);
             onVaultSetupClose?.();
@@ -1084,7 +1097,12 @@ export function LearningAssetsPanel({
         />
       ) : null}
       {comparisonAsset ? (
-        <AssetDialog className="asset-comparison-dialog" titleId="asset-comparison-title" onClose={closeComparison}>
+        <Modal
+          className="asset-comparison-dialog"
+          aria-labelledby="asset-comparison-title"
+          dismissOnBackdrop
+          onDismiss={closeComparison}
+        >
           <header>
             <div>
               <p className="step-label">内容整理前后对照</p>
@@ -1092,10 +1110,11 @@ export function LearningAssetsPanel({
             </div>
             <button
               type="button"
+              data-ui-anchor="modal-close"
               aria-label="关闭内容对照"
-              onClick={closeComparison}
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
             >
-              <X size={18} />
+              <X size={18} aria-hidden="true" />
             </button>
           </header>
           {comparisonError ? (
@@ -1136,7 +1155,7 @@ export function LearningAssetsPanel({
               )}
             </>
           ) : null}
-        </AssetDialog>
+        </Modal>
       ) : null}
     </main>
   );

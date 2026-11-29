@@ -156,8 +156,14 @@ describe("TrainingTaskQueue", () => {
     );
   });
 
-  it("shows a learner-requested failure with safe copy and a retry action", () => {
+  it("shows a quality rejection with the same reason on the card and in progress", async () => {
     const onRetryMaterial = vi.fn();
+    const reason = "这份材料未通过质量审核。材料未进入训练。你可以重新准备。";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+      status: "rejected",
+      generation_issue: { code: "quality_review_rejected", message: reason, retry_at: null },
+      steps: [{ id: "review", label: "质量复核", state: "rejected", detail: reason }],
+    })));
     render(
       <TrainingQueueHarness
         {...baseProps}
@@ -166,12 +172,103 @@ describe("TrainingTaskQueue", () => {
       />,
     );
 
-    expect(
-      screen.getByText("这份材料未通过质量审核。材料未进入训练。你可以重新准备。"),
-    ).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "查看上次进度" });
+    expect(trigger).toHaveAttribute("data-running", "false");
+    fireEvent.click(trigger);
+    const drawer = within(screen.getByRole("dialog", { name: "材料处理进度" }));
+    expect(await drawer.findByRole("button", { name: /质量复核\s*未通过/ })).toBeVisible();
+    expect(drawer.getByRole("status")).toHaveTextContent(reason);
+    expect(drawer.queryByText("失败步骤")).not.toBeInTheDocument();
+    fireEvent.click(drawer.getByRole("button", { name: "关闭进度" }));
     expect(screen.queryByText(/candidate passage|ValueError/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "重新处理" }));
     expect(onRetryMaterial).toHaveBeenCalledWith(material);
+  });
+
+  it("opens the latest failed step and clears the retry card's queued feedback", async () => {
+    const issue = { code: "learner_model_balance_insufficient", message: "你的 AI 模型额度不足。", retry_at: null };
+    const failed: PersonalizedTrainingMaterial = {
+      ...material,
+      material_id: "failed_generation",
+      source_kind: "agent_generated",
+      request_origin: "learner_generated",
+      status: "generation_failed",
+      quality_status: "not_evaluated",
+      failure_reason: issue.message,
+      generation_issue: issue,
+    };
+    const queued = { ...failed, status: "requested" as const, failure_reason: null, generation_issue: null };
+    const actions = {
+      generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(),
+      feedback: { "retry:failed_generation": { status: "queued" as const, materialId: failed.material_id } },
+    };
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({
+      status: "generation_failed",
+      generation_issue: issue,
+      steps: [
+        { id: "article", label: "生成阅读正文", state: "completed", detail: "正文已准备好。" },
+        { id: "question", label: "生成阅读题", state: "failed", detail: issue.message },
+      ],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<TrainingQueueHarness {...baseProps} materials={[queued]} actions={actions} />);
+    expect(screen.getByText("已重新加入训练队列。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /查看这份材料/ })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender(<TrainingQueueHarness {...baseProps} materials={[failed]} actions={actions} />);
+    expect(screen.queryByText("已重新加入训练队列。")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新生成" })).toHaveAccessibleDescription(issue.message);
+    const trigger = screen.getByRole("button", { name: "查看上次进度" });
+    expect(trigger).toHaveAttribute("data-running", "false");
+    fireEvent.click(trigger);
+    const drawer = within(screen.getByRole("dialog", { name: "材料生成进度" }));
+    expect(await drawer.findByRole("button", { name: /生成阅读题\s*失败/ })).toBeVisible();
+    expect(drawer.getByText("失败步骤")).toHaveTextContent("失败步骤 生成阅读题");
+    expect(drawer.getByRole("status")).toHaveTextContent(issue.message);
+    expect(drawer.queryByRole("button", { name: "暂停路线动效" })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.lastCall?.[0]).toBe("/api/learner/v1/training-materials/failed_generation/progress");
+    fireEvent.click(drawer.getByRole("button", { name: "关闭进度" }));
+    expect(trigger).toHaveFocus();
+    expect(actions.retry).not.toHaveBeenCalled();
+  });
+
+  it("shows a scheduled retry and counts selected note contents on a pending card", async () => {
+    const issue = {
+      code: "provider_timeout",
+      message: "AI 模型服务响应超时。后台已安排自动重试。",
+      retry_at: "2026-08-05T08:07:27Z",
+    };
+    const queued: PersonalizedTrainingMaterial = {
+      ...material,
+      source_context_count: 6,
+      source_kind: "agent_generated",
+      request_origin: "learner_generated",
+      status: "requested",
+      quality_status: "not_evaluated",
+      failure_reason: null,
+      generation_issue: issue,
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+      status: "requested",
+      generation_issue: issue,
+      steps: [{ id: "article", label: "生成阅读正文", state: "retrying", detail: issue.message }],
+    })));
+    render(<TrainingQueueHarness
+      {...baseProps}
+      materials={[queued]}
+      actions={{ generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} }}
+    />);
+    expect(screen.getByText("等待自动重试")).toBeVisible();
+    expect(screen.getByText(/选取 6 条笔记内容/)).toBeVisible();
+    expect(screen.getByText(issue.message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "重新生成" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "查看生成进度" }));
+    const drawer = within(screen.getByRole("dialog", { name: "材料生成进度" }));
+    expect(await drawer.findByText(issue.message)).toBeVisible();
+    expect(drawer.getByRole("status")).toHaveTextContent("待重试步骤 生成阅读正文");
   });
 
   it("separates queue failures from an empty queue and retries reading", () => {
@@ -286,7 +383,7 @@ describe("TrainingTaskQueue", () => {
     const [other, exact] = screen.getAllByRole("article", { name: queued.title });
     if (!other || !exact) throw new Error("Expected two cards with the same title");
     expect(other.querySelector("[data-ai-skeleton]")).toBeNull();
-    expect(exact.querySelector("[data-ai-skeleton]")).toHaveAttribute("aria-hidden", "true");
+    expect(within(exact).getByRole("button", { name: "查看生成进度" })).toHaveAttribute("data-running", "false");
     const scroll = vi.fn();
     Object.defineProperty(exact, "scrollIntoView", { value: scroll });
     expect(exact).not.toHaveAttribute("data-feedback-highlight");
@@ -307,7 +404,7 @@ describe("TrainingTaskQueue", () => {
     );
     expect(exact).toHaveFocus();
     expect(within(exact).getByText("正在生成")).toHaveAttribute("aria-live", "polite");
-    expect(exact.querySelector("[data-ai-skeleton]")).toBeInTheDocument();
+    expect(within(exact).getByRole("button", { name: "查看生成进度" })).toHaveAttribute("data-running", "true");
     expect(within(exact).queryByText("准备耗时")).not.toBeInTheDocument();
     expect(scroll).toHaveBeenCalledOnce();
 
@@ -363,5 +460,82 @@ describe("TrainingTaskQueue", () => {
     });
     expect(fetchMock.mock.lastCall?.[0]).toContain(`?include_material_id=${materialId}`);
     expect(result.current.materials[0]?.status).toBe("generating");
+  });
+
+  it.each([
+    ["the connection was lost", () => Promise.reject(new TypeError("Connection lost"))],
+    ["the API proxy timed out", () => Promise.resolve(Response.json(
+      { code: "TEMPORARY_UNAVAILABLE", reason: "learner_api_unreachable" }, { status: 503 },
+    ))],
+  ])("refreshes the queue after submitting when %s", async (_scenario, submit) => {
+    const queued = { ...material, status: "requested", failure_reason: null };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json([]))
+      .mockImplementationOnce(submit)
+      .mockResolvedValueOnce(Response.json([queued]));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useTrainingMaterialQueue("learner"));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    await act(async () => {
+      await result.current.actions.importArticle({ title: queued.title, content: "Text", goal: "read" });
+    });
+    expect(result.current.actions.feedback.import).toEqual({
+      status: "failed",
+      message: "暂时无法确认任务是否已提交。请查看材料列表后再试。",
+    });
+    await waitFor(() => expect(result.current.materials).toEqual([queued]));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/imported"))).toHaveLength(1);
+  });
+
+  it("stops the affected progress button on a 404 and restores it after a successful retry", async () => {
+    const running: PersonalizedTrainingMaterial = {
+      ...material,
+      material_id: "running_article",
+      title: "Reading in Progress",
+      source_kind: "agent_generated",
+      request_origin: "learner_generated",
+      status: "generating",
+      quality_status: "not_evaluated",
+      failure_reason: null,
+      completed_at: null,
+    };
+    const other = { ...running, material_id: "another_article", title: "Another Reading" };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ detail: "Not Found" }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({
+        status: "generating",
+        steps: [{ id: "article", label: "生成阅读正文", state: "running", detail: "正在撰写正文。" }],
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <TrainingQueueHarness
+        {...baseProps}
+        materials={[running, other]}
+        actions={{ generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} }}
+      />,
+    );
+
+    const card = within(screen.getByRole("article", { name: running.title }));
+    const otherCard = within(screen.getByRole("article", { name: other.title }));
+    const trigger = card.getByRole("button", { name: "查看生成进度" });
+    expect(trigger).toHaveAttribute("data-running", "true");
+    trigger.focus();
+    fireEvent.click(trigger);
+    const drawer = within(screen.getByRole("dialog", { name: "材料生成进度" }));
+    expect(await drawer.findByText("这份材料的进度已不可用。")).toHaveAttribute("role", "status");
+    expect(trigger).toHaveAttribute("data-running", "false");
+    fireEvent.click(drawer.getByRole("button", { name: "关闭进度" }));
+
+    expect(card.getByRole("button", { name: "重试查看进度" })).toBe(trigger);
+    expect(trigger).toHaveFocus();
+    expect(otherCard.getByRole("button", { name: "查看生成进度" })).toHaveAttribute("data-running", "true");
+
+    fireEvent.click(trigger);
+    const reopened = within(screen.getByRole("dialog", { name: "材料生成进度" }));
+    expect(await reopened.findByRole("button", { name: /生成阅读正文/ })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(trigger).toHaveAttribute("data-running", "true");
+    fireEvent.click(reopened.getByRole("button", { name: "关闭进度" }));
+    expect(card.getByRole("button", { name: "查看生成进度" })).toBe(trigger);
   });
 });

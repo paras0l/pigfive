@@ -70,6 +70,8 @@
 }
 
 .learning-skill-drawer {
+  --modal-reveal-offset: 0.5rem 0;
+
   position: fixed;
   z-index: 89;
   top: 72px;
@@ -81,12 +83,6 @@
   padding: 0;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--theme-line-strong);
-  border-radius: 18px;
-  color: var(--theme-ink);
-  background: var(--theme-surface-raised);
-  box-shadow: 0 28px 80px color-mix(in srgb, var(--theme-ink) 22%, transparent);
-  animation: learning-skill-drawer-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .learning-skill-drawer[open] {
@@ -110,22 +106,6 @@
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.04em;
-}
-
-.learning-skill-drawer-header button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 0;
-  border-radius: 9px;
-  color: var(--theme-ink-muted);
-  background: transparent;
-}
-
-.learning-skill-drawer-header button:hover {
-  color: var(--theme-ink);
-  background: var(--theme-control-background);
 }
 
 .learning-skill-drawer-body {
@@ -348,13 +328,6 @@
   line-height: 1.55;
 }
 
-@keyframes learning-skill-drawer-in {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
 @keyframes learning-skill-loading {
   to {
     background-position: -220% 0;
@@ -362,7 +335,9 @@
 }
 
 @media (max-width: 760px) {
-  .learning-skill-drawer {
+  .learning-skill-drawer[data-ui-anchor="modal"] {
+    --modal-reveal-offset: 0 0.5rem;
+
     top: auto;
     right: 0;
     bottom: 0;
@@ -370,8 +345,7 @@
     width: 100%;
     max-height: min(78dvh, 680px);
     border-width: 1px 0 0;
-    border-radius: 20px 20px 0 0;
-    animation-name: learning-skill-sheet-in;
+    border-radius: var(--theme-modal-radius) var(--theme-modal-radius) 0 0;
   }
 
   .learning-skill-drawer-body {
@@ -379,15 +353,7 @@
   }
 }
 
-@keyframes learning-skill-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .learning-skill-drawer,
   .learning-skill-loading > span {
     animation: none;
   }

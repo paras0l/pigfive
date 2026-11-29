@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, Check, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowLeft, Check, SlidersHorizontal, X } from "@phosphor-icons/react";
 
 import {
   addComponentMark,
@@ -17,7 +17,7 @@ import {
   SENTENCE_COMPONENT_LABELS,
 } from "./intensive-reading";
 import { Select } from "../../shared/ui/select";
-import { WorkspaceModal } from "./workspace-modal";
+import { dismissModalFrom, Modal } from "../../shared/ui/modal";
 
 interface MarkDraft {
   start: number;
@@ -118,8 +118,9 @@ export function IntensiveComponentMarking({
         <button
           type="button"
           className="quiet-button component-display-settings-trigger"
+          aria-haspopup="dialog"
           onClick={(event) => {
-            event.currentTarget.focus();
+            event.currentTarget.focus({ preventScroll: true });
             setSettingsOpen(true);
           }}
         >
@@ -162,8 +163,9 @@ export function IntensiveComponentMarking({
             <button
               key={role}
               type="button"
+              aria-haspopup="dialog"
               onClick={(event) => {
-                event.currentTarget.focus();
+                event.currentTarget.focus({ preventScroll: true });
                 chooseRole(role);
               }}
             >
@@ -177,7 +179,7 @@ export function IntensiveComponentMarking({
       ) : null}
 
       {pendingReplacement ? (
-        <WorkspaceModal
+        <Modal
           className="component-conflict-dialog"
           role="alertdialog"
           aria-labelledby="component-overlap-title"
@@ -194,32 +196,36 @@ export function IntensiveComponentMarking({
             。
           </p>
           <div>
-            <button type="button" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+            <button
+              type="button"
+              className="quiet-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
+            >
               保留原标记
             </button>
             <button
               type="button"
-              onClick={(event) => {
+              className="secondary-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget, () => {
                 const result = addComponentMark(
                   session.sentence.textQuote,
                   session.marks,
                   pendingReplacement.next,
                 );
-                event.currentTarget.closest("dialog")?.close();
                 onMarksChange(result.marks);
                 setMarkDraft(null);
                 window.getSelection()?.removeAllRanges();
                 window.requestAnimationFrame(() => sentenceRef.current?.focus());
-              }}
+              })}
             >
               确认替换
             </button>
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
 
       {settingsOpen ? (
-        <WorkspaceModal
+        <Modal
           className="component-display-settings-dialog"
           aria-labelledby="component-display-settings-title"
           onDismiss={() => setSettingsOpen(false)}
@@ -231,11 +237,11 @@ export function IntensiveComponentMarking({
             </div>
             <button
               type="button"
-              className="icon-button"
+              data-ui-anchor="modal-close"
               aria-label="关闭标记显示设置"
-              onClick={(event) => event.currentTarget.closest("dialog")?.close()}
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
             >
-              ×
+              <X size={18} aria-hidden="true" />
             </button>
           </header>
           <p>每种非空样式只归属一个成分；占用冲突会在确认后替换。</p>
@@ -261,11 +267,11 @@ export function IntensiveComponentMarking({
               </div>
             ))}
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
 
       {pendingStyle ? (
-        <WorkspaceModal
+        <Modal
           className="component-conflict-dialog"
           role="alertdialog"
           aria-labelledby="component-style-conflict-title"
@@ -279,26 +285,30 @@ export function IntensiveComponentMarking({
             {SENTENCE_COMPONENT_LABELS[pendingStyle.owner]}将改为“不显示线型”。
           </p>
           <div>
-            <button type="button" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+            <button
+              type="button"
+              className="quiet-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
+            >
               取消
             </button>
             <button
               type="button"
-              onClick={(event) => {
-                event.currentTarget.closest("dialog")?.close();
+              className="secondary-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget, () => {
                 onStylesChange(
                   applyComponentStyle(session.styles, pendingStyle.role, pendingStyle.style),
                 );
-              }}
+              })}
             >
               <Check size={16} /> 确认替换
             </button>
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
 
       {resetConfirmationOpen ? (
-        <WorkspaceModal
+        <Modal
           className="component-conflict-dialog"
           role="alertdialog"
           aria-labelledby="component-reset-title"
@@ -308,21 +318,25 @@ export function IntensiveComponentMarking({
           <h1 id="component-reset-title">重新标记全部句子成分？</h1>
           <p id="component-reset-description">现有成分标记和旧分析会清除，已写的整句翻译会保留。</p>
           <div>
-            <button type="button" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+            <button
+              type="button"
+              className="quiet-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
+            >
               取消
             </button>
             <button
               type="button"
-              onClick={(event) => {
-                event.currentTarget.closest("dialog")?.close();
+              className="secondary-button"
+              onClick={(event) => dismissModalFrom(event.currentTarget, () => {
                 onMarksChange([]);
                 window.requestAnimationFrame(() => sentenceRef.current?.focus());
-              }}
+              })}
             >
               确认重新标记
             </button>
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
 
       {session.marks.length > 0 ? (
@@ -331,8 +345,9 @@ export function IntensiveComponentMarking({
             <strong>成分标记</strong>
             <button
               type="button"
+              aria-haspopup="dialog"
               onClick={(event) => {
-                event.currentTarget.focus();
+                event.currentTarget.focus({ preventScroll: true });
                 setResetConfirmationOpen(true);
               }}
             >

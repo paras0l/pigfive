@@ -51,6 +51,10 @@ export function uniqueStrings(values: string[]): string[] {
   return [...new Set(values.map((value) => value.replace(/^#/, "").trim()).filter(Boolean))];
 }
 
+export function pathMatchesScope(path: string, scope: string): boolean {
+  return path === scope || path.startsWith(`${scope}/`);
+}
+
 export function isAllowed(file: TFile, folders: string[], tags: string[], app: App): boolean {
   const cache = app.metadataCache.getFileCache(file);
   if (
@@ -62,9 +66,7 @@ export function isAllowed(file: TFile, folders: string[], tags: string[], app: A
     cache?.frontmatter?.binnagent_sync === false
   )
     return false;
-  const pathAllowed = folders.some(
-    (folder) => file.path === folder || file.path.startsWith(`${folder}/`),
-  );
+  const pathAllowed = folders.some((folder) => pathMatchesScope(file.path, folder));
   const fileTags = uniqueStrings([
     ...(cache?.tags ?? []).map((tag) => tag.tag),
     ...arrayStrings(cache?.frontmatter?.tags),
@@ -72,32 +74,23 @@ export function isAllowed(file: TFile, folders: string[], tags: string[], app: A
   return pathAllowed || tags.some((tag) => fileTags.includes(tag));
 }
 
+const LEARNING_KINDS: LearningKind[] = [
+  "vocabulary",
+  "grammar",
+  "writing_expression",
+  "reading_skill",
+  "exam_skill",
+  "writing_skill",
+];
+
+function normalizeKind(value: unknown): LearningKind | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase().replaceAll("-", "_");
+  return LEARNING_KINDS.find((kind) => kind === normalized);
+}
+
 export function inferKind(value: unknown, tags: string[]): LearningKind {
-  const candidate =
-    typeof value === "string"
-      ? value
-      : tags.find((tag) =>
-          [
-            "vocabulary",
-            "grammar",
-            "writing_expression",
-            "reading_skill",
-            "exam_skill",
-            "writing_skill",
-          ].includes(tag),
-        );
-  return (
-    [
-      "vocabulary",
-      "grammar",
-      "writing_expression",
-      "reading_skill",
-      "exam_skill",
-      "writing_skill",
-    ] as string[]
-  ).includes(candidate ?? "")
-    ? (candidate as LearningKind)
-    : "reading_skill";
+  return normalizeKind(value) ?? tags.map(normalizeKind).find(Boolean) ?? "reading_skill";
 }
 
 export function updateManagedDashboardLinks(markdown: string, sourcePath: string): string {

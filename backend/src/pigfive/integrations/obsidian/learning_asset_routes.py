@@ -38,6 +38,7 @@ from pigfive.integrations.obsidian.knowledge_vault import (
     KnowledgeVaultStatus,
     knowledge_vault_from_settings,
 )
+from pigfive.integrations.obsidian.library_folders import library_asset_kind
 from pigfive.integrations.obsidian.obsidian_organizer import (
     complete_organization,
     enqueue_manual_organization,
@@ -255,9 +256,12 @@ class ObsidianContextEntry(BaseModel):
         value: AuthorizedNoteContent | None,
         info: Any,
     ) -> AuthorizedNoteContent | None:
+        if value is None:
+            return None
         source_key = info.data.get("source_key")
-        if value is not None and (
-            not isinstance(source_key, str) or not source_key.startswith(value.scope_prefix)
+        scope_path = value.scope_prefix.rstrip("/")
+        if not isinstance(source_key, str) or not (
+            source_key == scope_path or source_key.startswith(f"{scope_path}/")
         ):
             raise ValueError("authorized_content_scope_mismatch")
         return value
@@ -321,9 +325,16 @@ class ObsidianAssetExportAck(BaseModel):
 
 
 def _asset_view(row: sa.RowMapping) -> LearningAssetView:
+    kind = str(row["asset_kind"])
+    uri = row["document_uri"]
+    if row["vault_provider"] == "obsidian_plugin":
+        source_path = row["relative_path"]
+        kind = library_asset_kind(source_path, kind)
+        if source_path and row["vault_id"]:
+            uri = _obsidian_uri(row["vault_id"], source_path)
     return LearningAssetView(
         asset_id=str(row["asset_id"]),
-        kind=str(row["asset_kind"]),
+        kind=kind,
         title=str(row["display_title"]),
         tags=list(row["tag_index"]),
         source_type=str(row["source_type"]),
@@ -336,7 +347,7 @@ def _asset_view(row: sa.RowMapping) -> LearningAssetView:
         starred=bool(row["starred"]),
         sync_status=str(row["sync_status"]),
         sync_error_code=row["sync_error_code"],
-        document_uri=row["document_uri"],
+        document_uri=uri,
         document_updated_at=row["document_updated_at"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -396,7 +407,7 @@ def _obsidian_uri(vault_name: str, source_key: str) -> str:
 @learning_asset_router.get("/study-topics", response_model=list[TopicPage])
 async def list_study_topics(request: Request) -> list[TopicPage]:
     identity: LearnerIdentity = request.state.learner_identity
-    async with get_engine().connect() as connection:
+    async with get_engine().begin() as connection:
         return await topic_pages(connection, identity.learner_id)
 
 
@@ -570,6 +581,7 @@ async def import_obsidian_context(
                 or hashlib.sha256(entry.excerpt.encode()).hexdigest()
             )
             asset_id = entry.asset_id or f"asset_obs_{context_id[:24]}"
+            asset_kind = library_asset_kind(entry.source_key, entry.kind)
             try:
                 observation = await observe_source_revision(
                     connection,
@@ -580,7 +592,7 @@ async def import_obsidian_context(
                     content_hash=content_hash,
                     source_key=entry.source_key,
                     title=entry.title,
-                    asset_kind=entry.kind,
+                    asset_kind=entry.kind,  # Preserve the client's observation for sync retries.
                     tags=entry.tags,
                     excerpt=entry.study_excerpt
                     if entry.study_excerpt is not None
@@ -612,7 +624,7 @@ async def import_obsidian_context(
                 "connection_id": connection_id,
                 "source_key": entry.source_key,
                 "title": entry.title,
-                "asset_kind": entry.kind,
+                "asset_kind": asset_kind,
                 "tags": entry.tags,
                 "excerpt": entry.excerpt,
                 "content_hash": content_hash,
@@ -701,7 +713,7 @@ async def import_obsidian_context(
                 observed_at=now,
             )
             asset_values: dict[str, Any] = {
-                "asset_kind": entry.kind,
+                "asset_kind": asset_kind,
                 "display_title": entry.title,
                 "tag_index": entry.tags,
                 "vault_provider": "obsidian_plugin",

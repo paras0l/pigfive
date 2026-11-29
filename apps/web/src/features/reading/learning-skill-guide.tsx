@@ -9,7 +9,7 @@ import {
   type LearningSkillDetail,
   type LearningSkillSummary,
 } from "../../shared/api/learning-skills-api";
-import { WorkspaceModal } from "./workspace-modal";
+import { dismissModalFrom, Modal } from "../../shared/ui/modal";
 
 function LearningSkillDetailSections({ detail }: { detail: LearningSkillDetail }) {
   return (
@@ -111,7 +111,7 @@ export function LearningSkillGuide({ taskId }: { taskId: string }) {
   }
 
   function openGuide() {
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({ preventScroll: true });
     setOpen(true);
     void loadDetail();
   }
@@ -123,6 +123,7 @@ export function LearningSkillGuide({ taskId }: { taskId: string }) {
         type="button"
         className="learning-skill-trigger"
         aria-expanded={open}
+        aria-haspopup="dialog"
         aria-controls="learning-skill-drawer"
         onClick={openGuide}
       >
@@ -137,7 +138,7 @@ export function LearningSkillGuide({ taskId }: { taskId: string }) {
       </button>
 
       {open ? (
-        <WorkspaceModal
+        <Modal
           id="learning-skill-drawer"
           className="learning-skill-drawer"
           aria-labelledby="learning-skill-title"
@@ -148,7 +149,11 @@ export function LearningSkillGuide({ taskId }: { taskId: string }) {
             <div>
               <p>本轮思考方法</p>
             </div>
-            <button type="button" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+            <button
+              type="button"
+              data-ui-anchor="modal-close"
+              onClick={(event) => dismissModalFrom(event.currentTarget)}
+            >
               <X size={18} aria-hidden="true" />
               <span className="sr-only">关闭思考方法</span>
             </button>
@@ -185,7 +190,7 @@ export function LearningSkillGuide({ taskId }: { taskId: string }) {
 
             {detail ? <LearningSkillDetailSections detail={detail} /> : null}
           </div>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
     </div>
   );

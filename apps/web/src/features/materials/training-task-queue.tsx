@@ -2,7 +2,7 @@
 
 import { ControlHint } from "../../shared/ui/control-hint";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { BookOpenText, CaretRight, CheckCircle, Clock, Plus, Sparkle } from "@phosphor-icons/react";
 
@@ -12,7 +12,8 @@ import type {
 } from "../../shared/api/api";
 import { AiElapsed } from "../../shared/ui/ai-elapsed";
 import { AiSkeleton } from "../../shared/ui/ai-skeleton";
-import { WorkspaceModal } from "../reading/workspace-modal";
+import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
+import { MaterialProgressButton, MaterialProgressDrawer } from "./material-generation-progress";
 import {
   PREPARING_MATERIAL_STATUSES,
   type MaterialQueueActions,
@@ -92,6 +93,14 @@ function materialCardId(materialId: string) {
   return `training-material-${materialId}`;
 }
 
+function materialTitle(material: PersonalizedTrainingMaterial) {
+  if (material.source_kind === "agent_generated") {
+    if (material.title === "正在生成个性化阅读") return "个性化阅读材料";
+    if (material.title === "正在准备到期复习材料") return "到期复习材料";
+  }
+  return material.title;
+}
+
 function materialActionLabel(material: PersonalizedTrainingMaterial, failed: boolean) {
   const imported = material.source_kind === "imported";
   if (failed) return imported ? "重新处理" : "重新生成";
@@ -114,11 +123,11 @@ function MaterialActionResult({
 }: {
   feedback: MaterialQueueFeedback | undefined;
   queuedMessage: string;
-  materialTitles: Map<string, string>;
-  onView: (materialId: string) => void;
+  materialTitles?: ReadonlyMap<string, string>;
+  onView?: (materialId: string) => void;
 }) {
   const materialId = feedback?.status === "queued" ? feedback.materialId : null;
-  const title = materialId ? materialTitles.get(materialId) : null;
+  const title = materialId ? materialTitles?.get(materialId) : null;
   const message =
     feedback?.status === "failed"
       ? feedback.message
@@ -133,7 +142,7 @@ function MaterialActionResult({
         {message}
       </p>
       {feedback?.status === "submitting" ? <AiSkeleton variant="line" /> : null}
-      {materialId && title ? (
+      {materialId && title && onView ? (
         <button
           type="button"
           className="quiet-button"
@@ -179,6 +188,13 @@ export function TrainingTaskQueue({
     kinds: [kinds, setKinds],
   } = generationDraft;
   const [generationDialogOpen, setGenerationDialogOpen] = useState(false);
+  const [progressMaterial, setProgressMaterial] = useState<{
+    id: string;
+    title: string;
+    imported: boolean;
+  } | null>(null);
+  const [unavailableProgress, setUnavailableProgress] = useState<ReadonlySet<string>>(() => new Set());
+  const progressDialogId = useId();
   const {
     disclosure: [importOpen, setImportOpen],
     title: [importTitle, setImportTitle],
@@ -204,7 +220,7 @@ export function TrainingTaskQueue({
   const connectionActionLabel = obsidianConnection === "checking"
     ? "正在检查 Obsidian 连接…"
     : obsidianConnection === "unavailable" ? "重试检查 Obsidian 连接" : null;
-  const materialTitles = new Map(materials.map((material) => [material.material_id, material.title]));
+  const materialTitles = new Map(materials.map((material) => [material.material_id, materialTitle(material)]));
   const announcedCards = new Set(
     Object.values(actions.feedback).flatMap((feedback) =>
       feedback?.status === "queued" ? [feedback.materialId] : [],
@@ -218,6 +234,23 @@ export function TrainingTaskQueue({
     else setGenerationDialogOpen(true);
   }
 
+  const handleProgressUnavailableChange = useCallback((materialId: string, unavailable: boolean) => {
+    setUnavailableProgress((current) => {
+      if (current.has(materialId) === unavailable) return current;
+      const next = new Set(current);
+      if (unavailable) next.add(materialId);
+      else next.delete(materialId);
+      return next;
+    });
+  }, []);
+
+  function dismissProgress(materialId: string) {
+    setProgressMaterial(null);
+    const card = document.getElementById(materialCardId(materialId));
+    const trigger = card?.querySelector<HTMLButtonElement>(".material-progress-trigger");
+    (trigger ?? card)?.focus({ preventScroll: true });
+  }
+
   function submitGeneration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (generationDisabled) return;
@@ -225,14 +258,15 @@ export function TrainingTaskQueue({
       onRetryObsidianStatus();
       return;
     }
-    setGenerationDialogOpen(false);
-    if (needsSetup) {
-      onConfigureObsidian();
-      return;
-    }
-    actions.generate({
-      goal: goal.trim() || DEFAULT_GENERATION_GOAL,
-      kinds: syncedContextCount > 0 ? kinds : [],
+    dismissModalFrom(event.currentTarget, () => {
+      if (needsSetup) {
+        onConfigureObsidian();
+        return;
+      }
+      actions.generate({
+        goal: goal.trim() || DEFAULT_GENERATION_GOAL,
+        kinds: syncedContextCount > 0 ? kinds : [],
+      });
     });
   }
 
@@ -319,7 +353,7 @@ export function TrainingTaskQueue({
             className="quiet-button training-queue-icon-action"
             aria-disabled={generationDisabled}
             aria-haspopup={connectionActionLabel ? undefined : "dialog"}
-            onClick={openGenerationDialog}
+            onClick={(event) => openModalFrom(event.currentTarget, openGenerationDialog)}
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
             <span>{connectionActionLabel ?? "由 AI 生成阅读材料"}</span>
@@ -334,9 +368,8 @@ export function TrainingTaskQueue({
       </header>
 
       {generationDialogOpen ? (
-        <WorkspaceModal
+        <Modal
           className="material-generation-dialog"
-          data-ui-anchor="modal"
           aria-labelledby="material-generation-title"
           aria-describedby={needsSetup ? "material-connection-help" : undefined}
           onDismiss={() => setGenerationDialogOpen(false)}
@@ -378,13 +411,19 @@ export function TrainingTaskQueue({
             ) : !needsSetup ? <p>同步 Obsidian 笔记后，可在这里选择要参考的笔记类型。</p> : null}
             {needsSetup ? <p id="material-connection-help">请先连接 Obsidian 同步插件。返回后可继续使用已填的练习目标。</p> : null}
             <div className="training-queue-dialog-actions">
-              <button type="button" className="quiet-button" onClick={() => setGenerationDialogOpen(false)}>取消</button>
+              <button
+                type="button"
+                className="quiet-button"
+                onClick={(event) => dismissModalFrom(event.currentTarget)}
+              >
+                取消
+              </button>
               <button type="submit" className="primary-button strong-action" aria-disabled={generationDisabled}>
                 {connectionActionLabel ?? (needsSetup ? "去配置 Obsidian" : "开始生成")}
               </button>
             </div>
           </form>
-        </WorkspaceModal>
+        </Modal>
       ) : null}
 
       <details
@@ -498,7 +537,16 @@ export function TrainingTaskQueue({
         {materials.map((material) => {
           const cardId = materialCardId(material.material_id);
           const failed = material.status === "generation_failed" || material.status === "rejected";
+          const retrying = material.status === "requested" && Boolean(material.generation_issue?.retry_at);
+          const issueMessage = failed || retrying
+            ? material.generation_issue?.message ?? material.failure_reason
+            : null;
+          const preparing = PREPARING_MATERIAL_STATUSES.has(material.status);
+          const running = material.status === "generating" || material.status === "validating";
+          const imported = material.source_kind === "imported";
+          const title = materialTitle(material);
           const retryFeedback = actions.feedback[`retry:${material.material_id}`];
+          const currentRetryFeedback = retryFeedback?.status === "queued" && !preparing ? undefined : retryFeedback;
           const availableAction = material.training_eligible || failed;
           const actionPending = retryFeedback?.status === "submitting";
           return (
@@ -508,6 +556,7 @@ export function TrainingTaskQueue({
               id={cardId}
               aria-labelledby={`${cardId}-title`}
               tabIndex={-1}
+              data-generation-running={running || undefined}
               data-feedback-highlight={highlightedMaterial === material.material_id || undefined}
             >
               <div className="training-queue-icon" aria-hidden="true">
@@ -523,60 +572,78 @@ export function TrainingTaskQueue({
               </div>
               <div>
                 <span
-                  className="training-task-status"
+                  className={running ? "sr-only" : "training-task-status"}
                   aria-live={announcedCards.has(material.material_id) ? "polite" : undefined}
                 >
                   {
-                    (material.source_kind === "imported" ? IMPORTED_STATUS_LABEL : STATUS_LABEL)[
-                      material.status
-                    ]
+                    retrying ? "等待自动重试" : (imported ? IMPORTED_STATUS_LABEL : STATUS_LABEL)[material.status]
                   }
                 </span>
-                <h3 id={`${cardId}-title`}>{material.title}</h3>
+                <h3 id={`${cardId}-title`}>{title}</h3>
                 <p>
-                  {material.source_kind === "imported"
+                  {imported
                     ? "导入原文 · AI 生成训练内容"
                     : "AI 生成原文与训练内容"}{" "}
                   {material.paragraphs.length ? ` · ${material.paragraphs.length} 段` : ""}
                   {material.source_context_count > 0
-                    ? ` · 参考 ${material.source_context_count} 篇笔记`
+                    ? ` · 选取 ${material.source_context_count} 条笔记内容`
                     : ""}{" "}
                   · {shortDate(material.created_at)}
                 </p>
-                {PREPARING_MATERIAL_STATUSES.has(material.status) ? <AiSkeleton variant="line" /> : null}
                 <AiElapsed milliseconds={material.generation_elapsed_ms} label="准备耗时" />
-                {material.failure_reason && failed ? (
-                  <p className="training-task-failure-reason">
-                    <strong>未通过原因：</strong>
-                    {material.failure_reason}
-                  </p>
+                {issueMessage ? (
+                  <p id={`${cardId}-issue`} className="training-task-failure-reason">{issueMessage}</p>
                 ) : null}
-                {failed || retryFeedback ? (
+                {failed || currentRetryFeedback ? (
                   <MaterialActionResult
-                    feedback={retryFeedback}
+                    feedback={currentRetryFeedback}
                     queuedMessage="已重新加入训练队列。"
-                    materialTitles={materialTitles}
-                    onView={viewMaterial}
                   />
                 ) : null}
               </div>
-              <button
-                type="button"
-                className="quiet-button"
-                aria-disabled={!availableAction || actionPending || (!failed && systemPending)}
-                tabIndex={availableAction ? undefined : -1}
-                onClick={() => {
-                  if (!availableAction || actionPending || (!failed && systemPending)) return;
-                  if (failed) actions.retry(material);
-                  else onOpenMaterial(material);
-                }}
-              >
-                {materialActionLabel(material, failed)}
-              </button>
+              <div className="training-queue-material-actions">
+                {preparing || failed ? (
+                  <MaterialProgressButton
+                    running={running}
+                    unavailable={unavailableProgress.has(material.material_id)}
+                    label={failed ? "查看上次进度" : imported ? "查看处理进度" : "查看生成进度"}
+                    dialogId={progressMaterial?.id === material.material_id ? progressDialogId : undefined}
+                    onClick={() => setProgressMaterial({ id: material.material_id, title, imported })}
+                  />
+                ) : null}
+                {!preparing ? (
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    aria-disabled={!availableAction || actionPending || (!failed && systemPending)}
+                    aria-describedby={issueMessage ? `${cardId}-issue` : undefined}
+                    tabIndex={availableAction ? undefined : -1}
+                    onClick={() => {
+                      if (!availableAction || actionPending || (!failed && systemPending)) return;
+                      if (failed) actions.retry(material);
+                      else onOpenMaterial(material);
+                    }}
+                  >
+                    {materialActionLabel(material, failed)}
+                  </button>
+                ) : null}
+              </div>
             </article>
           );
         })}
       </div>
+
+      {progressMaterial ? (
+        <MaterialProgressDrawer
+          key={progressMaterial.id}
+          id={progressDialogId}
+          materialId={progressMaterial.id}
+          title={materialTitles.get(progressMaterial.id) ?? progressMaterial.title}
+          imported={progressMaterial.imported}
+          onUnavailableChange={handleProgressUnavailableChange}
+          onDismiss={() => dismissProgress(progressMaterial.id)}
+        />
+      ) : null}
 
       {loadState === "failed" || hasRetried ? (
         <div className="training-queue-empty">
