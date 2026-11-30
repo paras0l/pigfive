@@ -7,6 +7,7 @@ import {
   Books,
   EnvelopeSimple,
   House,
+  Notebook,
   SidebarSimple,
   SlidersHorizontal,
   Sparkle,
@@ -30,6 +31,7 @@ interface AccountSidebarProps {
   identity: LearnerIdentity;
   surface: LearningSurface;
   workspacePresent: boolean;
+  studyTopicsAvailable: boolean;
   navCollapsed: boolean;
   activeThemeLabel: string;
   onReturnHome: () => void;
@@ -57,6 +59,7 @@ export function AccountSidebar({
   identity,
   surface,
   workspacePresent,
+  studyTopicsAvailable,
   navCollapsed,
   activeThemeLabel,
   onReturnHome,
@@ -82,6 +85,7 @@ export function AccountSidebar({
         data-ui-anchor="navigation"
       >
         <NavButton
+          destination="home"
           label="阅读首页"
           iconOnly={iconOnly}
           shortLabel="首页"
@@ -91,6 +95,7 @@ export function AccountSidebar({
         />
         {workspacePresent ? (
           <NavButton
+            destination="training"
             label="当前阅读"
             iconOnly={iconOnly}
             shortLabel="阅读"
@@ -99,7 +104,19 @@ export function AccountSidebar({
             icon={<BookOpenText size={22} weight={surface === "training" ? "fill" : "regular"} />}
           />
         ) : null}
+        {studyTopicsAvailable ? (
+          <NavButton
+            destination="study-topics"
+            label="笔记复习"
+            shortLabel={isMobile ? "复习" : undefined}
+            iconOnly={iconOnly}
+            selected={surface === "study-topics"}
+            onClick={() => onSurfaceChange("study-topics")}
+            icon={<Notebook size={22} weight={surface === "study-topics" ? "fill" : "regular"} aria-hidden="true" />}
+          />
+        ) : null}
         <NavButton
+          destination="assets"
           label="学习资产"
           iconOnly={iconOnly}
           shortLabel="资产"
@@ -108,6 +125,7 @@ export function AccountSidebar({
           icon={<Books size={22} weight={surface === "assets" ? "fill" : "regular"} />}
         />
         <NavButton
+          destination="progress"
           label="学习进度"
           iconOnly={iconOnly}
           shortLabel="进度"
@@ -116,6 +134,7 @@ export function AccountSidebar({
           icon={<UserCircle size={22} weight={surface === "progress" ? "fill" : "regular"} />}
         />
         <NavButton
+          destination="preferences"
           label="偏好设置"
           iconOnly={iconOnly}
           selected={surface === "preferences"}
@@ -158,6 +177,7 @@ export function AccountSidebar({
 }
 
 function NavButton({
+  destination,
   label,
   iconOnly,
   shortLabel = label,
@@ -165,6 +185,7 @@ function NavButton({
   onClick,
   icon,
 }: {
+  destination: LearningSurface;
   label: string;
   iconOnly: boolean;
   shortLabel?: string;
@@ -176,6 +197,7 @@ function NavButton({
     <button
       type="button"
       className={selected ? "selected" : ""}
+      data-nav-destination={destination}
       aria-label={label}
       aria-current={selected ? "page" : undefined}
       title={iconOnly ? label : undefined}

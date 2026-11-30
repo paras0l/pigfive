@@ -15,8 +15,8 @@ interface CatalogView {
   locateId?: string;
 }
 
-export function useTrainingMaterialCatalog(recentMaterials: PersonalizedTrainingMaterial[]) {
-  const [view, setView] = useState<CatalogView>({ page: 1, query: "" });
+export function useTrainingMaterialCatalog(recentMaterials: PersonalizedTrainingMaterial[], locateId?: string) {
+  const [view, setView] = useState<CatalogView>({ page: 1, query: "", locateId });
   const [revision, setRevision] = useState(0);
   const resolvedPage = useRef<{ view: CatalogView; page: number }>(null);
   const [response, setResponse] = useState<{

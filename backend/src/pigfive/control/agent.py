@@ -60,7 +60,12 @@ class SkillView(BaseModel):
     evidence_status: str
 
 
-class AgentView(BaseModel):
+class LangfuseLinks(BaseModel):
+    langfuse_dashboard_url: str | None = None
+    langfuse_traces_url: str | None = None
+
+
+class AgentView(LangfuseLinks):
     model_adapter: str
     remote_model_calls: bool
     langfuse_enabled: bool
@@ -91,12 +96,11 @@ class InvocationView(BaseModel):
     target_id: str | None = None
 
 
-class InvocationPage(BaseModel):
+class InvocationPage(LangfuseLinks):
     items: list[InvocationView]
     offset: int
     limit: int
     total: int
-    langfuse_traces_url: str | None = None
 
 
 @router.get("/v1/agent")
@@ -161,6 +165,8 @@ async def agent() -> AgentView:
         model_adapter=settings.model_adapter,
         remote_model_calls=bool(settings.enable_remote_model_calls),
         langfuse_enabled=settings.langfuse_configured,
+        langfuse_dashboard_url=settings.langfuse_dashboard_url,
+        langfuse_traces_url=settings.langfuse_traces_url,
         assessment_execution_mode=settings.level_assessment_execution_mode,
         tools=tool_views,
         prompts=prompt_views,
@@ -292,10 +298,12 @@ async def invocations(
             )
         ).mappings()
         items = [InvocationView.model_validate(row) for row in rows]
+    settings = get_settings()
     return InvocationPage(
         items=items,
         offset=offset,
         limit=limit,
         total=total or 0,
-        langfuse_traces_url=get_settings().langfuse_traces_url if kind == "model" else None,
+        langfuse_dashboard_url=settings.langfuse_dashboard_url if kind == "model" else None,
+        langfuse_traces_url=settings.langfuse_traces_url if kind == "model" else None,
     )

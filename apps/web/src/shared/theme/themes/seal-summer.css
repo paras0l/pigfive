@@ -101,13 +101,108 @@
   color: #52758b;
 }
 
-:root[data-theme="seal-summer"] [data-ui-anchor="navigation"] button > svg {
-  border-radius: 50%;
-  color: #258dce;
-  background: rgb(255 255 255 / 68%);
-  box-shadow:
-    0 0 0 4px rgb(255 255 255 / 46%),
-    0 5px 12px rgb(42 135 189 / 10%);
+:root[data-theme="seal-summer"] [data-ui-anchor="navigation"] {
+  --seal-nav-icon-size: 2.375rem;
+  --seal-nav-icon-shadow: drop-shadow(0 1px 1px rgb(26 79 111 / 24%));
+  --seal-nav-icon-active-shadow: drop-shadow(0 2px 3px rgb(33 132 185 / 34%));
+}
+
+:root[data-theme="seal-summer"][data-collector-mode="night"] [data-ui-anchor="navigation"] {
+  --seal-nav-icon-shadow: drop-shadow(0 1px 2px rgb(0 8 19 / 60%));
+  --seal-nav-icon-active-shadow: drop-shadow(0 0 4px rgb(118 217 255 / 52%));
+}
+
+/* Six square illustrations laid out left to right in navigation order. */
+:root[data-theme="seal-summer"] [data-nav-destination="home"] {
+  --seal-nav-icon-position: 0%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination="training"] {
+  --seal-nav-icon-position: 20%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination="study-topics"] {
+  --seal-nav-icon-position: 40%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination="assets"] {
+  --seal-nav-icon-position: 60%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination="progress"] {
+  --seal-nav-icon-position: 80%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination="preferences"] {
+  --seal-nav-icon-position: 100%;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination] > svg {
+  display: none;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination]::before {
+  content: "";
+  inline-size: var(--seal-nav-icon-size);
+  block-size: var(--seal-nav-icon-size);
+  background-image: url("/themes/seal-summer/navigation-icons.webp");
+  background-size: 600% 100%;
+  background-position: var(--seal-nav-icon-position) center;
+  background-repeat: no-repeat;
+  filter: var(--seal-nav-icon-shadow);
+  pointer-events: none;
+}
+
+:root[data-theme="seal-summer"] [data-nav-destination]:is(:hover, [aria-current="page"])::before {
+  filter: var(--seal-nav-icon-active-shadow);
+}
+
+@media (forced-colors: active) {
+  :root[data-theme="seal-summer"] [data-nav-destination] > svg {
+    display: block;
+  }
+
+  :root[data-theme="seal-summer"] [data-nav-destination]::before {
+    content: none;
+  }
+
+  :root[data-theme="seal-summer"] [data-nav-destination][aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (min-width: 901px) {
+  :root[data-theme="seal-summer"] .training-frame [data-nav-destination] {
+    padding-block: var(--ui-space-1);
+  }
+
+  :root[data-theme="seal-summer"] .training-frame.nav-collapsed [data-ui-anchor="navigation"] {
+    --seal-nav-icon-size: 2.125rem;
+  }
+}
+
+@media (min-width: 901px) and (max-height: 800px) {
+  :root[data-theme="seal-summer"] [data-ui-anchor="navigation"] {
+    --seal-nav-icon-size: 2.125rem;
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-theme="seal-summer"] .training-frame [data-ui-anchor="navigation"] {
+    --seal-nav-icon-size: clamp(1.625rem, 7vw + 0.25rem, 2rem);
+    flex-basis: min(19rem, 100% - 38px);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root[data-theme="seal-summer"]:not([data-motion="reduced"]) [data-nav-destination]::before {
+    transition: translate var(--theme-transition-fast) var(--theme-motion-ease);
+  }
+
+  :root[data-theme="seal-summer"]:not([data-motion="reduced"]) [data-nav-destination]:hover::before {
+    translate: 0 -2px;
+  }
 }
 
 :root[data-theme="seal-summer"] [data-ui-anchor="navigation"] button:is(:hover, .selected) {
@@ -118,9 +213,100 @@
     0 8px 18px rgb(42 135 189 / 12%);
 }
 
-:root[data-theme="seal-summer"] [data-ui-anchor="navigation"] button:is(:hover, .selected) > svg {
-  color: #fff;
-  background: linear-gradient(145deg, #36a9ed, #6ac8f2 56%, #ff9db2);
+:root[data-theme="seal-summer"] .control-hint[popover] {
+  --seal-hint-companion-size: 2.5rem;
+  --seal-hint-companion-shadow: drop-shadow(0 1px 1px rgb(28 107 158 / 25%));
+
+  grid-template-columns: var(--seal-hint-companion-size) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--ui-space-2);
+  max-inline-size: min(20rem, 100vw - 1rem);
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme="seal-summer"][data-collector-mode="night"] .control-hint[popover] {
+  --seal-hint-companion-shadow: drop-shadow(0 0 3px rgb(122 209 253 / 35%));
+}
+
+@supports (position-area: bottom) {
+  :root[data-theme="seal-summer"] .control-hint[popover]:is([data-placement="top"], [role="status"]) {
+    margin-inline: 0.5rem;
+  }
+
+  :root[data-theme="seal-summer"] .control-hint[role="status"][data-placement="right"] {
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+    justify-self: anchor-center;
+  }
+}
+
+:root[data-theme="seal-summer"] .control-hint[popover]:is(:popover-open, .\:popover-open) {
+  display: grid;
+}
+
+:root[data-theme="seal-summer"] .control-hint[popover]:is(:popover-open, .\:popover-open)::before {
+  content: "";
+  inline-size: var(--seal-hint-companion-size);
+  block-size: var(--seal-hint-companion-size);
+  background: url("/themes/seal-summer/hint-companions.webp") no-repeat left center / 200% 100%;
+  filter: var(--seal-hint-companion-shadow);
+  pointer-events: none;
+}
+
+:root[data-theme="seal-summer"] .control-hint[role="status"]:is(:popover-open, .\:popover-open)::before {
+  background-position: right center;
+}
+
+:root[data-theme="seal-summer"] .control-hint[popover] .control-hint-copy {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-block-size: var(--seal-hint-companion-size);
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: 1rem 1rem 1rem 0.625rem;
+  color: var(--theme-ink);
+  font: inherit;
+  background: var(--theme-popover-background);
+  box-shadow: inset 0 -2px var(--theme-accent-soft), var(--theme-shadow-sm);
+}
+
+/* The speech tail faces the companion, including when the popover flips. */
+:root[data-theme="seal-summer"] .control-hint-copy::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.3125rem;
+  inset-block-end: 0.7rem;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border: solid var(--theme-line-strong);
+  border-width: 0 0 1px 1px;
+  border-end-start-radius: 0.125rem;
+  background: var(--theme-popover-background);
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  :root[data-theme="seal-summer"] .control-hint[popover] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-theme="seal-summer"] .control-hint[popover]:is(:popover-open, .\:popover-open)::before,
+  :root[data-theme="seal-summer"] .control-hint-copy::before {
+    content: none;
+  }
+
+  :root[data-theme="seal-summer"] .control-hint[popover] .control-hint-copy {
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
 }
 
 :root[data-theme="seal-summer"] [data-theme-slot="sidebar-ornament"] {

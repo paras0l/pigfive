@@ -13,6 +13,7 @@ __all__ = [
     "metadata",
     "note_study_passages",
     "note_study_topics",
+    "note_topic_reviews",
     "learners",
     "learner_model_usage_events",
     "learner_usage_resets",

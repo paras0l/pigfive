@@ -195,6 +195,37 @@ async def revalidate_memory_packet(
     )
 
 
+async def select_note_passages(
+    connection: AsyncConnection,
+    *,
+    learner_id: str,
+    invocation_key: str,
+    passage_ids: list[str],
+) -> tuple[RetrievalCandidate, ...]:
+    """Record exact passages chosen from a currently authorized review card."""
+    rows = await evidence_rows(connection, learner_id, pinned_ids=passage_ids)
+    eligible = {row["memory_id"]: row for row in rows if row["evidence_kind"] == "learner_note"}
+    if not all(passage_id in eligible for passage_id in passage_ids):
+        return ()
+    selected = tuple(
+        _candidate(eligible[passage_id], 1.0, ("eligible", "learner_selected_card"))
+        for passage_id in passage_ids
+    )
+    await _record_trace(
+        connection,
+        retrieval_run_id=UUID(
+            sha256(f"memory-retrieval:{invocation_key}".encode()).hexdigest()[:32]
+        ),
+        learner_id=learner_id,
+        invocation_key=invocation_key,
+        query_hash=sha256("\n".join(passage_ids).encode()).hexdigest(),
+        security_generation_value=await security_generation(connection, learner_id),
+        top_n=selected,
+        selected=selected,
+    )
+    return selected
+
+
 def _candidate(row: sa.RowMapping, score: float, reasons: tuple[str, ...]) -> RetrievalCandidate:
     return RetrievalCandidate(
         assertion_version_id=row["memory_id"],

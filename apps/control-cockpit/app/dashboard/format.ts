@@ -1,7 +1,7 @@
 import type { JobKind, SearchParams } from "./types";
 
 const countFormat = new Intl.NumberFormat("zh-CN");
-const timestampFormat = new Intl.DateTimeFormat("zh-CN", {
+const timestampOptions: Intl.DateTimeFormatOptions = {
   timeZone: "UTC",
   year: "numeric",
   month: "2-digit",
@@ -9,6 +9,11 @@ const timestampFormat = new Intl.DateTimeFormat("zh-CN", {
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
+};
+const timestampFormat = new Intl.DateTimeFormat("zh-CN", timestampOptions);
+const preciseTimestampFormat = new Intl.DateTimeFormat("zh-CN", {
+  ...timestampOptions,
+  second: "2-digit",
 });
 
 export const formatCount = countFormat.format;
@@ -41,8 +46,9 @@ export function isLearnerId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
 
-export function formatTimestamp(value: string) {
-  return timestampFormat.format(new Date(value));
+export function formatTimestamp(value: string, withSeconds = false) {
+  const formatter = withSeconds ? preciseTimestampFormat : timestampFormat;
+  return formatter.format(new Date(value));
 }
 
 export const jobLabels: Record<JobKind, string> = {
@@ -51,6 +57,10 @@ export const jobLabels: Record<JobKind, string> = {
   obsidian: "Obsidian 整理",
   outbox: "事件投递",
 };
+
+export function isJobKind(value: string | undefined): value is JobKind {
+  return value !== undefined && Object.hasOwn(jobLabels, value);
+}
 
 const statusLabels: Record<string, string> = {
   active: "活跃",
@@ -63,13 +73,17 @@ const statusLabels: Record<string, string> = {
   classified_legacy: "已分类",
   committing: "正在写入",
   completed: "已完成",
+  conflict: "冲突",
   consumed: "已使用",
   control: "控制操作",
+  dead_letter: "投递失败",
   deferred: "已延后",
   degraded: "已降级",
   denied: "已拒绝",
+  denoising: "整理中",
   delivered: "已投递",
   disabled: "已停用",
+  dispatching: "投递中",
   draft: "草稿",
   enabled: "已启用",
   error: "错误",
@@ -120,7 +134,7 @@ const successStatuses = new Set([
   "processed", "published", "ready", "succeeded", "success",
 ]);
 const failureStatuses = new Set([
-  "blocked", "denied", "error", "failed", "generation_failed", "high", "rejected",
+  "blocked", "conflict", "dead_letter", "denied", "error", "failed", "generation_failed", "high", "rejected",
 ]);
 const pendingStatuses = new Set([
   "awaiting_review", "deferred", "degraded", "fallback", "moderate", "needs_more_context",
@@ -128,7 +142,7 @@ const pendingStatuses = new Set([
   "source_capture_required", "validation_scheduled",
 ]);
 const runningStatuses = new Set([
-  "committing", "extracting", "generating", "in_progress", "matching", "processing", "running", "validating",
+  "committing", "denoising", "dispatching", "extracting", "generating", "in_progress", "matching", "processing", "running", "validating",
 ]);
 
 export function statusLabel(value: string) {

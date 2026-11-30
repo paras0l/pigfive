@@ -2517,7 +2517,7 @@
     height: 32px;
   }
 
-  .experience-frame [data-theme-slot="sidebar-ornament"],
+  .experience-frame .account-bar[data-ui-anchor="sidebar"] > [data-theme-slot="sidebar-ornament"],
   .experience-frame .navigation-collapse {
     display: none;
   }
@@ -2532,6 +2532,10 @@
     gap: 4px;
   }
 
+  .training-frame .account-navigation:has(> button:nth-child(6)) {
+    flex-basis: min(16.25rem, 100% - 38px);
+  }
+
   .experience-frame .account-navigation button,
   .training-frame.nav-collapsed .account-navigation button {
     display: inline-grid;
@@ -2540,7 +2544,7 @@
     place-items: center;
     flex: 1 0 auto;
     gap: 3px;
-    padding: 5px 6px;
+    padding: 5px clamp(0.25rem, 1.25vw, 0.375rem);
     font-size: 12px;
   }
 

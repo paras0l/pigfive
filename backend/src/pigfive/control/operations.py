@@ -9,13 +9,13 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement, FromClause, Select
 
+from pigfive.control.jobs import JobDetail, JobKind, JobRow, job_source, read_job_detail
 from pigfive.identity.learner_auth import utc_now
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 
 router = APIRouter()
 
-JobKind = Literal["material", "assessment", "obsidian", "outbox"]
 AccountType = Literal["registered", "experience", "guest"]
 Offset = Annotated[int, Query(ge=0, le=2_147_483_647)]
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -54,15 +54,6 @@ class UserRow(BaseModel):
     account_type: AccountType
     created_at: datetime
     active_sessions: int
-
-
-class JobRow(BaseModel):
-    job_id: str
-    kind: JobKind
-    status: str
-    attempt_count: int
-    created_at: datetime
-    completed_at: datetime | None
 
 
 class Page[Item](BaseModel):
@@ -110,71 +101,6 @@ def _active_learner_sessions(now: datetime) -> Select[Any]:
     )
 
 
-def _job_projection(
-    kind: JobKind,
-    job_id: ColumnElement[Any],
-    status: ColumnElement[Any],
-    attempts: ColumnElement[Any],
-    created: ColumnElement[Any],
-    completed: ColumnElement[Any],
-) -> Select[Any]:
-    return sa.select(
-        sa.cast(job_id, sa.String).label("job_id"),
-        sa.literal(kind).label("kind"),
-        status.label("status"),
-        attempts.label("attempt_count"),
-        created.label("created_at"),
-        completed.label("completed_at"),
-    )
-
-
-def _job_source(kind: JobKind | None = None) -> FromClause:
-    materials = tables.personalized_training_materials.c
-    assessments = tables.learner_level_assessments.c
-    obsidian = tables.obsidian_organizer_runs.c
-    outbox = tables.outbox_messages.c
-    sources = {
-        "material": _job_projection(
-            "material",
-            materials.material_id,
-            materials.status,
-            materials.generation_attempt_count,
-            materials.created_at,
-            materials.completed_at,
-        ),
-        "assessment": _job_projection(
-            "assessment",
-            assessments.assessment_id,
-            assessments.status,
-            assessments.attempt_count,
-            assessments.created_at,
-            assessments.completed_at,
-        ),
-        "obsidian": _job_projection(
-            "obsidian",
-            obsidian.run_id,
-            sa.case(
-                (obsidian.status.in_(("completed", "failed", "noop")), obsidian.status),
-                else_=obsidian.knowledge_status,
-            ),
-            obsidian.knowledge_attempt_count,
-            obsidian.created_at,
-            obsidian.completed_at,
-        ),
-        "outbox": _job_projection(
-            "outbox",
-            outbox.message_id,
-            outbox.status,
-            outbox.attempt_count,
-            outbox.occurred_at,
-            outbox.processed_at,
-        ),
-    }
-    if kind is not None:
-        return sources[kind].subquery()
-    return sa.union_all(*sources.values()).subquery()
-
-
 async def _read_page(
     connection: AsyncConnection,
     page: Select[Any],
@@ -204,7 +130,7 @@ async def get_overview() -> Overview:
     now = utc_now()
     learners = tables.learners
     usage = tables.learner_model_usage_events
-    jobs = _job_source()
+    jobs = job_source()
     async with get_engine().connect() as connection:
         user_counts = (
             (
@@ -309,7 +235,7 @@ async def list_users(
 async def list_jobs(
     offset: Offset = 0, limit: Limit = 25, kind: JobKind | None = None
 ) -> Page[JobRow]:
-    jobs = _job_source(kind)
+    jobs = job_source(kind)
     page = sa.select(jobs).order_by(jobs.c.created_at.desc(), jobs.c.kind, jobs.c.job_id)
     async with get_engine().connect() as connection:
         rows, total = await _read_page(
@@ -318,6 +244,16 @@ async def list_jobs(
     return Page[JobRow](
         items=[JobRow.model_validate(row) for row in rows], total=total, offset=offset, limit=limit
     )
+
+
+@router.get("/v1/jobs/{kind}/{job_id}")
+async def get_job(
+    kind: JobKind, job_id: Annotated[str, Path(min_length=1, max_length=128)]
+) -> JobDetail:
+    detail = await read_job_detail(kind, job_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="job_not_found")
+    return detail
 
 
 @router.post("/v1/users/{learner_id}/revoke-sessions")

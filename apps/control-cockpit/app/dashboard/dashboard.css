@@ -95,6 +95,9 @@
 .control-kpis dd.control-kpi-note { margin-block-start: .55rem; color: var(--control-muted); font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: normal; }
 .control-kpis .control-unit { margin-inline-start: .37rem; color: var(--control-muted); font-size: .8rem; font-weight: 480; letter-spacing: normal; }
 .control-agent-config dd { margin: .42rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+.control-agent-langfuse { display: flex; flex-wrap: wrap; align-items: center; gap: .32rem .65rem; }
+.control-external-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--control-accent); font-size: .8rem; font-weight: 560; text-underline-offset: .16em; }
+.control-external-link svg { flex: none; }
 
 .control-subnav { display: flex; flex-wrap: wrap; gap: .22rem; width: fit-content; padding: .2rem; margin-block-end: 1rem; border: 1px solid var(--control-line); border-radius: .45rem; background: #eaf0f6; }
 .control-subnav a { display: inline-flex; align-items: center; min-block-size: 1.95rem; padding: .27rem .78rem; border: 1px solid transparent; border-radius: .3rem; color: #52657c; font-size: .84rem; font-weight: 560; text-decoration: none; }
@@ -121,6 +124,13 @@
 .control-shell code.control-cell-note, .control-identity > span + code { font-size: .71rem; }
 .control-cell-wrap { min-inline-size: 12rem; }
 .control-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.control-identity > .control-job-link { display: inline-flex; align-items: center; gap: .15rem; min-block-size: 1.5rem; margin-block-start: .1rem; font-size: .76rem; }
+.control-job-detail { display: grid; gap: var(--control-gap); }
+.control-job-identity { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; margin: 0 1.15rem 1rem; font-size: .9rem; }
+.control-job-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .9rem 1.2rem; margin: 0; padding: 1.05rem 1.15rem; border-block-start: 1px solid var(--control-line); font-size: .85rem; }
+.control-job-facts dt { color: var(--control-muted); font-size: .78rem; }
+.control-job-facts dd { margin: .28rem 0 0; overflow-wrap: anywhere; }
+.control-job-lease { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 
 .control-dot { display: inline-block; inline-size: .46rem; block-size: .46rem; flex: none; border-radius: 50%; background: #8a9bb1; }
 .control-dot[data-tone="success"] { background: var(--chart-success); }

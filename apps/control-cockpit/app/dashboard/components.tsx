@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { ClockIcon } from "@phosphor-icons/react/dist/ssr/Clock";
 
 import { formatCount, formatTimestamp, href, statusLabel, statusTone } from "./format";
-import type { Page } from "./types";
+import type { LangfuseLinks, Page } from "./types";
 
 export function Badge({ status, children }: { status: string; children?: ReactNode }) {
   return (
@@ -13,8 +14,21 @@ export function Badge({ status, children }: { status: string; children?: ReactNo
   );
 }
 
-export function Timestamp({ value }: { value: string | null }) {
-  return value ? <time dateTime={value} title={value}>{formatTimestamp(value)}</time> : <span aria-label="暂无">—</span>;
+export function Timestamp({ value, withSeconds }: { value: string | null; withSeconds?: boolean }) {
+  return value ? <time dateTime={value} title={value}>{formatTimestamp(value, withSeconds)}</time> : <span aria-label="暂无">—</span>;
+}
+
+export function LangfuseLink({ links }: { links: LangfuseLinks }) {
+  const url = links.langfuse_traces_url ?? links.langfuse_dashboard_url;
+  if (!url) return null;
+
+  return (
+    <a className="control-external-link" href={url} target="_blank" rel="noopener noreferrer">
+      {links.langfuse_traces_url ? "查看 Langfuse 轨迹" : "打开 Langfuse"}
+      <ArrowSquareOutIcon size={15} aria-hidden="true" />
+      <span className="control-visually-hidden">（在新标签页打开）</span>
+    </a>
+  );
 }
 
 export function Snapshot({ checkedAt, children }: { checkedAt: string; children: ReactNode }) {

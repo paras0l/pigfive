@@ -25,7 +25,12 @@ export type Page<T> = {
   limit: number;
 };
 
-export type InvocationPage = Page<Invocation> & { langfuse_traces_url?: string | null };
+export type LangfuseLinks = {
+  langfuse_dashboard_url?: string | null;
+  langfuse_traces_url?: string | null;
+};
+
+export type InvocationPage = Page<Invocation> & LangfuseLinks;
 
 export type Outcomes = {
   succeeded: number;
@@ -84,6 +89,32 @@ export type Job = {
   completed_at: string | null;
 };
 
+export type JobDetail = Job & {
+  checked_at: string;
+  learner_id: string | null;
+  stage: string | null;
+  runtime_kind: string | null;
+  claimed_by: string | null;
+  lease_expires_at: string | null;
+  next_attempt_at: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  max_attempts: number | null;
+  error_code: string | null;
+  trigger: string | null;
+  reference_id: string | null;
+  outcome: string | null;
+  events: {
+    event_id: string;
+    name: string;
+    occurred_at: string;
+    stage: string | null;
+    attempt: number | null;
+    result: string | null;
+    reason_code: string | null;
+  }[];
+};
+
 export type AgentTool = {
   name: string;
   version: string;
@@ -113,7 +144,7 @@ export type AgentSkill = {
   evidence_status: string;
 };
 
-export type AgentCatalog = {
+export type AgentCatalog = LangfuseLinks & {
   model_adapter: string;
   remote_model_calls: boolean;
   langfuse_enabled: boolean;

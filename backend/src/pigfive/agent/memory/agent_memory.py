@@ -20,6 +20,7 @@ from pigfive.agent.memory import (
 from pigfive.agent.memory.factual_memory_retrieval import (
     retrieve_factual_memories,
     revalidate_memory_packet,
+    select_note_passages,
 )
 from pigfive.integrations.obsidian.vault_delivery_service import enqueue_vault_delivery
 from pigfive.persistence import tables
@@ -86,6 +87,24 @@ class ObsidianLearnerMemory:
             query_hash=sha256(query.text.encode("utf-8")).hexdigest(),
         )
         return records
+
+    async def recall_note_passages(
+        self, connection: AsyncConnection, context: MemoryAccessContext, passage_ids: list[str]
+    ) -> list[str]:
+        if not await self._enabled(connection, _READ_TOOL):
+            raise PermissionError("agent_memory_read_disabled")
+        selected = await select_note_passages(
+            connection,
+            learner_id=context.learner_id,
+            invocation_key=context.invocation_key,
+            passage_ids=passage_ids,
+        )
+        ids = [item.assertion_version_id for item in selected]
+        if ids:
+            await self._audit(
+                context, operation="recall", memory_ids=ids, query_hash=None, connection=connection
+            )
+        return ids
 
     async def remember(
         self, context: MemoryAccessContext, candidate: MemoryCandidate
@@ -213,28 +232,31 @@ class ObsidianLearnerMemory:
         operation: str,
         memory_ids: list[str],
         query_hash: str | None,
+        connection: AsyncConnection | None = None,
     ) -> None:
-        async with get_engine().begin() as connection:
-            await connection.execute(
-                pg_insert(tables.agent_memory_events)
-                .values(
-                    event_id=uuid4(),
-                    project_key=_PROJECT_KEY,
-                    learner_id=context.learner_id,
-                    agent_name=context.agent_name,
-                    operation=operation,
-                    provider=_PROVIDER,
-                    invocation_key=context.invocation_key,
-                    workflow_run_id=context.workflow_run_id,
-                    task_id=context.task_id,
-                    query_hash=query_hash,
-                    memory_ids=memory_ids,
-                    created_at=datetime.now(UTC),
-                )
-                .on_conflict_do_nothing(
-                    index_elements=["project_key", "invocation_key", "operation"]
-                )
+        statement = (
+            pg_insert(tables.agent_memory_events)
+            .values(
+                event_id=uuid4(),
+                project_key=_PROJECT_KEY,
+                learner_id=context.learner_id,
+                agent_name=context.agent_name,
+                operation=operation,
+                provider=_PROVIDER,
+                invocation_key=context.invocation_key,
+                workflow_run_id=context.workflow_run_id,
+                task_id=context.task_id,
+                query_hash=query_hash,
+                memory_ids=memory_ids,
+                created_at=datetime.now(UTC),
             )
+            .on_conflict_do_nothing(index_elements=["project_key", "invocation_key", "operation"])
+        )
+        if connection is not None:
+            await connection.execute(statement)
+        else:
+            async with get_engine().begin() as transaction:
+                await transaction.execute(statement)
 
 
 obsidian_memory = ObsidianLearnerMemory()

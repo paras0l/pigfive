@@ -38,6 +38,11 @@ async def test_tool_policy_version_and_audit(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("PIGFIVE_DATABASE_URL", url)
     monkeypatch.setenv("PIGFIVE_CONTROL_TOKEN", secret)
     monkeypatch.setenv("PIGFIVE_ENV", "test")
+    monkeypatch.setenv("PIGFIVE_LANGFUSE_ENABLED", "true")
+    monkeypatch.setenv("PIGFIVE_LANGFUSE_PUBLIC_KEY", "test-public-key")
+    monkeypatch.setenv("PIGFIVE_LANGFUSE_SECRET_KEY", "test-secret-key")
+    monkeypatch.setenv("PIGFIVE_LANGFUSE_EXTERNAL_URL", "https://telemetry.example.test/observe/")
+    monkeypatch.setenv("PIGFIVE_LANGFUSE_PROJECT_ID", "project_id")
     await dispose_engine()
     get_settings.cache_clear()
 
@@ -55,6 +60,24 @@ async def test_tool_policy_version_and_audit(monkeypatch: pytest.MonkeyPatch) ->
             assert catalog_tool["enabled"] is True
             assert catalog_tool["policy_version"] == 0
             assert "template_text" not in catalog.json()["prompts"][0]
+            assert catalog.json()["langfuse_enabled"] is True
+            assert catalog.json()["langfuse_traces_url"] == (
+                "https://telemetry.example.test/observe/project/project_id/traces"
+            )
+            assert "test-secret-key" not in catalog.text
+            model_calls = await client.get("/control/v1/invocations?kind=model")
+            assert model_calls.status_code == 200
+            assert (
+                model_calls.json()["langfuse_traces_url"] == catalog.json()["langfuse_traces_url"]
+            )
+            with monkeypatch.context() as config:
+                without_project = get_settings().model_copy(update={"langfuse_project_id": None})
+                config.setattr(agent, "get_settings", lambda: without_project)
+                fallback = (await client.get("/control/v1/agent")).json()
+                assert (
+                    fallback["langfuse_dashboard_url"] == "https://telemetry.example.test/observe/"
+                )
+                assert fallback["langfuse_traces_url"] is None
 
             path = f"/control/v1/tools/{name}/policy"
             responses = await asyncio.gather(

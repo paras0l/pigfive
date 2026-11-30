@@ -52,7 +52,13 @@ from pigfive.integrations.obsidian.source_revision_service import (
     security_generation,
 )
 from pigfive.integrations.obsidian.study_publication import reconcile_plugin_scope
-from pigfive.integrations.obsidian.study_topics import TopicPage, topic_pages
+from pigfive.integrations.obsidian.study_topic_review import ReviewSchedule
+from pigfive.integrations.obsidian.study_topic_schedule import (
+    ReviewVersionConflict,
+    StudyCardRating,
+    record_review_rating,
+)
+from pigfive.integrations.obsidian.study_topics import TopicPage, resolve_study_card, topic_pages
 from pigfive.integrations.obsidian.vault_delivery_service import (
     backfill_pending_delivery_commands,
     claim_plugin_deliveries,
@@ -435,6 +441,19 @@ async def list_study_topics(request: Request) -> list[TopicPage]:
     identity: LearnerIdentity = request.state.learner_identity
     async with get_engine().begin() as connection:
         return await topic_pages(connection, identity.learner_id)
+
+
+@learning_asset_router.post("/study-topics/review", response_model=ReviewSchedule)
+async def save_study_topic_review(body: StudyCardRating, request: Request) -> ReviewSchedule:
+    identity: LearnerIdentity = request.state.learner_identity
+    async with get_engine().begin() as connection:
+        card = await resolve_study_card(connection, identity.learner_id, body)
+        if card is None:
+            raise HTTPException(status_code=404, detail="study_card_unavailable")
+        try:
+            return await record_review_rating(connection, identity.learner_id, card, body)
+        except ReviewVersionConflict as exc:
+            raise HTTPException(status_code=409, detail="study_review_changed") from exc
 
 
 @learning_asset_router.get("", response_model=list[LearningAssetView])

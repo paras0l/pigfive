@@ -43,4 +43,25 @@ note_study_topics = sa.Table(
     sa.Index("ix_note_topics_build", "next_build_at"),
 )
 
-__all__ = ["note_study_passages", "note_study_topics"]
+note_topic_reviews = sa.Table(
+    "note_topic_reviews",
+    metadata,
+    sa.Column(
+        "learner_id",
+        sa.String(128),
+        sa.ForeignKey("learners.learner_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column("card_id", sa.String(64), primary_key=True),
+    sa.Column("content_hash", sa.String(64), nullable=False),
+    sa.Column("version", sa.Integer(), nullable=False),
+    sa.Column("success_streak", sa.Integer(), nullable=False),
+    sa.Column("due_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("last_rating", sa.String(16), nullable=False),
+    sa.Column("last_request_id", sa.String(64), nullable=False),
+    sa.CheckConstraint(
+        "last_rating IN ('again', 'remembered')", name="ck_note_topic_review_rating"
+    ),
+)
+
+__all__ = ["note_study_passages", "note_study_topics", "note_topic_reviews"]

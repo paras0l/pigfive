@@ -152,7 +152,7 @@ export function ControlHint({ id, htmlFor, placement = "top", trigger = "interes
   return (
     <span ref={ref} className="control-hint" popover={trigger === "click" ? "auto" : "hint"}
       role={trigger === "click" ? "status" : "tooltip"} id={id} data-placement={placement}>
-      {children}
+      <span className="control-hint-copy">{children}</span>
     </span>
   );
 }

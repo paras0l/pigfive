@@ -32,6 +32,8 @@ interface SystemTrainingTask {
 export type MaterialGenerationConnection = "checking" | "unavailable" | "needs-setup" | "connected";
 
 interface TrainingTaskQueueProps {
+  requestedMaterialId?: string;
+  onRequestedMaterialFocused?: () => void;
   materials: PersonalizedTrainingMaterial[];
   catalog: ReturnType<typeof useTrainingMaterialCatalog>;
   syncedContextCount: number;
@@ -181,6 +183,8 @@ export function TrainingTaskQueue({
   onConfigureObsidian,
   onOpenSystemTask,
   onOpenMaterial,
+  requestedMaterialId,
+  onRequestedMaterialFocused,
 }: TrainingTaskQueueProps) {
   const {
     goal: [goal, setGoal],
@@ -209,7 +213,7 @@ export function TrainingTaskQueue({
   const [hasRetried, setHasRetried] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const resultCountRef = useRef<HTMLParagraphElement>(null);
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef(requestedMaterialId ?? null);
   const importTitleRef = useRef<HTMLInputElement>(null);
   const importBodyRef = useRef<HTMLTextAreaElement>(null);
   const [highlightedMaterial, setHighlightedMaterial] = useState<string | null>(null);
@@ -345,8 +349,11 @@ export function TrainingTaskQueue({
 
   useEffect(() => {
     const target = pendingFocus.current;
-    if (target && catalog.result && focusMaterial(target)) pendingFocus.current = null;
-  }, [catalog.result, focusMaterial]);
+    if (target && catalog.result && focusMaterial(target)) {
+      pendingFocus.current = null;
+      if (target === requestedMaterialId) onRequestedMaterialFocused?.();
+    }
+  }, [catalog.result, focusMaterial, onRequestedMaterialFocused, requestedMaterialId]);
 
   function viewMaterial(materialId: string) {
     if (focusMaterial(materialId)) {

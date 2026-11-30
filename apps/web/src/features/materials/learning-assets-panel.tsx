@@ -49,7 +49,6 @@ import { copyTextToClipboard } from "../../shared/ui/clipboard";
 import { ListPagination } from "../../shared/ui/list-pagination";
 import type { useLearningAssetDraft } from "./use-material-drafts";
 import type { useAssetStarActions } from "./use-asset-star-actions";
-import { StudyTopics } from "./study-topics";
 import "./learning-assets.css";
 
 const KIND_META: Record<
@@ -581,7 +580,6 @@ export function LearningAssetsPanel({
           </div>
         </div>
       </header>
-      <StudyTopics />
 
       <section className="assets-summary" aria-label="学习资产总览" data-ui-anchor="summary">
         <div

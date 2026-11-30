@@ -717,6 +717,59 @@ describe("learner home", () => {
     expect(screen.queryByRole("heading", { name: "阅读材料" })).not.toBeInTheDocument();
   });
 
+  it("opens note review only with an active Obsidian connection and returns to assets when it is lost", async () => {
+    const fetchMock = vi.mocked(fetch);
+    const defaultFetch = fetchMock.getMockImplementation()!;
+    let connection: "waiting" | "active" | "stale" | "failed" = "waiting";
+    const loadTopics = vi.fn(() => Response.json([]));
+    fetchMock.mockImplementation(async (input, options) => {
+      const url = String(input);
+      if (url.endsWith("/v1/assets/obsidian-plugin-status")) {
+        return connection === "failed" ? new Response(null, { status: 503 }) : Response.json({
+          paired: true,
+          connection_state: connection,
+          synced_context_count: connection === "active" ? 0 : 7,
+          last_synced_at: connection === "waiting" ? null : "2026-11-30T18:00:00Z",
+        });
+      }
+      if (url.endsWith("/v1/assets/study-topics")) return loadTopics();
+      return defaultFetch(input, options);
+    });
+
+    render(<LearnerHomePage />);
+    const nav = within(await screen.findByRole("navigation", { name: "学习功能导航" }));
+    fireEvent.click(nav.getByRole("button", { name: "学习资产" }));
+    expect(await screen.findByText("等待同步")).toBeVisible();
+    expect(nav.queryByRole("button", { name: "笔记复习" })).toBeNull();
+
+    connection = "active";
+    fireEvent.focus(window);
+    const review = await nav.findByRole("button", { name: "笔记复习" });
+    expect(loadTopics).not.toHaveBeenCalled();
+    fireEvent.click(review);
+    expect(review).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "笔记复习", level: 1 })).toBeVisible();
+    expect(await screen.findByText("还没有同步可复习的笔记。")).toBeVisible();
+
+    connection = "stale";
+    fireEvent.focus(window);
+    expect(await screen.findByRole("heading", { name: "学习资产", level: 1 })).toBeVisible();
+    expect(nav.queryByRole("button", { name: "笔记复习" })).toBeNull();
+
+    connection = "active";
+    fireEvent.focus(window);
+    const restored = await nav.findByRole("button", { name: "笔记复习" });
+    expect(restored).not.toHaveAttribute("aria-current");
+    fireEvent.click(restored);
+    expect(await screen.findByText("还没有同步可复习的笔记。")).toBeVisible();
+
+    connection = "failed";
+    fireEvent.focus(window);
+    expect(await screen.findByText("读取失败")).toBeVisible();
+    expect(nav.queryByRole("button", { name: "笔记复习" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "笔记复习", level: 1 })).toBeNull();
+  });
+
   it("opens the Wiki via the chosen paired Vault", async () => {
     localStorage.setItem("pigfive:obsidian-vault-name", "My Study Vault");
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

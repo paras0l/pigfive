@@ -1,5 +1,5 @@
 import { updateToolPolicy } from "../actions";
-import { Badge, CodeList, ConfirmAction, DataTable, Empty, Subnav } from "./components";
+import { Badge, CodeList, ConfirmAction, DataTable, Empty, LangfuseLink, Subnav } from "./components";
 import { formatCount, href } from "./format";
 import type { AgentCatalog, AgentPrompt, AgentSection, AgentSkill, AgentTool } from "./types";
 
@@ -20,7 +20,18 @@ export function AgentView({ catalog, section, notice }: {
     { label: "模型适配器", value: <code>{catalog.model_adapter}</code> },
     { label: "远程模型调用", value: <Badge status={catalog.remote_model_calls ? "enabled" : "disabled"} /> },
     { label: "水平评估模式", value: assessmentModes.get(catalog.assessment_execution_mode) ?? catalog.assessment_execution_mode },
-    { label: "Langfuse", value: <Badge status={catalog.langfuse_enabled ? "enabled" : "disabled"} /> },
+    {
+      label: "Langfuse",
+      value: (
+        <div className="control-agent-langfuse">
+          <Badge status={catalog.langfuse_enabled ? "enabled" : "disabled"} />
+          <LangfuseLink links={catalog} />
+          {catalog.langfuse_enabled && !catalog.langfuse_dashboard_url && !catalog.langfuse_traces_url ? (
+            <span className="control-cell-note">请检查 <code>PIGFIVE_LANGFUSE_EXTERNAL_URL</code>。</span>
+          ) : null}
+        </div>
+      ),
+    },
   ];
 
   return (

@@ -1,8 +1,10 @@
 """Synthetic notes only. Run on a migrated database with a name ending in _test."""
 
+import asyncio
 import os
+import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -14,6 +16,7 @@ import sqlalchemy as sa
 from pigfive.agent.memory.factual_memory_retrieval import load_and_revalidate_selection
 from pigfive.agent.memory.study_retrieval import evidence_rows
 from pigfive.agent.workflows import personalized_generation
+from pigfive.agent.workflows.personalized_evidence import complete_sentence_spans
 from pigfive.entrypoints.api import apps
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
 from pigfive.integrations.obsidian import study_topics
@@ -163,6 +166,211 @@ async def flow(monkeypatch):
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+async def test_topic_review_restores_a_valid_anchor_and_keeps_learner_records_distinct(flow):
+    run = await flow.client.post("/v1/runs", headers={"Idempotency-Key": uuid4().hex}, json={})
+    assert run.status_code == 201, run.text
+    workspace = await flow.client.get(f"/v1/runs/{run.json()['workflow_run_id']}/workspace")
+    assert workspace.status_code == 200, workspace.text
+    task, material = (workspace.json()[key] for key in ("task", "material"))
+    paragraph = material["paragraphs"][0]
+    left, right = complete_sentence_spans(paragraph["text"])[0]
+    sentence = paragraph["text"][left:right]
+    word = next(re.finditer(r"[A-Za-z]{4,}", sentence))
+    selection = word.group()
+    annotation = await flow.client.post(
+        f"/v1/tasks/{task['task_id']}/annotations",
+        headers={"Idempotency-Key": uuid4().hex},
+        json={
+            "expected_version": task["version"],
+            "kind": "vocabulary",
+            "span": {
+                "paragraph_id": paragraph["paragraph_id"],
+                "start": left + word.start(),
+                "end": left + word.end(),
+                "text_quote": selection,
+                "text_hash": sha256(selection.encode()).hexdigest(),
+            },
+            "user_explanation": "第一次理解",
+        },
+    )
+    assert annotation.status_code == 200, annotation.text
+    annotation_id = annotation.json()["annotations"][-1]["annotation_id"]
+    title = f"生词 / 短语：{selection}"  # noqa: RUF001
+    entries = []
+    for key, interpretation in [("first", "第一次理解"), ("second", "后来记下的解释")]:
+        capture = await flow.client.post(
+            "/v1/assets",
+            json={
+                "kind": "vocabulary",
+                "title": title,
+                "source_type": "annotation",
+                "source_task_id": task["task_id"],
+                "source_annotation_id": annotation_id,
+            },
+        )
+        assert capture.status_code == 201, capture.text
+        body = (
+            f"## 原文证据\n> {selection}\n## 我的解释\n{interpretation}\n"
+            "## 学习提示 · H1\n这是一条阅读时的提示。\n## 下次自查\n再定位一次。"
+        )
+        entry = note(key, body)
+        entry.update(
+            title=title,
+            kind="vocabulary",
+            tags=[],
+            source_key=f"Words/{key}.md",
+            asset_id=capture.json()["asset_id"],
+        )
+        entries.append(entry)
+    await flow.sync(entries, 0)
+    await flow.publish()
+
+    page = (await flow.client.get("/v1/assets/study-topics")).json()[0]
+    assert page["summary_kind"] == "updating"
+    (item,) = page["review_items"]
+    assert item["title"] == selection
+    (example,) = item["examples"]
+    assert example["quote"] == sentence
+    assert sentence[example["selection_start"] : example["selection_end"]] == selection
+    assert {record["text"] for record in example["records"]} == {"第一次理解", "后来记下的解释"}
+    assert all(record["label"] == "我的记录" for record in example["records"])
+    assert {source["heading"] for source in page["sources"]} == {"原文证据", "我的解释"}
+    assert set(example["refs"]) == {source["ref"] for source in page["sources"]}
+    assert example["review"]["state"] == "new"
+
+    await flow.grant("first", False)
+    page = (await flow.client.get("/v1/assets/study-topics")).json()[0]
+    assert page["review_items"][0]["examples"][0]["records"] == [
+        {"label": "我的记录", "text": "后来记下的解释"}
+    ]
+
+
+async def test_recall_schedule_and_new_reading_use_the_current_card(flow, monkeypatch):
+    correction = note(
+        "reading",
+        "## 阅读订正\nWhich detail explains why the council voted again?\n"
+        "- 模拟误选 A · The chair was absent.\n"
+        "- 正确选项 B · New data arrived.\n"
+        "- 第二次表决是因为新数据。\n"
+        "## 原文证据\n> The council voted again after new data arrived.\n"
+        "## 阅读原文\nThe council voted again after new data arrived.\n"
+        "## 复习安排\n2026-11-30\n",
+    )
+    correction.update(title="练习包订正 · The council vote")
+    unrelated = note("unrelated", "## 用法\nLearn to separate a concession from its main claim.")
+    await flow.sync([correction, unrelated], 0)
+    await flow.publish()
+
+    async def card():
+        pages = (await flow.client.get("/v1/assets/study-topics")).json()
+        return next(
+            (page["topic_key"], example)
+            for page in pages
+            for item in page["review_items"]
+            for example in item["examples"]
+            if item["title"] == "The council vote"
+        )
+
+    topic, example = await card()
+    assert example["question"] == "Which detail explains why the council voted again?"
+    assert example["quote"] == "The council voted again after new data arrived."
+    assert {record["label"] for record in example["records"]} == {
+        "模拟误选",
+        "正确选项",
+        "订正记录",
+    }
+    review = example["review"]
+    assert review["state"] == "new"
+    select = dict(topic_key=topic, card_id=review["card_id"], content_hash=review["content_hash"])
+    rate_path = "/v1/assets/study-topics/review"
+    command = dict(**select, rating="remembered", version=0, request_id=uuid4().hex)
+    first, replay = await asyncio.gather(
+        flow.client.post(rate_path, json=command), flow.client.post(rate_path, json=command)
+    )
+    assert first.status_code == replay.status_code == 200
+    saved = first.json()
+    assert saved == replay.json()
+    assert saved["version"] == 1 and saved["state"] == "scheduled"
+    assert (await card())[1]["review"] == saved
+    assert (
+        await flow.client.post(rate_path, json=command | {"request_id": uuid4().hex})
+    ).status_code == 409
+
+    early = await flow.client.post(
+        rate_path, json=command | {"request_id": uuid4().hex, "version": 1}
+    )
+    assert early.status_code == 200
+    assert early.json()["version"] == 2 and early.json()["due_at"] == saved["due_at"]
+    reviews = tables.note_topic_reviews
+    async with get_engine().begin() as conn:
+        await conn.execute(
+            reviews.update()
+            .where(reviews.c.learner_id == flow.owner, reviews.c.card_id == review["card_id"])
+            .values(due_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    assert (await card())[1]["review"]["state"] == "due"
+    second = await flow.client.post(
+        rate_path, json=command | {"request_id": uuid4().hex, "version": 2}
+    )
+    assert second.status_code == 200
+    assert datetime.fromisoformat(second.json()["due_at"]) > datetime.now(UTC) + timedelta(days=2)
+    again = await flow.client.post(
+        rate_path, json=command | {"request_id": uuid4().hex, "version": 3, "rating": "again"}
+    )
+    assert again.status_code == 200
+    assert datetime.fromisoformat(again.json()["due_at"]) < datetime.now(UTC) + timedelta(
+        minutes=11
+    )
+
+    generate_path = "/v1/training-materials/personalized/study-card"
+    practice = dict(**select, request_id=uuid4().hex)
+    requested = await flow.client.post(generate_path, json=practice)
+    assert requested.status_code == 202, requested.text
+    mid = requested.json()["material_id"]
+    assert (await flow.client.post(generate_path, json=practice)).json()["material_id"] == mid
+    ids = (await flow.material(mid))["source_context_ids"]
+    selected = await flow.selected(mid, ids)
+    assert set(selected) == {
+        example["question"],
+        example["quote"],
+        "模拟误选 A · The chair was absent.",
+        "正确选项 B · New data arrived.",
+        "第二次表决是因为新数据。",
+    }
+    injected: list[str] = []
+    original = personalized_generation.generate_personalized_reading
+
+    async def observe_card_contexts(contexts, **kwargs):
+        injected.extend(context["excerpt"] for context in contexts)
+        return await original(contexts, **kwargs)
+
+    monkeypatch.setattr(
+        personalized_generation, "generate_personalized_reading", observe_card_contexts
+    )
+    assert await process_personalized_material(mid) == "ready"
+    assert set(injected) == set(selected)
+
+    revision = note(
+        "reading",
+        str(correction["study_body"]).replace("第二次表决是因为新数据。", "新数据促成第二次表决。"),
+        str(correction["content_hash"]),
+    )
+    revision.update(title=correction["title"])
+    await flow.sync([revision, unrelated], 1)
+    await flow.publish()
+    revised = (await card())[1]["review"]
+    assert revised["card_id"] == review["card_id"]
+    assert revised["content_hash"] != review["content_hash"] and revised["state"] == "new"
+    assert (await flow.client.post(rate_path, json=command)).status_code == 404
+
+    await flow.grant("reading", False)
+    assert await flow.selected(mid, ids) == []
+    assert (await flow.client.post(rate_path, json=command)).status_code == 404
+    assert (
+        await flow.client.post(generate_path, json=practice | {"request_id": uuid4().hex})
+    ).status_code == 404
 
 
 async def test_import_and_existing_topics_follow_the_managed_folder_and_keep_real_quotes(flow):

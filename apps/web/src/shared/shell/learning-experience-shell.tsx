@@ -11,7 +11,7 @@ import { LearnerUsageDrawer, ThemeArtbook } from "./learning-experience-overlays
 import { AccountSidebar } from "../../features/account/account-sidebar";
 import { TRAINING_STAGE_LABELS } from "../../features/progress/learning-experience-display";
 
-export type LearningSurface = "home" | "training" | "progress" | "preferences" | "assets";
+export type LearningSurface = "home" | "training" | "progress" | "preferences" | "assets" | "study-topics";
 
 interface LearningExperienceShellProps {
   activePreferences: LearnerPreferences;
@@ -31,6 +31,7 @@ interface LearningExperienceShellProps {
   onSurfaceChange: (surface: LearningSurface) => void;
   onThemeArtbookOpen: () => void;
   onToggleNavigation: () => void;
+  studyTopicsAvailable: boolean;
   surface: LearningSurface;
   surfaceSubtitle: string;
   surfaceTitle: string;
@@ -61,6 +62,7 @@ export function LearningExperienceShell({
   onSurfaceChange: setSurface,
   onThemeArtbookOpen,
   onToggleNavigation: toggleNavigation,
+  studyTopicsAvailable,
   surface,
   surfaceSubtitle,
   surfaceTitle,
@@ -101,6 +103,7 @@ export function LearningExperienceShell({
           identity={identity}
           surface={surface}
           workspacePresent={Boolean(workspace) || hasStartedWorkspace}
+          studyTopicsAvailable={studyTopicsAvailable}
           navCollapsed={navCollapsed}
           activeThemeLabel={activeThemeLabel}
           onReturnHome={returnHome}

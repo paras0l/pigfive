@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -20,6 +20,8 @@ from pigfive.agent.memory.agent_memory import obsidian_memory
 from pigfive.agent.memory.agent_working_memory import working_memory
 from pigfive.agent.workflows import stable_thread_id
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.integrations.obsidian.study_topic_schedule import StudyCardSelection
+from pigfive.integrations.obsidian.study_topics import resolve_study_card
 from pigfive.materials.generation_failures import (
     MaterialGenerationIssue,
     current_material_issue_event,
@@ -454,6 +456,53 @@ async def reject_legacy_material_status_update(material_id: str, request: Reques
     )
 
 
+async def _enqueue_generated_material(
+    connection: AsyncConnection,
+    *,
+    learner_id: str,
+    material_id: str,
+    goal: str,
+    kinds: list[str],
+    context_ids: list[str],
+    objective_bundle: dict[str, Any] | None = None,
+) -> PersonalizedTrainingMaterialView:
+    now = datetime.now(UTC)
+    await connection.execute(
+        tables.personalized_training_materials.insert().values(
+            {
+                **new_material_job(
+                    material_id=material_id,
+                    learner_id=learner_id,
+                    title="正在生成个性化阅读",
+                    paragraphs=[],
+                    focus_points=[f"目标: {goal}"],
+                    goal=goal,
+                    origin="learner_generated",
+                    kinds=kinds,
+                    context_ids=context_ids,
+                    now=now,
+                ),
+                "objective_bundle": objective_bundle or {},
+            }
+        )
+    )
+    await connection.execute(
+        tables.personalized_material_events.insert().values(
+            material_id=material_id,
+            event_type="generation_requested",
+            stage="requested",
+            attempt=None,
+            message="学习者已请求 AI 生成阅读材料",
+            detail={"source_context_count": len(context_ids), "requested_kinds": kinds},
+            occurred_at=now,
+        )
+    )
+    return _material_view(
+        dict(await _owned_material(connection, learner_id, material_id)),
+        active_workflow_run_id=await latest_reading_run_id(connection, learner_id, completed=False),
+    )
+
+
 @training_material_router.post(
     "/personalized",
     response_model=PersonalizedTrainingMaterialView,
@@ -508,44 +557,15 @@ async def generate_personalized_training_material(
         adaptation_profile=profile,
         plan=plan,
     )
-    now = datetime.now(UTC)
     async with get_engine().begin() as connection:
-        await connection.execute(
-            tables.personalized_training_materials.insert().values(
-                {
-                    **new_material_job(
-                        material_id=material_id,
-                        learner_id=identity.learner_id,
-                        title="正在生成个性化阅读",
-                        paragraphs=[],
-                        focus_points=[f"目标: {generation.goal}"],
-                        goal=generation.goal,
-                        origin="learner_generated",
-                        kinds=generation.kinds,
-                        context_ids=[memory.memory_id for memory in memories],
-                        now=now,
-                    ),
-                    "objective_bundle": objective.model_dump(mode="json"),
-                }
-            )
-        )
-        await connection.execute(
-            tables.personalized_material_events.insert().values(
-                material_id=material_id,
-                event_type="generation_requested",
-                stage="requested",
-                attempt=None,
-                message="学习者已请求 AI 生成阅读材料",
-                detail={
-                    "source_context_count": len(memories),
-                    "requested_kinds": generation.kinds,
-                },
-                occurred_at=now,
-            )
-        )
-        row = await _owned_material(connection, identity.learner_id, material_id)
-        active_workflow_run_id = await latest_reading_run_id(
-            connection, identity.learner_id, completed=False
+        queued = await _enqueue_generated_material(
+            connection,
+            learner_id=identity.learner_id,
+            material_id=material_id,
+            goal=generation.goal,
+            kinds=generation.kinds,
+            context_ids=[memory.memory_id for memory in memories],
+            objective_bundle=objective.model_dump(mode="json"),
         )
     remembered_ids = list(
         dict.fromkeys([memory.memory_id for memory in memories] + list(recent_ids))
@@ -564,10 +584,79 @@ async def generate_personalized_training_material(
     except Exception:
         # Preserve the successful response if saving the next request's selection history fails.
         _LOGGER.warning("Could not remember the queued material selection", exc_info=True)
-    return _material_view(
-        row,
-        active_workflow_run_id=active_workflow_run_id,
+    return queued
+
+
+@training_material_router.post(
+    "/personalized/study-card",
+    response_model=PersonalizedTrainingMaterialView,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def generate_from_study_card(
+    body: StudyCardSelection, request: Request
+) -> PersonalizedTrainingMaterialView:
+    identity: LearnerIdentity = request.state.learner_identity
+    owner = identity.learner_id
+    material_key = uuid5(
+        NAMESPACE_URL,
+        f"pigfive:study-card:{owner}:{body.card_id}:{body.content_hash}:{body.request_id}",
     )
+    material_id = f"training_material_{material_key.hex}"
+    materials = tables.personalized_training_materials
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtextextended(material_id, 0)))
+        )
+        existing = (
+            (
+                await connection.execute(
+                    sa.select(materials).where(
+                        materials.c.learner_id == owner,
+                        materials.c.material_id == material_id,
+                    )
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if existing is not None:
+            return _material_view(
+                dict(existing),
+                active_workflow_run_id=await latest_reading_run_id(
+                    connection, owner, completed=False
+                ),
+            )
+        card = await resolve_study_card(connection, owner, body)
+        if card is None:
+            raise HTTPException(status_code=404, detail="study_card_unavailable")
+        try:
+            context_ids = await obsidian_memory.recall_note_passages(
+                connection,
+                MemoryAccessContext(
+                    learner_id=owner,
+                    agent_name="personalized_reading.generate",
+                    invocation_key=material_memory_invocation_key(material_id, automatic_due=False),
+                ),
+                [source.passage_id for source in card.sources[:6]],
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="study_card_generation_disabled") from exc
+        if not context_ids:
+            raise HTTPException(status_code=404, detail="study_card_unavailable")
+        if card.item.kind == "word":
+            goal = "在新文章中使用这张卡里的目标词。用新的句子练习辨认词义与搭配。"
+            kinds = ["vocabulary"]
+        else:
+            goal = "在新文章中练习这张卡涉及的阅读判断。依据新文章里的证据完成作答。"
+            kinds = ["reading_skill", "exam_skill"] if card.example.question else []
+        return await _enqueue_generated_material(
+            connection,
+            learner_id=owner,
+            material_id=material_id,
+            goal=goal,
+            kinds=kinds,
+            context_ids=context_ids,
+        )
 
 
 @training_material_router.post(

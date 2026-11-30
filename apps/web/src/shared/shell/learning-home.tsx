@@ -33,6 +33,8 @@ export interface LearningHomeProps {
   obsidianConnection: MaterialGenerationConnection;
   onRetryObsidianStatus: () => void;
   materialQueueActions: MaterialQueueActions;
+  requestedMaterialId?: string;
+  onRequestedMaterialFocused?: () => void;
   onResume: () => void;
   onContinueSession: (session: CompletedSessionRecord) => void;
   onStartReading: () => void;
@@ -60,6 +62,8 @@ export function LearningHome({
   obsidianConnection,
   onRetryObsidianStatus,
   materialQueueActions,
+  requestedMaterialId,
+  onRequestedMaterialFocused,
   onResume,
   onContinueSession,
   onStartReading,
@@ -69,7 +73,7 @@ export function LearningHome({
   collectorMode,
   onCollectorModeChange,
 }: LearningHomeProps) {
-  const materialCatalog = useTrainingMaterialCatalog(trainingMaterials);
+  const materialCatalog = useTrainingMaterialCatalog(trainingMaterials, requestedMaterialId);
   const sessions = trainingHistory.items;
   const latest = latestCompletedSession;
   const hasResumableTask = hasCachedWorkspace || Boolean(resumableWorkspace);
@@ -147,6 +151,8 @@ export function LearningHome({
         obsidianConnection={obsidianConnection}
         onRetryObsidianStatus={onRetryObsidianStatus}
         actions={materialQueueActions}
+        requestedMaterialId={requestedMaterialId}
+        onRequestedMaterialFocused={onRequestedMaterialFocused}
         systemPending={isPending}
         systemTask={{
           title: hasResumableTask

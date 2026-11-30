@@ -14,13 +14,14 @@ import { UsersIcon } from "@phosphor-icons/react/dist/ssr/Users";
 import { logout } from "../actions";
 import { controlGet, ControlApiError } from "../control-api";
 import { AgentView } from "./agent";
-import { href, isLearnerId, jobLabels, offsetParam, param, userFilters } from "./format";
-import { InvocationsView, JobsView, UsersView } from "./operations";
+import { href, isJobKind, isLearnerId, offsetParam, param, userFilters } from "./format";
+import { JobDetailView, JobsView } from "./jobs";
+import { InvocationsView, UsersView } from "./operations";
 import { OverviewView } from "./overview";
 import { RefreshButton } from "./refresh-button";
 import { StatisticsView } from "./statistics";
 import { UserUsageUnavailable, UserUsageView } from "./user-usage";
-import type { AgentCatalog, AgentSection, InvocationKind, InvocationPage, Job, JobKind, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
+import type { AgentCatalog, AgentSection, InvocationKind, InvocationPage, Job, JobDetail, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
 import "./dashboard.css";
 import "./analytics.css";
 
@@ -39,7 +40,8 @@ type View = (typeof views)[number]["key"];
 export default function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   const selected = views.find((view) => view.key === param(searchParams, "view")) ?? views[0];
   const contentKey = JSON.stringify([selected.key, param(searchParams, "kind"), param(searchParams, "section"),
-    param(searchParams, "learner_id"), offsetParam(searchParams), selected.key === "users" && userFilters(searchParams)]);
+    param(searchParams, "learner_id"), param(searchParams, "job_kind"), param(searchParams, "job_id"),
+    offsetParam(searchParams), selected.key === "users" && userFilters(searchParams)]);
 
   return (
     <div className="control-shell">
@@ -100,6 +102,8 @@ async function DashboardContent({ view, params }: { view: View; params: SearchPa
       return <UserUsageUnavailable offset={result.offset} filters={result.filters} message={result.message} />;
     case "jobs":
       return <JobsView page={result.page} kind={result.kind} />;
+    case "job-detail":
+      return <JobDetailView job={result.job} offset={result.offset} kind={result.kind} />;
     case "agent":
       return <AgentView catalog={result.catalog} section={result.section} notice={notice} />;
     case "invocations":
@@ -140,7 +144,20 @@ async function readView(view: View, params: SearchParams) {
       return { view, page, filters } as const;
     }
     case "jobs": {
-      const kind = rawKind && Object.hasOwn(jobLabels, rawKind) ? rawKind as JobKind : undefined;
+      const kind = isJobKind(rawKind) ? rawKind : undefined;
+      const jobKind = param(params, "job_kind");
+      const jobId = param(params, "job_id");
+      if (jobId !== undefined || jobKind !== undefined) {
+        let job: JobDetail | null = null;
+        if (isJobKind(jobKind) && jobId && /^[A-Za-z0-9_-]{1,128}$/.test(jobId)) {
+          try {
+            job = await controlGet<JobDetail>(`/jobs/${jobKind}/${encodeURIComponent(jobId)}`);
+          } catch (reason) {
+            if (!(reason instanceof ControlApiError) || reason.status !== 404) throw reason;
+          }
+        }
+        return { view: "job-detail", job, offset, kind } as const;
+      }
       const page = await controlGet<Page<Job>>(`/jobs?offset=${offset}${kind ? `&kind=${kind}` : ""}`);
       return { view, page, kind } as const;
     }

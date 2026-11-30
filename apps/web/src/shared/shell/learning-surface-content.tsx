@@ -30,6 +30,7 @@ import type { ThemeCollectorMode } from "../theme/contracts";
 import type { ThemeId } from "../theme/registry";
 import { CompletionPanel } from "./learning-experience-overlays";
 import { LearningAssetsPanel } from "../../features/materials/learning-assets-panel";
+import { StudyTopics } from "../../features/materials/study-topics";
 import { LearningHome } from "./learning-home";
 import { LearnerProfilePanel } from "../../features/progress/learner-profile-panel";
 import { LearningWorkspace } from "../../features/reading/learning-workspace";
@@ -173,6 +174,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     savedPreferences,
   } = props;
   const generationDraft = useMaterialGenerationDraft();
+  const [requestedMaterialId, setRequestedMaterialId] = useState<string>();
   const [preferencesEditor, setPreferencesEditor] = useState<PreferencesEditorState>({
     changes: {},
     saveStatus: "idle",
@@ -205,6 +207,16 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         syncLoadFailed={syncLoadFailed}
         openVaultSetupInitially={configureObsidianRequested}
         onVaultSetupClose={() => setConfigureObsidianRequested(false)}
+      />
+    );
+  } else if (surface === "study-topics") {
+    content = (
+      <StudyTopics
+        onPracticeQueued={refreshTrainingMaterials}
+        onViewPractice={(materialId) => {
+          setRequestedMaterialId(materialId);
+          setSurface("home");
+        }}
       />
     );
   } else if (surface === "progress") {
@@ -324,6 +336,8 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         obsidianConnection={materialGenerationConnection(pluginSyncStatus, syncPending, syncLoadFailed)}
         onRetryObsidianStatus={refreshPluginStatus}
         materialQueueActions={materialQueueActions}
+        requestedMaterialId={requestedMaterialId}
+        onRequestedMaterialFocused={() => setRequestedMaterialId(undefined)}
         onConfigureObsidian={() => {
           setConfigureObsidianRequested(true);
           setSurface("assets");

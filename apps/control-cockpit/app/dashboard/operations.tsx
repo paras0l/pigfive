@@ -2,9 +2,9 @@ import Link from "next/link";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 
 import { revokeSessions } from "../actions";
-import { Badge, ConfirmAction, DataTable, Empty, Pagination, Subnav, Timestamp } from "./components";
-import { formatCount, href, jobLabels, statusLabel, userAccountTypes, userSearchMaxLength, userSessionLabels, type UserFilters } from "./format";
-import type { InvocationKind, InvocationPage, Job, JobKind, Page, User } from "./types";
+import { Badge, ConfirmAction, DataTable, Empty, LangfuseLink, Pagination, Subnav, Timestamp } from "./components";
+import { formatCount, href, statusLabel, userAccountTypes, userSearchMaxLength, userSessionLabels, type UserFilters } from "./format";
+import type { InvocationKind, InvocationPage, Page, User } from "./types";
 
 export function UsersView({ page, filters, notice, revoked }: {
   page: Page<User>; filters: UserFilters; notice?: string; revoked?: string;
@@ -89,39 +89,6 @@ export function UsersView({ page, filters, notice, revoked }: {
   );
 }
 
-export function JobsView({ page, kind }: { page: Page<Job>; kind?: JobKind }) {
-  const kinds = Object.keys(jobLabels) as JobKind[];
-  const filters = [
-    { label: "全部", href: href({ view: "jobs" }), current: !kind },
-    ...kinds.map((key) => ({ label: jobLabels[key], href: href({ view: "jobs", kind: key }), current: kind === key })),
-  ];
-
-  return (
-    <>
-      <Subnav label="按任务类型筛选" items={filters} />
-      <section className="control-panel" aria-labelledby="control-jobs-title">
-        <div className="control-panel-heading">
-          <h2 id="control-jobs-title">{kind ? jobLabels[kind] : "全部后台任务"}</h2>
-        </div>
-        {page.items.length > 0 ? (
-          <DataTable label="后台任务列表" headings={["任务", "状态", "尝试次数", "创建时间（UTC）", "完成时间（UTC）"]} numericColumns={[2]}>
-            {page.items.map((job) => (
-              <tr key={`${job.kind}:${job.job_id}`}>
-                <th scope="row" className="control-identity"><span>{jobLabels[job.kind]}</span><code>{job.job_id}</code></th>
-                <td><Badge status={job.status} /></td>
-                <td className="control-number">{formatCount(job.attempt_count)}</td>
-                <td><Timestamp value={job.created_at} /></td>
-                <td><Timestamp value={job.completed_at} /></td>
-              </tr>
-            ))}
-          </DataTable>
-        ) : <Empty>此页暂无后台任务。</Empty>}
-        <Pagination page={page} query={kind ? { view: "jobs", kind } : { view: "jobs" }} />
-      </section>
-    </>
-  );
-}
-
 const auditLabels = { model: "模型调用", tool: "工具调用", audit: "审计事件" } as const;
 const auditHeadings: Record<InvocationKind, string[]> = {
   model: ["调用", "计量方式", "模型", "Tokens", "费用（USD）", "时间（UTC）"],
@@ -146,7 +113,7 @@ export function InvocationsView({ page, kind }: { page: InvocationPage; kind: In
       <section className="control-panel" aria-labelledby="control-invocations-title">
         <div className="control-panel-heading">
           <h2 id="control-invocations-title">{auditLabels[kind]}</h2>
-          {page.langfuse_traces_url ? <a href={page.langfuse_traces_url}>在 Langfuse 查看轨迹</a> : null}
+          <LangfuseLink links={page} />
         </div>
         {page.items.length > 0 ? (
           <DataTable label={auditLabels[kind]} headings={auditHeadings[kind]} numericColumns={kind === "model" ? [3, 4] : []}>

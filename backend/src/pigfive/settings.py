@@ -132,17 +132,31 @@ class Settings(BaseSettings):
         return bool(self.langfuse_enabled and self.langfuse_public_key and self.langfuse_secret_key)
 
     @property
-    def langfuse_traces_url(self) -> str | None:
-        if not self.langfuse_configured or self.langfuse_project_id is None:
+    def langfuse_dashboard_url(self) -> str | None:
+        if not self.langfuse_configured:
             return None
         try:
             base = urlsplit(self.langfuse_external_url)
+            port = base.port
         except ValueError:
             return None
-        if base.scheme not in {"http", "https"} or not base.hostname or base.username is not None:
+        if (
+            base.scheme not in {"http", "https"}
+            or not base.hostname
+            or base.username is not None
+            or port == 0
+            or "\\" in base.netloc
+            or any(character.isspace() for character in base.netloc)
+        ):
             return None
-        path = f"{base.path.rstrip('/')}/project/{self.langfuse_project_id}/traces"
-        return base._replace(path=path, query="", fragment="").geturl()
+        return base._replace(query="", fragment="").geturl()
+
+    @property
+    def langfuse_traces_url(self) -> str | None:
+        base = self.langfuse_dashboard_url
+        if base is None or self.langfuse_project_id is None:
+            return None
+        return f"{base.rstrip('/')}/project/{self.langfuse_project_id}/traces"
 
     @model_validator(mode="after")
     def resolve_remote_default_and_prevent_unsafe_production(self) -> Self:

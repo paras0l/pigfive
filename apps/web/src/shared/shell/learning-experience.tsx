@@ -108,7 +108,9 @@ export function LearningExperience({
   const [levelRefreshSequence, setLevelRefreshSequence] = useState(0);
   const [learnerUsage, setLearnerUsage] = useState<LearnerUsage | null>(null);
   const [configureObsidianRequested, setConfigureObsidianRequested] = useState(false);
-  const [surface, setSurface] = useState<LearningSurface>("home");
+  const [requestedSurface, setSurface] = useState<LearningSurface>("home");
+  const studyTopicsAvailable = pluginSyncStatus?.connection_state === "active" && !syncLoadFailed;
+  const surface = requestedSurface === "study-topics" && !studyTopicsAvailable ? "assets" : requestedSurface;
   const levelHistory = useLevelAssessmentHistory(surface === "progress", levelRefreshSequence);
   const [themeArtbookOpen, setThemeArtbookOpen] = useState(false);
   const [previewTheme, setPreviewTheme] = useState<ThemeId | null>(null);
@@ -243,9 +245,15 @@ export function LearningExperience({
         if (request !== pluginStatusRequest.current) return;
         setPluginSyncStatus(status);
         setSyncLoadFailed(false);
+        if (status?.connection_state !== "active") {
+          setSurface((current) => current === "study-topics" ? "assets" : current);
+        }
       })
       .catch(() => {
-        if (request === pluginStatusRequest.current) setSyncLoadFailed(true);
+        if (request !== pluginStatusRequest.current) return;
+        setPluginSyncStatus(null);
+        setSyncLoadFailed(true);
+        setSurface((current) => current === "study-topics" ? "assets" : current);
       })
       .finally(() => {
         if (request === pluginStatusRequest.current) setSyncPending(false);
@@ -270,7 +278,6 @@ export function LearningExperience({
     if (surface !== "assets") return;
     const refresh = () => {
       if (!readingAssets.current) void readAssets();
-      void readPluginStatus();
     };
     const timer = window.setInterval(refresh, 30_000);
     window.addEventListener("focus", refresh);
@@ -278,7 +285,7 @@ export function LearningExperience({
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [readAssets, readPluginStatus, surface]);
+  }, [readAssets, surface]);
 
   const readTrainingHistory = useCallback((page: number) => {
     const request = ++historyRequestRef.current;
@@ -306,12 +313,26 @@ export function LearningExperience({
   useEffect(() => {
     void readAssets();
     void refreshVaultStatus();
-    void readPluginStatus();
     return () => {
       assetsRequest.current += 1;
-      pluginStatusRequest.current += 1;
     };
-  }, [identity.learner_id, readAssets, readPluginStatus, refreshVaultStatus]);
+  }, [identity.learner_id, readAssets, refreshVaultStatus]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void readPluginStatus();
+    };
+    void readPluginStatus();
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      pluginStatusRequest.current += 1;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [identity.learner_id, readPluginStatus]);
 
   useEffect(() => {
     readTrainingHistory(1);
@@ -497,6 +518,7 @@ export function LearningExperience({
     progress: "学习进度",
     preferences: "偏好设置",
     assets: "学习资产",
+    "study-topics": "笔记复习",
   }[surface];
   const surfaceSubtitle = {
     home: "阅读与练习",
@@ -504,6 +526,7 @@ export function LearningExperience({
     progress: "阅读记录与反馈",
     preferences: "呈现与辅助方式",
     assets: "积累与复习",
+    "study-topics": "Obsidian 笔记",
   }[surface];
   const activeThemeDefinition = getThemeDefinition(previewTheme ?? activePreferences.skin);
 
@@ -526,6 +549,7 @@ export function LearningExperience({
       onSurfaceChange={setSurface}
       onThemeArtbookOpen={() => setThemeArtbookOpen(true)}
       onToggleNavigation={toggleNavigation}
+      studyTopicsAvailable={studyTopicsAvailable}
       surface={surface}
       surfaceSubtitle={surfaceSubtitle}
       surfaceTitle={surfaceTitle}
