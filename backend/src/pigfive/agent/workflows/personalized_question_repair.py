@@ -1,4 +1,4 @@
-"""Repair individual questions against evidence fixed before drafting."""
+"""Choose the repair scope and lock evidence for individual replacements."""
 
 import re
 from collections.abc import ValuesView
@@ -14,6 +14,7 @@ from pigfive.agent.workflows.personalized_model_outputs import (
 )
 
 _QUESTION_PATH = re.compile(r"^(?:question_bank|questions)(?:\[(\d+)\]|\.(\d+))(?=[.\[]|$)")
+_BANK_WIDE_PATHS = {"question_bank", "questions", "question_diversity"}
 _CONNECTOR = re.compile(
     r"\b(?:although|though|even though|because|since|while|when|if|unless|so that)\b",
     re.IGNORECASE,
@@ -35,6 +36,7 @@ class QuestionRepairEvidence:
 class QuestionRepairPlan:
     evidence_by_index: dict[int, QuestionRepairEvidence]
     indexed_feedback: bool
+    rebuild_bank: bool = False
 
 
 def evidence_has_ambiguous_relationship(quote: str) -> bool:
@@ -50,13 +52,18 @@ def plan_question_repair(
     attempt: int,
 ) -> QuestionRepairPlan:
     paths_by_index: dict[int, list[str]] = {}
+    bank_wide_feedback = False
     for fix in required_fixes:
-        path = fix.partition(":")[0].strip()
+        path = fix.partition(":")[0].strip().lstrip("$.")
+        if path in _BANK_WIDE_PATHS:
+            bank_wide_feedback = True
         if match := _QUESTION_PATH.match(path):
             index = int(match[1] or match[2])
             if index >= len(questions):
                 raise QuestionRepairUnavailable("question_repair_index_invalid")
             paths_by_index.setdefault(index, []).append(path)
+    if bank_wide_feedback or len(paths_by_index) == len(questions):
+        return QuestionRepairPlan(evidence_by_index={}, indexed_feedback=False, rebuild_bank=True)
 
     candidates: list[QuestionRepairEvidence] = []
     for paragraph_index, paragraph in enumerate(paragraphs):

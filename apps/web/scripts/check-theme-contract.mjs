@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const colorPattern = /#[\da-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)/gi;
@@ -39,11 +40,13 @@ function walk(directory) {
   });
 }
 
-for (const path of [
+const componentFiles = [
   ...walk(join(appRoot, "app")),
   ...walk(join(appRoot, "src/features")),
   ...walk(join(appRoot, "src/shared/shell")),
-]) {
+];
+
+for (const path of componentFiles) {
   if (!path.endsWith(".tsx")) continue;
   const source = readFileSync(path, "utf8");
   if (colorPattern.test(source)) {
@@ -52,6 +55,37 @@ for (const path of [
   colorPattern.lastIndex = 0;
   if (!path.endsWith("layout.tsx") && /theme\s*===\s*["']/.test(source)) {
     errors.push(`${relative(appRoot, path)}: business components must not branch on a theme id`);
+  }
+}
+
+const { CSSStyleSheet } = new JSDOM().window;
+const legacyTextColors = JSON.parse(readFileSync(join(appRoot, "scripts/legacy-text-colors.json"), "utf8"));
+const contextualColor = /^(?:currentcolor|inherit|initial|unset|revert|revert-layer|transparent|accentcolortext|buttontext|canvastext|fieldtext|graytext|highlighttext|linktext|marktext|selecteditemtext|visitedtext)$/i;
+
+function* fixedTextColors(rules, scope = []) {
+  for (const rule of rules) {
+    const prelude = rule.selectorText ?? rule.cssText.split("{", 1)[0];
+    const location = [...scope, prelude.trim()];
+    for (const property of ["color", "-webkit-text-fill-color"]) {
+      const value = rule.style?.getPropertyValue(property);
+      if (!value || /\bvar\(/i.test(value) || contextualColor.test(value)) continue;
+      const priority = rule.style.getPropertyPriority(property) ? " !important" : "";
+      yield [...location, `${property}: ${value}${priority}`].join(" | ").replace(/\s+/g, " ");
+    }
+    if (rule.cssRules) yield* fixedTextColors(rule.cssRules, location);
+  }
+}
+
+for (const path of [...componentFiles, ...walk(join(appRoot, "src/shared/ui"))]) {
+  if (!path.endsWith(".css")) continue;
+  const file = relative(appRoot, path).split(sep).join("/");
+  const stylesheet = new CSSStyleSheet();
+  stylesheet.replaceSync(readFileSync(path, "utf8"));
+  const allowances = [...(legacyTextColors[file] ?? [])];
+  for (const declaration of fixedTextColors(stylesheet.cssRules)) {
+    const index = allowances.indexOf(declaration);
+    if (index === -1) errors.push(`${file}: ${declaration}. Use a theme variable for text color.`);
+    else allowances.splice(index, 1);
   }
 }
 

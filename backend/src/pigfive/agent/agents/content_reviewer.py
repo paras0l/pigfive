@@ -18,7 +18,7 @@ from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY
 
 ProviderName = Literal["ollama", "deepseek", "longcat"]
 ContentType = Literal["calibration_reading", "matched_reading"]
-CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v5"
+CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v6"
 _COMPACT_REPORT_STYLE = (
     "summary 用一句话概括结论。每条 issue 用一句 explanation 指明证据，"
     "再用一句 required_fix 给出可执行的修法。只列实际缺陷，"
@@ -218,6 +218,8 @@ class RemoteContentReviewerAdapter:
                 "source topic or facts. Originality was checked before this review."
             ),
         }
+        if request.content_type == "matched_reading":
+            source_reference["grammar_targets"] = request.source_item.get("grammar_targets", [])
         candidate = dict(request.candidate_item)
         candidate.pop("review", None)
         return DEFAULT_PROMPT_REGISTRY.render(

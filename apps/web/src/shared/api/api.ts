@@ -464,18 +464,6 @@ export interface ObsidianPluginSyncStatus {
   last_synced_at: string | null;
 }
 
-export interface ObsidianOrganizerRun {
-  run_id: string;
-  status: "queued" | "planned";
-  next_step: "sync_obsidian_plugin";
-}
-
-export function triggerObsidianInboxOrganization(): Promise<ObsidianOrganizerRun> {
-  return request<ObsidianOrganizerRun>("/v1/assets/obsidian-organizer-runs", {
-    method: "POST",
-  });
-}
-
 export interface PersonalizedTrainingMaterial {
   material_id: string;
   title: string;
@@ -549,7 +537,20 @@ export interface MaterialGenerationIssue {
 export interface MaterialProgressStep {
   id: string;
   label: string;
-  state: "waiting" | "running" | "completed" | "retrying" | "review" | "failed" | "rejected" | "interrupted" | "skipped";
+  state:
+    | "waiting"
+    | "blocked"
+    | "running"
+    | "revising"
+    | "completed"
+    | "reused"
+    | "retrying"
+    | "review"
+    | "failed"
+    | "rejected"
+    | "interrupted"
+    | "skipped"
+    | "unknown";
   detail: string;
   updated_at: string | null;
 }
@@ -578,6 +579,34 @@ export async function listTrainingMaterials(
     );
   }
   return result as PersonalizedTrainingMaterial[];
+}
+
+export interface TrainingMaterialPage {
+  items: PersonalizedTrainingMaterial[];
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
+}
+
+export async function listTrainingMaterialPage(
+  view: { page: number; query: string; locateId?: string },
+  signal: AbortSignal,
+): Promise<TrainingMaterialPage> {
+  const query = new URLSearchParams({ page: String(view.page) });
+  if (view.query) query.set("q", view.query);
+  if (view.locateId) query.set("locate_material_id", view.locateId);
+  const result = await request<TrainingMaterialPage | null>(
+    `/v1/training-materials/page?${query}`, { signal },
+  );
+  if (!result || !Array.isArray(result.items) || !Number.isInteger(result.page) ||
+    !Number.isInteger(result.total_pages) || !Number.isInteger(result.total_items)) {
+    throw new LearnerApiError(
+      { code: "TEMPORARY_UNAVAILABLE", reason: "invalid_material_page" },
+      502,
+    );
+  }
+  return result;
 }
 
 export function generatePersonalizedTrainingMaterial(

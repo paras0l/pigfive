@@ -25,6 +25,8 @@ export type Page<T> = {
   limit: number;
 };
 
+export type InvocationPage = Page<Invocation> & { langfuse_traces_url?: string | null };
+
 export type Outcomes = {
   succeeded: number;
   failed: number;

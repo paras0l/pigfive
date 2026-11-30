@@ -84,13 +84,12 @@ export function LearningExperience({
   const [syncPending, setSyncPending] = useState(true);
   const [syncLoadFailed, setSyncLoadFailed] = useState(false);
   const assetsRequest = useRef(0);
+  const assetCreateRevision = useRef(0);
   const readingAssets = useRef(false);
   const pluginStatusRequest = useRef(0);
   const {
     materials: trainingMaterials,
     actions: materialQueueActions,
-    loadState: materialQueueLoadState,
-    isRefreshing: isMaterialQueueRefreshing,
     refresh: refreshTrainingMaterials,
     markStarted: markTrainingMaterialStarted,
   } = useTrainingMaterialQueue(identity.learner_id);
@@ -209,10 +208,11 @@ export function LearningExperience({
 
   const readAssets = useCallback(() => {
     const request = ++assetsRequest.current;
+    const creationAtStart = assetCreateRevision.current;
     readingAssets.current = true;
     return listLearningAssets()
       .then((assets) => {
-        if (request !== assetsRequest.current) return;
+        if (request !== assetsRequest.current || creationAtStart !== assetCreateRevision.current) return;
         setLearningAssets((current) => {
           const currentById = new Map(current.items.map((item) => [item.assetId, item]));
           return {
@@ -268,9 +268,17 @@ export function LearningExperience({
 
   useEffect(() => {
     if (surface !== "assets") return;
-    const timer = window.setInterval(() => void readPluginStatus(), 30_000);
-    return () => window.clearInterval(timer);
-  }, [readPluginStatus, surface]);
+    const refresh = () => {
+      if (!readingAssets.current) void readAssets();
+      void readPluginStatus();
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [readAssets, readPluginStatus, surface]);
 
   const readTrainingHistory = useCallback((page: number) => {
     const request = ++historyRequestRef.current;
@@ -381,7 +389,10 @@ export function LearningExperience({
     refreshTrainingMaterials,
     markTrainingMaterialStarted,
     setError,
-    setLearningAssets,
+    setLearningAssets: (update) => {
+      assetCreateRevision.current += 1;
+      setLearningAssets(update);
+    },
     setStartedWorkspace,
     setSurface,
     setThemeArtbookOpen,
@@ -465,8 +476,6 @@ export function LearningExperience({
         trainingMaterials,
         articleImportDraft,
         materialQueueActions,
-        materialQueueLoadState,
-        isMaterialQueueRefreshing,
         refreshTrainingMaterials,
         startPersonalizedMaterial,
         changeCollectorMode,

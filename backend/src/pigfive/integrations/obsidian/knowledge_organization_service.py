@@ -59,6 +59,7 @@ from pigfive.integrations.obsidian.organization_domain import (
     candidate_idempotency_key,
 )
 from pigfive.integrations.obsidian.vault_delivery_service import enqueue_vault_delivery
+from pigfive.integrations.obsidian.wiki_paths import WIKI_INBOX
 from pigfive.materials.content_quality import SourceSpan
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
@@ -1529,6 +1530,8 @@ async def _commit_versioned_patch(
     expected_version = int(proposal["expected_asset_version"])
     if int(asset["version"]) != expected_version:
         raise RuntimeError("knowledge_asset_version_conflict")
+    if str(asset["relative_path"] or "").startswith(f"{WIKI_INBOX}/"):
+        raise RuntimeError("wiki_source_writeback_disabled")
     candidate = (
         (
             await connection.execute(

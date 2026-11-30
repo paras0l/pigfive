@@ -263,7 +263,11 @@ MATERIAL_GENERATION_STEP_EVENT = "generation_step"
 
 
 async def record_material_generation_step(
-    row: dict[str, Any], step: str, phase: Literal["started", "finished", "reused"]
+    row: dict[str, Any],
+    step: str,
+    phase: Literal["started", "finished", "reused"],
+    *,
+    next_step: str | None = None,
 ) -> None:
     material = tables.personalized_training_materials.c
     async with get_engine().begin() as connection:
@@ -278,6 +282,13 @@ async def record_material_generation_step(
         )
         if material_id is None:
             return  # The publish transaction also releases the claim.
+        detail = {
+            "phase": phase,
+            "graph_thread_id": row["graph_thread_id"],
+            "claim": row["claimed_by"],
+        }
+        if next_step is not None:
+            detail["next_step"] = next_step
         await _insert_event(
             connection,
             material_id=material_id,
@@ -285,11 +296,7 @@ async def record_material_generation_step(
             stage=step,
             attempt=int(row["generation_attempt_count"]),
             message=f"{step}: {phase}",
-            detail={
-                "phase": phase,
-                "graph_thread_id": row["graph_thread_id"],
-                "claim": row["claimed_by"],
-            },
+            detail=detail,
         )
 
 

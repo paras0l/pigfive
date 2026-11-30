@@ -1,0 +1,284 @@
+{
+  "schema": "pigfive-practice-pack/v1",
+  "lessons": [
+    {
+      "title": "The Rain Garden at Number Twelve",
+      "paragraphs": [
+        "After an unusually wet spring, a small library tested a rain garden beside its entrance. Water had collected on the pavement because compacted soil could not absorb runoff. The gardeners planted grasses native to a nearby wetland in a shallow basin. Their roots slowed the water long enough for it to sink in.",
+        "A second benefit surprised the staff. The basin became a habitat for insects that had rarely been seen near the library. The gardeners therefore asked the council to make room for another basin. They described resilience as a design goal: the entrance should still be usable when the next storm arrives."
+      ],
+      "words": [["runoff", "雨水径流"], ["habitat", "动物或植物的栖息地"], ["resilience", "扰动之后仍能维持功能的韧性"]],
+      "extra_words": ["wetland", "roots", "soil"],
+      "phrases": [["make room", "make"]],
+      "question": ["What directly reduced standing water near the entrance?", "The insects that began living near the entrance.", "The basin and roots slowed runoff and allowed it to sink in."],
+      "evidence_quote": "The gardeners planted grasses native to a nearby wetland in a shallow basin. Their roots slowed the water long enough for it to sink in.",
+      "correction": "昆虫是后续观察到的收益。根系减缓径流，才是积水减少的直接机制。"
+    },
+    {
+      "title": "A Reservation Is Only a Promise",
+      "paragraphs": [
+        "The library used to allocate its study rooms in two-hour blocks. A student could make a reservation before class, but a long reservation sometimes kept the room empty after the student left. The staff chose shorter blocks during the busiest hour because they wanted the same rooms to serve more people.",
+        "The plan worked for short visits, although some students who needed to read without distraction preferred the old rule. The library kept the longer blocks in the morning. As a result, the schedule still supported both focused reading and quick visits."
+      ],
+      "words": [["allocate", "按规则分配有限资源"], ["reservation", "预约"], ["distraction", "分散注意力的干扰"]],
+      "phrases": [["make a reservation", "make"]],
+      "question": ["Why did the library retain some long booking blocks?", "To increase the length of all visits during peak hours.", "To support students who benefit from uninterrupted study."],
+      "evidence_quote": "The plan worked for short visits, although some students who needed to read without distraction preferred the old rule. The library kept the longer blocks in the morning.",
+      "correction": "although 引出偏爱长时段的另一组学生。上午的长时段保留给需要连续专注的学生。"
+    },
+    {
+      "title": "The Brown Bin Experiment",
+      "paragraphs": [
+        "At a school cafeteria, a brown bin was introduced for organic scraps. The first sign simply said food waste. Students still put plastic wrappers inside because the sign gave no examples. The kitchen manager tried a second sign with pictures of apple cores, rice and empty wrappers.",
+        "Contamination fell the following week. The scraps were then suitable for compost, and fewer bags went to landfill. The manager said that a small sign can make a difference when it clarifies a specific action. She recorded the number of bags each week to estimate the change in waste-related emissions."
+      ],
+      "words": [["organic", "可进入堆肥流程的有机物料"], ["compost", "有机废料制成的堆肥"], ["emissions", "排放量"]],
+      "phrases": [["make a difference", "make"]],
+      "question": ["What was different about the second sign?", "It changed the color of the bin.", "It showed concrete examples to clarify how to sort items."],
+      "evidence_quote": "The kitchen manager tried a second sign with pictures of apple cores, rice and empty wrappers.",
+      "correction": "第二个标牌新增了图片示例。题干问的是流程信息的变化，桶的颜色在实验开始时已经确定。"
+    },
+    {
+      "title": "Seven Checks Before the Curtain",
+      "paragraphs": [
+        "A theatre group wrote a long checklist for its final rehearsal. Members began to read the entire list aloud before each scene. They spent so much time checking items that they lost track of the next cue. Because the process took several minutes, the rehearsal leader had to make a decision about which checks belonged at the door and which could happen earlier.",
+        "The group learned to prioritize the checks that would prevent a performance from stopping. For that reason, microphone batteries remained on the door list while costume repairs moved to the afternoon list. One oversight would still matter, so each performer checked a partner's microphone as well as their own."
+      ],
+      "words": [["rehearsal", "正式表演前的排练"], ["prioritize", "排列任务优先顺序"], ["oversight", "疏忽、漏掉的一项"]],
+      "phrases": [["make a decision", "make"]],
+      "question": ["What principle drove the shorter door checklist?", "Keep every instruction in its original place.", "Keep checks that prevent interruptions during the performance."],
+      "evidence_quote": "The group learned to prioritize the checks that would prevent a performance from stopping.",
+      "correction": "抓住 prevent a performance from stopping。团队把任务移到更合适的时间，并非删掉所有次要任务。"
+    },
+    {
+      "title": "Willows Make a Living Barrier",
+      "paragraphs": [
+        "A rowing club noticed that waves were cutting into a low shoreline. The caretaker planted willows rather than building a concrete barrier. The thick vegetation could reduce erosion because its stems and roots reduced the speed of small waves.",
+        "In the next survey, there was less exposed soil behind the young trees. The volunteers asked how trees affect water flow and whether the effect would last in winter. They kept taking photographs after storms. A few quiet weeks could show a promising pattern, but only the storm photographs could test the barrier under pressure."
+      ],
+      "words": [["erosion", "水流或风造成的侵蚀"], ["shoreline", "水面与陆地交接的岸线"], ["vegetation", "一个区域内的植被"]],
+      "extra_words": ["affect", "effect", "roots", "soil"],
+      "question": ["Why did the club continue photographing the bank after storms?", "To prove the trees would cause more waves.", "To test whether the barrier works under conditions that produce erosion."],
+      "evidence_quote": "A few quiet weeks could show a promising pattern, but only the storm photographs could test the barrier under pressure.",
+      "correction": "安静水况只能提供初步线索。文章最后一句把暴风雨后的照片视为对方案的压力复测。"
+    },
+    {
+      "title": "A Queue That Sometimes Moves Backward",
+      "paragraphs": [
+        "A community clinic had an early morning queue even though most patients held an appointment. The clinic had enough examination capacity across the day, but nearly half the patients arrived in the same hour. The staff therefore moved routine consultations away from the morning rush.",
+        "They also added a nurse near the door to perform triage. An urgent patient could reach a clinician ahead of a routine appointment because the nurse ranked the need for immediate care. The waiting board now describes that rule, so a queue that changes order seems less arbitrary."
+      ],
+      "words": [["appointment", "约定的就诊时间"], ["capacity", "能够接诊的总量"], ["triage", "按紧急程度分诊"]],
+      "question": ["Why can a patient who arrives later be seen first?", "Later arrivals are always given shorter appointments.", "Triage gives urgent cases priority over routine cases."],
+      "evidence_quote": "An urgent patient could reach a clinician ahead of a routine appointment because the nurse ranked the need for immediate care.",
+      "correction": "联系 ahead of 与 immediate care。文章提供的是依病情的优先规则。"
+    },
+    {
+      "title": "A Dark Corridor Through the Park",
+      "paragraphs": [
+        "A park installed bright lights near every path after a safety complaint. Wildlife monitors noticed fewer bats along the river. Because many bats are nocturnal, continuous light can disrupt their movement between feeding areas and their daytime habitat.",
+        "The park redirected the lamps toward the busy path and dimmed them on an unused bridge. The paths stayed visible, and a darker route returned along the river. The monitors measured activity on both lit and dark sections to check whether the change helped."
+      ],
+      "words": [["nocturnal", "主要在夜间活动的"], ["disrupt", "打乱原有活动或秩序"], ["habitat", "日间停留或觅食的栖息地"]],
+      "extra_words": ["river"],
+      "question": ["Why did the staff create a darker route along the river?", "To keep all people out of the park after dark.", "To reduce light disturbance where bats travel."],
+      "evidence_quote": "Because many bats are nocturnal, continuous light can disrupt their movement between feeding areas and their daytime habitat.",
+      "correction": "公园调整灯的方向和照度。沿河黑暗通道直接回应的是蝙蝠在觅食地之间迁移的需求。"
+    },
+    {
+      "title": "One Story and Two Timetables",
+      "paragraphs": [
+        "A student argued that later classes would improve attendance. His evidence was an anecdote about a friend who missed a morning lecture. The teacher asked him to find a counterexample because one story could not establish a pattern across the whole school.",
+        "He found afternoon sessions with empty seats as well as full morning sessions. The new observations did not settle the issue, but they made room for a narrower inference. Attendance might depend on which students work early shifts and on whether a class was compulsory."
+      ],
+      "words": [["anecdote", "个别经历形成的轶事证据"], ["counterexample", "与普遍断言不一致的反例"], ["inference", "从材料推出的判断"]],
+      "phrases": [["made room", "made"]],
+      "question": ["What did the student gain from finding a counterexample?", "Confirmation that every morning class has good attendance.", "A reason to narrow his claim and examine other factors."],
+      "evidence_quote": "The new observations did not settle the issue, but they made room for a narrower inference. Attendance might depend on which students work early shifts and on whether a class was compulsory.",
+      "correction": "反例可以削弱笼统断言。末句提出的两个因素说明如何缩小和验证推断。"
+    },
+    {
+      "title": "The Empty Bicycle Rack",
+      "paragraphs": [
+        "A station installed a new bicycle rack because the old rack filled early. Weeks later the new rack was still partly empty. A volunteer traced the route from the shared path and found a difficult turn into the new parking area. The turn was a bottleneck during the morning rush.",
+        "The station marked a safer entrance and scheduled maintenance for the old path. The number of parked bicycles grew as a result. A later survey asked riders about demand for covered spaces. It treated convenient access and shelter as two different questions."
+      ],
+      "words": [["bottleneck", "限制整体通行能力的瓶颈"], ["maintenance", "维修和日常保养"], ["demand", "对车位的实际需求"]],
+      "question": ["What explains the low early use of the new rack?", "There were too many covered spaces.", "The approach contained a difficult turn."],
+      "evidence_quote": "A volunteer traced the route from the shared path and found a difficult turn into the new parking area. The turn was a bottleneck during the morning rush.",
+      "correction": "早期空置对应第一段的 difficult turn。遮蔽需求直到改入口之后才另行调查。"
+    },
+    {
+      "title": "Reading a River at Three Points",
+      "paragraphs": [
+        "A river volunteer measured a pollutant at three bridges. The upstream reading was low while the two downstream readings rose after rain. A drain might pollute the river, but the pollution could have several sources because runoff from heavy rain carries material from many roads at once.",
+        "The volunteers sampled again in dry weather and after a light rain. Therefore, their report distinguished a repeatable downstream pattern from a theory about a single drain. Identifying the pattern was useful even before the group could name a responsible source."
+      ],
+      "words": [["pollutant", "能够造成污染的物质"], ["pollute", "使水、土壤或空气受到污染"], ["pollution", "污染这一结果或状态"]],
+      "extra_words": ["river", "runoff"],
+      "derived": [["pollution", "pollute"]],
+      "question": ["What did the volunteers establish more confidently?", "The exact drain that caused every high reading.", "A downstream pattern that could be measured again."],
+      "evidence_quote": "Therefore, their report distinguished a repeatable downstream pattern from a theory about a single drain.",
+      "correction": "区分可重复的下游数据和对单一排水口的假设。雨水可能同时把多条道路上的物质带进河流。"
+    },
+    {
+      "title": "Six Minutes Between Two Buses",
+      "paragraphs": [
+        "On paper, the transfer between two bus lines took six minutes. In practice, the first bus sometimes arrived two minutes late while the second one left on time. The transfer was unreliable because the walking route between the stops already took five minutes.",
+        "The planners made a small change to the interval in the evening schedule. For this reason, riders arriving on the first bus could still reach the second stop after a short delay. The planners counted successful transfers before expanding the change to other departures."
+      ],
+      "words": [["transfer", "从一条线路换乘另一条线路"], ["unreliable", "实际执行结果不稳定的"], ["interval", "两个事件之间的时间间隔"]],
+      "phrases": [["made a small change", "made"]],
+      "question": ["Why did a two-minute delay matter in the old timetable?", "The second bus always departed before the first bus was scheduled to arrive.", "The walking time already used most of the six-minute connection."],
+      "evidence_quote": "On paper, the transfer between two bus lines took six minutes. In practice, the first bus sometimes arrived two minutes late while the second one left on time. The transfer was unreliable because the walking route between the stops already took five minutes.",
+      "correction": "结合 6 分钟名义间隔和 5 分钟步行时间。只剩 1 分钟缓冲，因此延误 2 分钟就可能错过。"
+    },
+    {
+      "title": "Repeat the Claim Before You Challenge It",
+      "paragraphs": [
+        "During peer review, two students seemed to disagree about an essay. One thought the author had assumed that everyone could work from home. The other had read the sentence as an example about workers with a stable internet connection. They were arguing about different claims.",
+        "The teacher asked each reader to paraphrase the sentence because a paraphrase makes an assumption easier to see. The author then clarified the condition that limited the claim. The group could finally discuss whether the argument was persuasive under that condition."
+      ],
+      "words": [["paraphrase", "用自己的话准确复述"], ["assumption", "推理中默认的前提"], ["persuasive", "能够让读者信服的"]],
+      "question": ["What made the original disagreement hard to resolve?", "The students refused to state an opinion.", "They interpreted the scope of the claim differently."],
+      "evidence_quote": "One thought the author had assumed that everyone could work from home. The other had read the sentence as an example about workers with a stable internet connection. They were arguing about different claims.",
+      "correction": "一人理解为所有人，另一人理解为满足网络条件的群体。两人起初评价的是范围不同的主张。"
+    },
+    {
+      "title": "Receipts from the Repair Market",
+      "paragraphs": [
+        "A repair stall offered to refurbish old lamps. People liked the low prices but asked what would happen if a lamp stopped working the next week. Because there was no written warranty, customers could not tell which repairs the stall would replace for free.",
+        "The owner printed the same warranty on every receipt and labeled the inventory by repair date. As a result, complaints could be matched to a specific batch of parts. The new records also showed which lamp designs were worth repairing again."
+      ],
+      "words": [["refurbish", "修整旧物，让它恢复可用"], ["warranty", "承诺在约定范围内维修或更换的保修"], ["inventory", "在售或存放商品清单"]],
+      "question": ["What did labeling by repair date help the owner do?", "Guarantee that a lamp would never break.", "Trace a complaint to a batch of parts used in a repair."],
+      "evidence_quote": "The owner printed the same warranty on every receipt and labeled the inventory by repair date. As a result, complaints could be matched to a specific batch of parts.",
+      "correction": "按日期标记让投诉能够与维修批次对上。这改善了可追溯性，保修范围另由收据说明。"
+    },
+    {
+      "title": "The Strip That Protects the Wetland",
+      "paragraphs": [
+        "A farmer left a grassy buffer between a field and a wetland. The grass slowed runoff because dense roots held the soil in place. Fewer nutrients washed out of the field after storms. The wetland then had fewer sudden changes in algae growth.",
+        "The farmer compared that strip with a bare edge along a nearby field. The comparison suggested that the buffer could help protect biodiversity. The project team plans to visit in several seasons because plant and insect numbers naturally change over the year."
+      ],
+      "words": [["buffer", "减弱外部影响的缓冲带"], ["nutrients", "进入水体后会改变生物生长的养分"], ["biodiversity", "生物物种与生态系统的多样性"]],
+      "extra_words": ["runoff", "wetland", "roots"],
+      "question": ["How might the buffer protect the wetland?", "By adding nutrients and encouraging rapid algae growth.", "By slowing runoff and reducing the amount of material washed into the wetland."],
+      "evidence_quote": "The grass slowed runoff because dense roots held the soil in place. Fewer nutrients washed out of the field after storms. The wetland then had fewer sudden changes in algae growth.",
+      "correction": "因果链依次是草根固定土壤、减缓径流、减少养分冲入。题干问的是缓冲带产生作用的机制。"
+    },
+    {
+      "title": "Minutes with a Place for Doubt",
+      "paragraphs": [
+        "A neighborhood committee used to write only final decisions in its minutes. It was difficult to check who would perform each action because the notes did not name an owner. The secretary redesigned the minutes to include an owner, a deadline and a short reason.",
+        "The committee also recorded unresolved objections. As a result, readers could tell the difference between a decision reached by consensus and a decision adopted after a vote. The minutes improved transparency and gave the next meeting a basis for verification."
+      ],
+      "words": [["consensus", "经过讨论形成的共识"], ["transparency", "让参与者看见决策信息的透明度"], ["verification", "核对记录或证据是否吻合的查验"]],
+      "question": ["What did the record of unresolved objections make visible?", "Which objections were automatically accepted as decisions.", "Which decisions had genuine consensus and which were passed by vote."],
+      "evidence_quote": "The committee also recorded unresolved objections. As a result, readers could tell the difference between a decision reached by consensus and a decision adopted after a vote.",
+      "correction": "保留异议帮助读者区分共识与表决通过。文章并未说被记录的异议本身形成决定。"
+    },
+    {
+      "title": "A Cooler Room with No New Chiller",
+      "paragraphs": [
+        "An advice center tried to keep one waiting room open on hotter days. The room became warm because sunlight fell directly on its large west window. The team tested an outside screen to provide shade before the sunlight reached the glass.",
+        "The screen lowered afternoon temperatures, and a small change in ventilation helped warm air leave the room. Together, the changes made the center more resilient and helped it make better use of the space during ordinary heat waves. The center still prepared an emergency plan for worse weather."
+      ],
+      "words": [["shade", "遮挡直射阳光的阴影或遮蔽物"], ["ventilation", "室内外空气交换的通风"], ["resilient", "在外部压力下仍能维持功能的"]],
+      "phrases": [["make better use of", "make"]],
+      "question": ["Why was the screen installed outside the window?", "To keep warm air inside the room after opening the window.", "To reduce direct sunlight before it reached the glass."],
+      "evidence_quote": "The team tested an outside screen to provide shade before the sunlight reached the glass.",
+      "correction": "支撑句是 before the sunlight reached the glass。通风改变是另一项措施，有独立机制。"
+    },
+    {
+      "title": "A Sign-Up Sheet with Fewer Columns",
+      "paragraphs": [
+        "A volunteer group used to ask for a street address when people signed up to receive meeting notices. Most notices went by email. The group chose to minimize the information it collected because one contact detail was sufficient for that purpose.",
+        "The new form explains when members will delete a contact record and asks for separate consent before using an address for deliveries. As a result, members know the purpose and retention period before they submit the form. It became easier for the team to explain each remaining box."
+      ],
+      "words": [["minimize", "减少到完成目标所必需的程度"], ["consent", "知情之后给出的同意"], ["retention", "记录保留的时长或规则"]],
+      "question": ["Why did the team remove the street address from the general form?", "Email addresses cannot be used to send meeting notices.", "One contact detail was enough to send the meeting notices."],
+      "evidence_quote": "Most notices went by email. The group chose to minimize the information it collected because one contact detail was sufficient for that purpose.",
+      "correction": "题干问数据最小化的依据。一般通知只需一个联系渠道，配送用途另行征求同意。"
+    },
+    {
+      "title": "A Higher Price with a Smaller Margin",
+      "paragraphs": [
+        "A baker increased the price of a loaf after a supplier raised the cost of flour. Weekly revenue went up. The owner checked the margin, however, because wages and packaging had also become more expensive during the same period.",
+        "The new figures showed that the baker kept less money from each loaf despite the higher selling price. The bakery therefore tried a different package size before changing the price again. The test was small enough to show whether the new margin depended on packaging costs or on how many customers would return."
+      ],
+      "words": [["supplier", "为经营提供原料或零件的供应商"], ["revenue", "销售收入"], ["margin", "扣去相关成本后留下的利润空间"]],
+      "question": ["How could revenue increase while the margin fell?", "The bakery sold loaves for less and flour became cheaper.", "The selling price rose, but the combination of costs rose enough to leave less per loaf."],
+      "evidence_quote": "The new figures showed that the baker kept less money from each loaf despite the higher selling price.",
+      "correction": "收入指标与单位利润空间衡量不同。原文同时指出面粉、工资和包装的成本压力。"
+    },
+    {
+      "title": "Five Pots After a Dry Week",
+      "paragraphs": [
+        "A garden class grew seedlings in five pots. After one dry week, the pots filled with loose soil still held some moisture. The clay-rich pot looked darker, but much of its water stayed near the surface because the packed clay could absorb water only slowly.",
+        "The students measured soil at two depths on the next day. As a result, they could distinguish a wet surface from water reaching the roots of a seedling. They recorded the two measurements separately before comparing the five pots."
+      ],
+      "words": [["seedling", "刚长出的幼苗"], ["moisture", "土壤或空气中保留的水分"], ["absorb", "让水进入材料内部并吸收"]],
+      "extra_words": ["soil"],
+      "question": ["Why did the students measure at two depths?", "So they could give every pot more water before the comparison.", "So they could distinguish surface wetness from water near the roots."],
+      "evidence_quote": "The students measured soil at two depths on the next day. As a result, they could distinguish a wet surface from water reaching the roots of a seedling.",
+      "correction": "表土湿润与水分抵达根部是两个观测值。两处深度共同解释表象与实际吸水情况的差异。"
+    },
+    {
+      "title": "The Apology That Sounded Too Formal",
+      "paragraphs": [
+        "A student translated a short apology for a classmate. Her first version was literal and preserved each detail, but it sounded like a legal statement. She consulted two sample conversations because an apology also depends on register and on how close the speakers are.",
+        "In her revision, she kept the reason for the apology and softened one expression that sounded overly distant. The result was shorter and conveyed the original nuance more naturally. Her partner checked that she had kept responsibility for the mistake explicit."
+      ],
+      "words": [["literal", "逐字对应的"], ["register", "随交际场景变化的语体"], ["nuance", "态度或意思上的细微差别"]],
+      "question": ["What was the main reason for changing the first translation?", "It omitted every reason given in the original apology.", "Its words were inappropriate for the relationship between the speakers."],
+      "evidence_quote": "Her first version was literal and preserved each detail, but it sounded like a legal statement. She consulted two sample conversations because an apology also depends on register and on how close the speakers are.",
+      "correction": "原译保留细节，却像法律声明。文章关注人际关系所要求的语体和距离感。"
+    },
+    {
+      "title": "A Bike Lane That Changed Only One Commute",
+      "paragraphs": [
+        "A town studied emissions after putting in a protected bike lane. There were more riders in the morning, but the east road still showed congestion because most freight deliveries took a route that the lane did not affect.",
+        "The team counted trips at two additional junctions. Therefore, it could explain which commute changed and which traffic flows remained steady. The next report stated the effect on short school trips separately from the overall change in town traffic."
+      ],
+      "words": [["congestion", "道路上的拥堵"], ["commute", "日常上下学或上下班的通勤"], ["emissions", "交通活动造成的排放"]],
+      "extra_words": ["affect", "effect"],
+      "question": ["Why was congestion still high on the east road?", "The new lane stopped all students from riding a bicycle.", "Most freight traffic followed a route unaffected by the new lane."],
+      "evidence_quote": "There were more riders in the morning, but the east road still showed congestion because most freight deliveries took a route that the lane did not affect.",
+      "correction": "正文指出货运路线未变化。短程学生通勤和道路货运量是不同的交通流。"
+    },
+    {
+      "title": "A Photograph With Two Dates",
+      "paragraphs": [
+        "A town archive received a picture of a bridge. A volunteer entered the year printed on the back as the capture date. Another volunteer found that the year referred to a later exhibition. They created a revision because the archive needed to distinguish the date of the object from the date of its display.",
+        "The new metadata lists both dates with their respective sources. It shows provenance for each claim and retains the earlier entry. Consequently, a reader can see why the record changed and can revisit the evidence if a new source appears."
+      ],
+      "words": [["metadata", "说明资料身份、日期和来源的结构化信息"], ["provenance", "一项信息的来历和流转依据"], ["revision", "对旧记录保留痕迹的修订"]],
+      "question": ["Why did the archive keep both dates?", "The volunteers wanted two interchangeable capture dates.", "They described two different events in the life of the photograph."],
+      "evidence_quote": "A volunteer entered the year printed on the back as the capture date. Another volunteer found that the year referred to a later exhibition. They created a revision because the archive needed to distinguish the date of the object from the date of its display.",
+      "correction": "展览年份和拍摄年份指向不同事件。出处字段帮助后来的读者理解每个日期的含义。"
+    },
+    {
+      "title": "What a Night Noise Log Can Show",
+      "paragraphs": [
+        "A group of residents reported sudden noise near a loading area. One complaint mentioned a truck and another mentioned a metal gate. The inspector used an acoustic meter because individual reports could not show whether the recorded peaks exceeded the agreed threshold.",
+        "The meter recorded brief peaks shortly before closing time. The inspector compared their timing with the gate log and then observed the gate in use. As a result, the team could test a quieter closing procedure before spending money on a large barrier."
+      ],
+      "words": [["complaint", "向处理者反映问题的投诉"], ["acoustic", "与声学或声响测量有关的"], ["threshold", "触发某种判定的临界值"]],
+      "question": ["Why was the timing of the peaks useful?", "It proved that all other reports of noise were false.", "It let the inspector compare measurements with the gate activity log."],
+      "evidence_quote": "The meter recorded brief peaks shortly before closing time. The inspector compared their timing with the gate log and then observed the gate in use.",
+      "correction": "时间对照让检查员形成可验证的来源假设。真正测试还包括现场观察和较安静的关闭流程。"
+    },
+    {
+      "title": "Remembering the Reason Instead of the Answer",
+      "paragraphs": [
+        "A learner recognized the correct letter on an old reading question but could not explain the answer. She changed her review routine because recognition of the letter hid the same gap in retrieval. Her next attempt used a different passage with a similar cause-and-effect structure.",
+        "In the new passage she underlined the reason marker and wrote the correction in a full sentence. As a result, she could explain a recurrence of the same error in a later text. Her notes now keep the original choice, its supporting evidence and a prompt for a fresh attempt."
+      ],
+      "words": [["retrieval", "主动从记忆中提取信息"], ["correction", "针对原来错误的订正"], ["recurrence", "同一种问题后来再次出现"]],
+      "question": ["Why did the learner switch to a different passage?", "To make the original answer letter easier to remember.", "To test whether she could recover the reasoning without relying on a familiar option letter."],
+      "evidence_quote": "She changed her review routine because recognition of the letter hid the same gap in retrieval. Her next attempt used a different passage with a similar cause-and-effect structure.",
+      "correction": "更换文章是迁移复测。学员要重新找原因标记和证据，不能只靠记住旧选项。"
+    }
+  ]
+}

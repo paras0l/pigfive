@@ -4,7 +4,7 @@ import { ControlHint } from "../../shared/ui/control-hint";
 
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
-import { BookOpenText, CaretRight, CheckCircle, Clock, Plus, Sparkle } from "@phosphor-icons/react";
+import { BookOpenText, CaretRight, CheckCircle, Clock, MagnifyingGlass, Plus, Sparkle } from "@phosphor-icons/react";
 
 import type {
   PersonalizedMaterialGenerationInput,
@@ -12,13 +12,14 @@ import type {
 } from "../../shared/api/api";
 import { AiElapsed } from "../../shared/ui/ai-elapsed";
 import { AiSkeleton } from "../../shared/ui/ai-skeleton";
+import { ListPagination } from "../../shared/ui/list-pagination";
 import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
 import { MaterialProgressButton, MaterialProgressDrawer } from "./material-generation-progress";
+import type { useTrainingMaterialCatalog } from "./use-training-material-catalog";
 import {
   PREPARING_MATERIAL_STATUSES,
   type MaterialQueueActions,
   type MaterialQueueFeedback,
-  type MaterialQueueLoadState,
 } from "./use-training-material-queue";
 import { DEFAULT_IMPORT_GOAL, type useArticleImportDraft, type useMaterialGenerationDraft } from "./use-material-drafts";
 
@@ -32,14 +33,13 @@ export type MaterialGenerationConnection = "checking" | "unavailable" | "needs-s
 
 interface TrainingTaskQueueProps {
   materials: PersonalizedTrainingMaterial[];
+  catalog: ReturnType<typeof useTrainingMaterialCatalog>;
   syncedContextCount: number;
   obsidianConnection: MaterialGenerationConnection;
   onRetryObsidianStatus: () => void;
   actions: MaterialQueueActions;
   generationDraft: ReturnType<typeof useMaterialGenerationDraft>;
   importDraft: ReturnType<typeof useArticleImportDraft>;
-  loadState?: MaterialQueueLoadState;
-  isRefreshing?: boolean;
   onRefresh?: () => void;
   systemTask: SystemTrainingTask;
   systemPending?: boolean;
@@ -168,14 +168,13 @@ function shortDate(value: string): string {
 
 export function TrainingTaskQueue({
   materials,
+  catalog,
   syncedContextCount,
   obsidianConnection,
   onRetryObsidianStatus,
   actions,
   generationDraft,
   importDraft,
-  loadState = "ready",
-  isRefreshing = false,
   onRefresh,
   systemTask,
   systemPending = false,
@@ -208,10 +207,14 @@ export function TrainingTaskQueue({
     draftRevisionRef,
   } = importDraft;
   const [hasRetried, setHasRetried] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const resultCountRef = useRef<HTMLParagraphElement>(null);
+  const pendingFocus = useRef<string | null>(null);
   const importTitleRef = useRef<HTMLInputElement>(null);
   const importBodyRef = useRef<HTMLTextAreaElement>(null);
   const [highlightedMaterial, setHighlightedMaterial] = useState<string | null>(null);
   const highlightTimeout = useRef<number | undefined>(undefined);
+  const hasSearchInput = searchInput.trim().length > 0;
   const generationPending =
     actions.feedback.generate?.status === "submitting" ||
     actions.feedback.import?.status === "submitting";
@@ -220,7 +223,9 @@ export function TrainingTaskQueue({
   const connectionActionLabel = obsidianConnection === "checking"
     ? "正在检查 Obsidian 连接…"
     : obsidianConnection === "unavailable" ? "重试检查 Obsidian 连接" : null;
-  const materialTitles = new Map(materials.map((material) => [material.material_id, materialTitle(material)]));
+  const materialTitles = new Map(
+    [...materials, ...(catalog.result?.items ?? [])].map((material) => [material.material_id, materialTitle(material)]),
+  );
   const announcedCards = new Set(
     Object.values(actions.feedback).flatMap((feedback) =>
       feedback?.status === "queued" ? [feedback.materialId] : [],
@@ -327,14 +332,36 @@ export function TrainingTaskQueue({
     setFileFeedback("");
   }
 
-  function viewMaterial(materialId: string) {
+  const focusMaterial = useCallback((materialId: string) => {
     const card = document.getElementById(materialCardId(materialId));
-    if (!card) return;
+    if (!card) return false;
     card.focus({ preventScroll: true });
-    card.scrollIntoView({ block: "nearest", behavior: "instant" });
+    card.scrollIntoView?.({ block: "nearest", behavior: "instant" });
     setHighlightedMaterial(materialId);
     window.clearTimeout(highlightTimeout.current);
     highlightTimeout.current = window.setTimeout(() => setHighlightedMaterial(null), 1800);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target && catalog.result && focusMaterial(target)) pendingFocus.current = null;
+  }, [catalog.result, focusMaterial]);
+
+  function viewMaterial(materialId: string) {
+    if (focusMaterial(materialId)) {
+      pendingFocus.current = null;
+      return;
+    }
+    pendingFocus.current = materialId;
+    setSearchInput("");
+    catalog.locate(materialId);
+  }
+
+  function searchMaterials(value: string) {
+    pendingFocus.current = null;
+    setHasRetried(false);
+    catalog.search(value);
   }
   const toggleKind = (kind: PersonalizedMaterialGenerationInput["kinds"][number]) => {
     setKinds((current) =>
@@ -534,7 +561,39 @@ export function TrainingTaskQueue({
           </button>
         </article>
 
-        {materials.map((material) => {
+        <div className="training-queue-browser">
+          <form method="get" role="search" aria-label="阅读材料" className="training-queue-search" onSubmit={(event) => {
+            event.preventDefault();
+            if (hasSearchInput) searchMaterials(searchInput);
+          }}>
+            <label className="pigfive-floating-field" htmlFor="training-material-search">
+              <MagnifyingGlass size={17} aria-hidden="true" />
+              <span className="floating-label">搜索阅读材料</span>
+              <input
+                id="training-material-search"
+                type="search"
+                name="q"
+                autoComplete="off"
+                enterKeyHint="search"
+                spellCheck={false}
+                maxLength={160}
+                value={searchInput}
+                placeholder="输入文章标题"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSearchInput(value);
+                  if (!value.trim() && catalog.query) searchMaterials("");
+                }}
+              />
+            </label>
+            {hasSearchInput ? <button type="submit" className="quiet-button">搜索</button> : null}
+          </form>
+          <p className="training-queue-results" role="status" ref={resultCountRef} tabIndex={-1}>
+            {catalog.result ? `共 ${catalog.result.total_items} 篇材料` : ""}
+          </p>
+        </div>
+
+        {catalog.result?.items.map((material) => {
           const cardId = materialCardId(material.material_id);
           const failed = material.status === "generation_failed" || material.status === "rejected";
           const retrying = material.status === "requested" && Boolean(material.generation_issue?.retry_at);
@@ -645,24 +704,39 @@ export function TrainingTaskQueue({
         />
       ) : null}
 
-      {loadState === "failed" || hasRetried ? (
+      {catalog.result ? (
+        <ListPagination
+          label="阅读材料分页"
+          page={catalog.result.page}
+          totalPages={catalog.result.total_pages}
+          onChange={(page) => {
+            pendingFocus.current = null;
+            resultCountRef.current?.focus();
+            catalog.goToPage(page);
+          }}
+        />
+      ) : null}
+      {catalog.failed || hasRetried ? (
         <div className="training-queue-empty">
-          <p role="status">{isRefreshing ? "正在读取个性化材料…" : loadState === "failed" ? "暂时无法读取最新材料。你可以先读推荐文章。" : "材料列表已更新。"}</p>
-          {onRefresh ? <button type="button" className="quiet-button" aria-disabled={isRefreshing} onClick={() => {
-            if (isRefreshing) return;
+          <p role="status">{catalog.isLoading ? "正在读取个性化材料…" : catalog.failed
+            ? (catalog.result ? "暂时无法刷新材料，当前显示上次读取的结果。" : "暂时无法读取材料。")
+            : "材料列表已更新。"}</p>
+          <button type="button" className="quiet-button" aria-disabled={catalog.isLoading} onClick={() => {
+            if (catalog.isLoading) return;
             setHasRetried(true);
-            onRefresh();
-          }}>{loadState === "failed" ? "重试读取材料" : "刷新材料列表"}</button> : null}
+            catalog.refresh();
+            onRefresh?.();
+          }}>{catalog.failed ? "重试读取材料" : "刷新材料列表"}</button>
         </div>
       ) : null}
-      {loadState === "loading" && materials.length === 0 ? (
-        <div className="training-queue-empty" role="status">正在读取个性化材料…</div>
-      ) : loadState === "ready" && materials.length === 0 ? (
+      {catalog.isLoading && !catalog.result && !catalog.failed && !hasRetried ? (
+        <div className="training-queue-empty" aria-busy="true">正在读取个性化材料…</div>
+      ) : catalog.result?.total_items === 0 ? (
         <div className="training-queue-empty">
           <Sparkle size={24} weight="duotone" />
           <div>
-            <strong>队列里还没有个性化材料</strong>
-            <p>生成或导入的文章会保存在这里。</p>
+            <strong>{catalog.query ? "没有符合搜索条件的材料" : "队列里还没有个性化材料"}</strong>
+            {!catalog.query ? <p>生成或导入的文章会保存在这里。</p> : null}
           </div>
         </div>
       ) : null}

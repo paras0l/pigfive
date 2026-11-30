@@ -111,10 +111,22 @@ async def test_provider_retry_records_attempts_and_uses_operation_model(
 
 @pytest.mark.parametrize("compact_report", [False, True])
 def test_review_records_provider_usage_for_a_rejected_response(compact_report: bool) -> None:
+    grammar_targets = [
+        {
+            "construction_id": "clause.nominal.whether_if.v1",
+            "target_facets": ["form"],
+            "task_strategies": ["identify_span", "reconstruct"],
+        }
+    ]
+
     def handle(request: httpx2.Request) -> httpx2.Response:
-        system_prompt = json.loads(request.content)["messages"][0]["content"]
+        messages = json.loads(request.content)["messages"]
+        system_prompt = messages[0]["content"]
         assert ("summary 用一句话" in system_prompt) is compact_report
         assert "approve 仅用于所有分数至少4" in system_prompt
+        user_prompt = messages[1]["content"]
+        assert json.dumps(grammar_targets) in user_prompt
+        assert "只有 relation_choice 需要选项" in user_prompt
         return httpx2.Response(
             200,
             json={
@@ -136,8 +148,9 @@ def test_review_records_provider_usage_for_a_rejected_response(compact_report: b
         compact_report=compact_report,
     )
 
+    request = ContentReviewRequest("matched_reading", {"grammar_targets": grammar_targets}, {})
     with capture_review_attempts() as attempts, pytest.raises(ValueError):
-        adapter.review(ContentReviewRequest("matched_reading", {}, {}))
+        adapter.review(request)
 
     assert len(attempts) == 1
     assert attempts[0].outcome == "invalid_response"
@@ -151,7 +164,14 @@ async def test_assessment_objective_compaction_is_opt_in() -> None:
     seen = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
-        prompt = json.loads(request.content)["messages"][-1]["content"]
+        payload = json.loads(request.content)
+        grammar = payload["format"]["$defs"]["PersonalizedGrammarOutput"]
+        assert "task_kind" in grammar["required"]
+        properties = grammar["properties"]
+        assert properties["task_kind"]["enum"] == ["identify_span", "reconstruct"]
+        assert properties["target_facets"]["items"]["enum"] == ["form"]
+        assert properties["options"]["maxItems"] == 0
+        prompt = payload["messages"][-1]["content"]
         after_opening_tag = prompt.partition("<objective_bundle>")[2]
         seen.append(json.loads(after_opening_tag.partition("</objective_bundle>")[0]))
         return httpx2.Response(200, json={"message": {"content": "{}"}})
@@ -159,7 +179,13 @@ async def test_assessment_objective_compaction_is_opt_in() -> None:
     objective = {
         "objective_bundle_id": "bundle-test",
         "learner_id": "learner-test",
-        "target_grammar_structures": [{"construction_id": "fixture-grammar"}],
+        "target_grammar_structures": [
+            {
+                "construction_id": "clause.nominal.whether_if.v1",
+                "target_facets": ["form"],
+                "task_strategies": ["identify_span", "reconstruct"],
+            }
+        ],
     }
     adapter = PersonalizedAssessmentAdapter(
         provider="ollama",

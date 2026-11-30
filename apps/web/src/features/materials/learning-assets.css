@@ -291,12 +291,12 @@
     border-top: 0;
   }
 
-  .assets-shell .asset-card footer button {
+  .assets-shell .asset-card footer :is(button, a) {
     min-block-size: var(--ui-control-compact);
     font-size: var(--ui-font-control);
   }
 
-  .assets-shell .asset-card footer button:hover {
+  .assets-shell .asset-card footer :is(button, a):hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }

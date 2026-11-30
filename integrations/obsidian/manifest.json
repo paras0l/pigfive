@@ -1,9 +1,9 @@
 {
   "id": "pigfive-learning-sync",
-  "name": "pigfive Learning Sync",
-  "version": "0.1.0",
+  "name": "PigFive Wiki",
+  "version": "0.2.0",
   "minAppVersion": "1.6.0",
-  "description": "Sync pigfive learning assets and approved Obsidian notes.",
-  "author": "pigfive",
+  "description": "Sync PigFive learning sources and build an evidence-linked learning Wiki.",
+  "author": "PigFive",
   "isDesktopOnly": true
 }

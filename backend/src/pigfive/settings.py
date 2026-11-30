@@ -2,6 +2,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -107,6 +108,7 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "http://localhost:3100"
     langfuse_external_url: str = "http://localhost:3100"
+    langfuse_project_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]+$")
     langfuse_environment: str = "development"
     learner_usage_token_limit: int = Field(default=1_000_000, ge=1)
     guest_usage_token_limit: int = Field(default=50_000, ge=1)
@@ -124,6 +126,23 @@ class Settings(BaseSettings):
     obsidian_cli_timeout_seconds: int = 15
     obsidian_bridge_url: str = "http://host.docker.internal:8787"
     obsidian_bridge_token: SecretStr | None = None
+
+    @property
+    def langfuse_configured(self) -> bool:
+        return bool(self.langfuse_enabled and self.langfuse_public_key and self.langfuse_secret_key)
+
+    @property
+    def langfuse_traces_url(self) -> str | None:
+        if not self.langfuse_configured or self.langfuse_project_id is None:
+            return None
+        try:
+            base = urlsplit(self.langfuse_external_url)
+        except ValueError:
+            return None
+        if base.scheme not in {"http", "https"} or not base.hostname or base.username is not None:
+            return None
+        path = f"{base.path.rstrip('/')}/project/{self.langfuse_project_id}/traces"
+        return base._replace(path=path, query="", fragment="").geturl()
 
     @model_validator(mode="after")
     def resolve_remote_default_and_prevent_unsafe_production(self) -> Self:

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from unicodedata import normalize
@@ -17,6 +17,8 @@ from pigfive.reading.grammar_challenge import (
 )
 from pigfive.reading.grammar_ontology import load_grammar_catalog
 from pigfive.reading.schemas import GrammarChallengeView, LearnerQuestionOptionView
+
+GRAMMAR_MISTAKE_EVENT = "grammar_mistake_recorded_v1"
 
 
 @dataclass(frozen=True)
@@ -172,6 +174,27 @@ async def verify_grammar_correction(
             resolved_at=now if correct else None,
         )
     )
+    if not correct and attempt_count > state.attempt_count:
+        events = tables.domain_events
+        key = f"{task_id}:{content_version_id}:{challenge.challenge_id}:{attempt_count}"
+        await connection.execute(
+            pg_insert(events)
+            .values(
+                event_id=f"grammar_mistake_{sha256(key.encode()).hexdigest()[:32]}",
+                event_type=GRAMMAR_MISTAKE_EVENT,
+                aggregate_id=task_id,
+                aggregate_version=attempt_count,
+                payload={
+                    "content_version_id": content_version_id,
+                    "challenge": asdict(challenge),
+                    "submission": correction,
+                    "answer_text": challenge.answer_text,
+                    "hint_revealed": state.hint_revealed,
+                },
+                occurred_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=[events.c.event_id])
+        )
     return (
         replace(
             state,

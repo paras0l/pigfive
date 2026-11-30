@@ -1,0 +1,21 @@
+.list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-4);
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+}
+
+.list-pagination button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .list-pagination button.quiet-button {
+    min-block-size: 3rem;
+  }
+}

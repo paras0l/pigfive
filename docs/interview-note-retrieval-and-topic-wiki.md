@@ -26,7 +26,7 @@ RAG 在生成时检索与请求有关的原始证据，本项目用数据库全�
 
 ## 一次订正如何进入材料
 
-以同一个学生的两篇笔记 A、B 为例。A 的订正写在第 1,100 个字符之后。只共享前 900 字符时，任何检索器都看不到这次订正。学生可以在单篇笔记的 Obsidian 属性中设置 `binnagent_study_full: true`。插件才会为选材和专题发送这篇正文，单篇上限 50,000 字符。后续同步用 SHA-256 判断是否需要重传。超出已配置笔记数时，插件会报告超限，以免截断的文件清单被解释成撤权。[插件同步入口](../integrations/obsidian/src/main.ts) · [导入协议](../backend/src/pigfive/integrations/obsidian/learning_asset_routes.py)
+以同一个学生的两篇笔记 A、B 为例。A 的订正写在第 1,100 个字符之后。只共享前 900 字符时，任何检索器都看不到这次订正。学生可以在单篇笔记的 Obsidian 属性中设置 `pigfive_study_full: true`。插件会为选材、专题和 Wiki 发送这篇正文，单篇上限 50,000 字符。后续同步用 SHA-256 判断是否需要重传。超出已配置笔记数时，插件会报告超限，以免截断的文件清单被解释成撤权。[插件笔记范围](../integrations/obsidian/src/source_notes.ts) · [导入协议](../backend/src/pigfive/integrations/obsidian/learning_asset_routes.py)
 
 ```mermaid
 flowchart LR

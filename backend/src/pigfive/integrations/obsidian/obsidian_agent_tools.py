@@ -1,4 +1,4 @@
-"""Governed Tool adapters over the native BinnAgentX learner memory module."""
+"""Governed tool adapters over the PigFive learner memory module."""
 
 from __future__ import annotations
 

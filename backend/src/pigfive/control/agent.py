@@ -96,6 +96,7 @@ class InvocationPage(BaseModel):
     offset: int
     limit: int
     total: int
+    langfuse_traces_url: str | None = None
 
 
 @router.get("/v1/agent")
@@ -159,7 +160,7 @@ async def agent() -> AgentView:
     return AgentView(
         model_adapter=settings.model_adapter,
         remote_model_calls=bool(settings.enable_remote_model_calls),
-        langfuse_enabled=settings.langfuse_enabled,
+        langfuse_enabled=settings.langfuse_configured,
         assessment_execution_mode=settings.level_assessment_execution_mode,
         tools=tool_views,
         prompts=prompt_views,
@@ -291,4 +292,10 @@ async def invocations(
             )
         ).mappings()
         items = [InvocationView.model_validate(row) for row in rows]
-    return InvocationPage(items=items, offset=offset, limit=limit, total=total or 0)
+    return InvocationPage(
+        items=items,
+        offset=offset,
+        limit=limit,
+        total=total or 0,
+        langfuse_traces_url=get_settings().langfuse_traces_url if kind == "model" else None,
+    )

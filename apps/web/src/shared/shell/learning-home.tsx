@@ -8,7 +8,8 @@ import type { CompletedSessionRecord } from "../../features/account/experience-s
 import type { ThemeCollectorMode } from "../theme/contracts";
 import { TrainingTaskQueue, type MaterialGenerationConnection } from "../../features/materials/training-task-queue";
 import type { useArticleImportDraft, useMaterialGenerationDraft } from "../../features/materials/use-material-drafts";
-import type { MaterialQueueActions, MaterialQueueLoadState } from "../../features/materials/use-training-material-queue";
+import { useTrainingMaterialCatalog } from "../../features/materials/use-training-material-catalog";
+import type { MaterialQueueActions } from "../../features/materials/use-training-material-queue";
 import {
   difficultyLabel,
   recommendationFor,
@@ -27,8 +28,6 @@ export interface LearningHomeProps {
   trainingMaterials: PersonalizedTrainingMaterial[];
   generationDraft: ReturnType<typeof useMaterialGenerationDraft>;
   articleImportDraft: ReturnType<typeof useArticleImportDraft>;
-  materialQueueLoadState: MaterialQueueLoadState;
-  isMaterialQueueRefreshing: boolean;
   refreshTrainingMaterials: () => void;
   syncedContextCount: number;
   obsidianConnection: MaterialGenerationConnection;
@@ -56,8 +55,6 @@ export function LearningHome({
   trainingMaterials,
   generationDraft,
   articleImportDraft,
-  materialQueueLoadState,
-  isMaterialQueueRefreshing,
   refreshTrainingMaterials,
   syncedContextCount,
   obsidianConnection,
@@ -72,6 +69,7 @@ export function LearningHome({
   collectorMode,
   onCollectorModeChange,
 }: LearningHomeProps) {
+  const materialCatalog = useTrainingMaterialCatalog(trainingMaterials);
   const sessions = trainingHistory.items;
   const latest = latestCompletedSession;
   const hasResumableTask = hasCachedWorkspace || Boolean(resumableWorkspace);
@@ -141,10 +139,9 @@ export function LearningHome({
 
       <TrainingTaskQueue
         materials={trainingMaterials}
+        catalog={materialCatalog}
         generationDraft={generationDraft}
         importDraft={articleImportDraft}
-        loadState={materialQueueLoadState}
-        isRefreshing={isMaterialQueueRefreshing}
         onRefresh={refreshTrainingMaterials}
         syncedContextCount={syncedContextCount}
         obsidianConnection={obsidianConnection}

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -28,6 +28,7 @@ from pigfive.agent.workflows import (
 from pigfive.agent.workflows.personalized_content_graph import (
     PersonalizedContentState,
     RepairInstruction,
+    StepPhase,
 )
 from pigfive.agent.workflows.personalized_generation import (
     _cached_personalized_assessment,
@@ -311,7 +312,7 @@ def _build_personalized_material_graph(
             material_id=material_id,
             objective=objective,
             article=article,
-            assessment=assessment,
+            drafts=assessment.grammar_annotations,
         )
 
     async def publish(state: PersonalizedContentState, key: str) -> str:
@@ -399,6 +400,13 @@ def _build_personalized_material_graph(
                             if row["source_kind"] == "imported"
                             else "learning goal",
                             "difficulty": adaptation_profile,
+                            "grammar_targets": [
+                                target.model_dump(
+                                    mode="json",
+                                    include={"construction_id", "target_facets", "task_strategies"},
+                                )
+                                for target in objective.target_grammar_structures
+                            ],
                             "generation_boundary": (
                                 "The article is supplied by the learner and is kept verbatim. "
                                 "Review the text, questions and grammar activities. "
@@ -468,8 +476,8 @@ def _build_personalized_material_graph(
     ) -> dict[str, Any]:
         return decide_personalized_review(state, reports)
 
-    async def observe_step(step: str, phase: Literal["started", "finished", "reused"]) -> None:
-        await record_material_generation_step(row, step, phase)
+    async def observe_step(step: str, phase: StepPhase, next_step: str | None) -> None:
+        await record_material_generation_step(row, step, phase, next_step=next_step)
 
     return build_personalized_content_graph(
         article_generator=generate_article,
@@ -496,13 +504,18 @@ async def _blind_check_reviewed_questions(
 
     questions = candidate["question_bank"]
     paragraphs = {item["paragraph_id"]: item["text"] for item in candidate["paragraphs"]}
+    passage = "\n\n".join(paragraphs.values())
     blind_inputs = [
         {
             "question_index": index,
             "evidence": (
-                question["evidence_quote"]
-                if index in repaired_indices
-                else paragraphs[question["evidence_paragraph"]]
+                passage
+                if question.get("question_type") == "main_idea"
+                else (
+                    question["evidence_quote"]
+                    if index in repaired_indices
+                    else paragraphs[question["evidence_paragraph"]]
+                )
             ),
             "stem": question["prompt"],
             "options": [
@@ -634,7 +647,7 @@ def decide_personalized_review(
         (item for item in reports if item.validator_id == "personalized_content_review_agent"),
         reports[-1],
     )
-    return {
+    decision: dict[str, Any] = {
         "action": action,
         "reviewer_id": "personalized_content_review_agent",
         "reason": result.summary,
@@ -645,6 +658,30 @@ def decide_personalized_review(
         "issue_code": _review_issue_code(result).value,
         "source_report_id": report.report_id,
     }
+    if scope == "question_bank":
+        grammar_issues = [
+            issue
+            for issue in result.issues
+            if issue.field_path.lstrip("$.").partition("[")[0].partition(".")[0].lower()
+            in {"grammar_annotations", "grammar"}
+        ]
+        grammar_fixes = [
+            f"{issue.field_path}: {issue.required_fix}"
+            for issue in grammar_issues
+            if issue.severity in {"critical", "high", "medium"}
+        ]
+        if grammar_fixes:
+            question_result = result.model_copy(
+                update={"issues": [issue for issue in result.issues if issue not in grammar_issues]}
+            )
+            decision["required_fixes"] = list(question_result.revision_feedback())
+            decision["grammar_fixes"] = grammar_fixes
+        if result.scores.question_diversity < 4:
+            decision["required_fixes"].insert(
+                0,
+                "question_diversity: Cover main idea, detail, and inference or evidence reasoning.",
+            )
+    return decision
 
 
 def _review_repair_scope(result: ContentReviewResult) -> str:

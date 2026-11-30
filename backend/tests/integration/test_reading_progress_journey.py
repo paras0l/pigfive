@@ -4,15 +4,18 @@ import os
 from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from hashlib import sha256
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
+from pigfive.agent.memory.study_retrieval import evidence_rows
 from pigfive.agent.policies.budget import ModelBudget
 from pigfive.agent.runtime.model import (
     AnnotationAnalysisGateway,
@@ -21,6 +24,10 @@ from pigfive.agent.runtime.model import (
     GatewayOutcome,
 )
 from pigfive.agent.runtime.model_errors import ProviderBalanceInsufficientError
+from pigfive.integrations.obsidian.learning_graph import SourceKind
+from pigfive.integrations.obsidian.learning_graph_sources import PLUGIN_DATA, read_history
+from pigfive.integrations.obsidian.practice_pack_import import import_practice_pack
+from pigfive.integrations.obsidian.study_publication import publish_next_revision
 from pigfive.materials.personalized_operations import new_material_job
 from pigfive.materials.personalized_queue import process_personalized_material
 from pigfive.materials.personalized_reading_content import (
@@ -202,7 +209,9 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
         endpoint,
         headers={"Accept": "text/event-stream"},
         json={
-            **started, "delivery": "modules", "learner_translation": "我的译文草稿。",
+            **started,
+            "delivery": "modules",
+            "learner_translation": "我的译文草稿。",
             "learner_component_marks": [
                 {"role": "subject", "start": 0, "end": len(first), "text_quote": first}
             ],
@@ -227,7 +236,9 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
     }
     assert (await other.post(endpoint, json=detail_body)).status_code == 404
     wrong_span = {
-        **span, "end": len(first), "text_quote": first,
+        **span,
+        "end": len(first),
+        "text_quote": first,
         "text_hash": sha256(first.encode()).hexdigest(),
     }
     rejected = await client.post(endpoint, json={**detail_body, "span": wrong_span})
@@ -241,12 +252,22 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
     usage = tables.intensive_detail_usage.c
     answers = tables.intensive_answer_events.c
     async with get_engine().connect() as connection:
-        rows = (await connection.execute(sa.select(usage).where(
-            usage.task_id == task["task_id"],
-        ))).mappings().all()
-        counts = await connection.execute(sa.select(answers.answer_kind).where(
-            answers.task_id == task["task_id"],
-        ))
+        rows = (
+            (
+                await connection.execute(
+                    sa.select(usage).where(
+                        usage.task_id == task["task_id"],
+                    )
+                )
+            )
+            .mappings()
+            .all()
+        )
+        counts = await connection.execute(
+            sa.select(answers.answer_kind).where(
+                answers.task_id == task["task_id"],
+            )
+        )
     assert {row["detail_kind"] for row in rows if row["first_opened_at"]} == {"grammar_points"}
     assert len(rows) == (2 if mode == "deferred" else 1)
     assert counts.scalars().all() == ["initial"]
@@ -833,6 +854,269 @@ async def _practice_with_imported_material(
 
 
 @pytest.mark.asyncio
+async def test_obsidian_archives_original_wrong_grammar_submission_once(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    tmp_path: Path,
+) -> None:
+    client, _ = isolated_clients
+    learner = _json(await client.post(f"{LEARNER}/auth/guest-login"), 201)
+    pair = _json(await client.post(f"{LEARNER}/assets/obsidian-plugin-connections"))
+    plugin_data = tmp_path / PLUGIN_DATA
+    plugin_data.parent.mkdir(parents=True)
+    plugin_data.write_text(
+        json.dumps(
+            {
+                "connectionId": pair["connection_id"],
+                "syncSecret": pair["sync_secret"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    run = await _command(client, "/runs", f"wrong-grammar-{uuid4().hex}", {}, 201)
+    task = run["current_task_id"]
+    endpoint = f"{LEARNER}/tasks/{task}/grammar-challenge/verify"
+    original_answer = "  my unedited answer  "
+    for attempt in (original_answer, original_answer.strip()):
+        checked = _json(await client.post(endpoint, json={"correction": attempt}))
+        assert checked["verification_correct"] is False
+
+    history = await read_history(tmp_path, learner["nickname"])
+    [error] = [record for record in history.records if record.kind is SourceKind.ERROR]
+    [article] = [record for record in history.records if record.kind is SourceKind.ARTICLE]
+    assert error.text == original_answer
+    assert error.payload["aggregate_id"] == task
+    assert error.article_key == article.article_key
+    assert article.text
+    with pytest.raises(ValueError, match="Vault"):
+        await read_history(tmp_path, "another learner")
+
+
+@pytest.mark.asyncio
+async def test_practice_pack_uses_reading_and_bound_plugin_flows(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient], tmp_path: Path
+) -> None:
+    client, other = isolated_clients
+    learner = _json(await client.post(f"{LEARNER}/auth/guest-login"), 201)
+    owner = learner["learner_id"]
+    pair = _json(await client.post(f"{LEARNER}/assets/obsidian-plugin-connections"))
+    second = _json(await client.post(f"{LEARNER}/assets/obsidian-plugin-connections"))
+    second_import = await client.post(
+        f"{LEARNER}/obsidian-sync/{second['connection_id']}/import",
+        headers={"Authorization": f"Bearer {second['sync_secret']}"},
+        json={"schema_version": "learning-context/v1", "vault_name": "Other Vault", "entries": []},
+    )
+    assert second_import.status_code == 200
+    plugin_data = tmp_path / PLUGIN_DATA
+    plugin_data.parent.mkdir(parents=True)
+    config = {
+        "connectionId": pair["connection_id"],
+        "syncSecret": pair["sync_secret"],
+        "allowedFolders": "PigFive Wiki/raw/inbox",
+        "wikiMigrated": True,
+    }
+    options = {
+        "vault": tmp_path,
+        "nickname": learner["nickname"],
+        "start": date(2026, 9, 28),
+        "zone": ZoneInfo("America/Los_Angeles"),
+    }
+    plugin_data.write_text(json.dumps({**config, "maxNotes": 47}), encoding="utf-8")
+    with pytest.raises(ValueError, match="剩余容量"):
+        async with get_engine().begin() as conn:
+            await import_practice_pack(conn, **options)
+    plugin_data.write_text(json.dumps(config), encoding="utf-8")
+    async with get_engine().begin() as conn:
+        seeded = await import_practice_pack(conn, **options)
+        assert (seeded.raw_count, seeded.materials_added, seeded.assets_added) == (159, 24, 48)
+    async with get_engine().begin() as conn:
+        again = await import_practice_pack(conn, **options)
+        assert (again.materials_added, again.assets_added) == (0, 0)
+
+    queue = await client.get(f"{LEARNER}/training-materials")
+    assert queue.status_code == 200
+    assert len(queue.json()) == 24 and all(item["training_eligible"] for item in queue.json())
+    assert _json(await client.get(f"{LEARNER}/training-history"))["items"] == []
+    reading = next(item for item in queue.json() if item["title"].endswith("at Number Twelve"))
+    mid = reading["material_id"]
+    _json(await other.post(f"{LEARNER}/auth/guest-login"), 201)
+    assert (await other.get(f"{LEARNER}/training-materials")).json() == []
+
+    key = f"practice-{uuid4().hex}"
+    workspace = await _command(client, f"/runs/personalized/{mid}", key, {}, 201)
+    run = workspace["run"]
+    async with get_engine().connect() as conn:
+        source_row = await owned_material_row(conn, owner, mid)
+        assert source_row is not None
+    material = personalized_learner_item(source_row)
+    assert [para["text"] for para in material["paragraphs"]] == reading["paragraphs"]
+    assert workspace["material"]["question"]["options"] == [
+        {"option_id": item["option_id"], "text": item["text"]}
+        for item in material["question_bank"][0]["options"]
+    ]
+    await _finish_reading(
+        client,
+        workspace,
+        key,
+        source=material,
+        grammar_answer=personalized_grammar_challenge(source_row).answer,
+    )
+    run_id = run["workflow_run_id"]
+    run = await _command(
+        client, f"/runs/{run_id}/advance", f"{key}-advance", {"expected_version": run["version"]}
+    )
+    await _wrap_up(client, run, key)
+    (snapshot,) = await _snapshots(owner, run_id)
+    assert snapshot["content_version_id"] == mid and snapshot["is_correct"] is True
+
+    other_exports = await client.get(
+        f"{LEARNER}/obsidian-sync/{second['connection_id']}/exports",
+        headers={"Authorization": f"Bearer {second['sync_secret']}"},
+    )
+    assert other_exports.status_code == 200 and other_exports.json() == []
+    sync_path = f"{LEARNER}/obsidian-sync/{pair['connection_id']}"
+    auth = {"Authorization": f"Bearer {pair['sync_secret']}"}
+    exports = await client.get(f"{sync_path}/exports?wiki_managed=true", headers=auth)
+    assert exports.status_code == 200 and len(exports.json()) == 48
+    exported = next(
+        item
+        for item in exports.json()
+        if item["kind"] == "vocabulary" and item["title"].endswith("at Number Twelve")
+    )
+    asset_id = exported["asset_id"]
+    assert asset_id in source_row["objective_bundle"]["source_asset_ids"]
+    body = exported["initial_content"]
+    assert "runoff" in body
+    correction = next(
+        item
+        for item in exports.json()
+        if item["kind"] == "exam_skill" and item["title"].endswith("at Number Twelve")
+    )
+    assert "\n\n".join(reading["paragraphs"]) in correction["initial_content"]
+    source_key = "PigFive Wiki/raw/inbox/rain-garden-vocabulary.md"
+    observed = {
+        "source_key": source_key,
+        "content_hash": sha256(body.encode()).hexdigest(),
+        "modified_at": datetime.now(UTC).isoformat(),
+    }
+    ack_data = {
+        **observed,
+        "vault_name": "Study",
+        "export_id": exported["export_id"],
+        "delivery_generation": exported["delivery_generation"],
+    }
+    wrong_ack = await client.post(
+        f"{sync_path}/exports/{correction['asset_id']}/ack", headers=auth, json=ack_data
+    )
+    assert wrong_ack.status_code == 409
+    ack = await client.post(
+        f"{sync_path}/exports/{asset_id}/ack",
+        headers=auth,
+        json=ack_data,
+    )
+    assert ack.status_code == 200, ack.text
+    entry = {
+        **observed,
+        "document_id": asset_id,
+        "asset_id": asset_id,
+        "title": exported["title"],
+        "kind": exported["kind"],
+        "tags": exported["tags"],
+        "excerpt": body,
+        "study_excerpt": body,
+    }
+    inventory = {
+        "schema_version": "learning-context/v1",
+        "vault_name": "Study",
+        "scope_version": 0,
+        "wiki_managed": True,
+        "entries": [entry],
+    }
+    synced = await client.post(
+        f"{sync_path}/import",
+        headers=auth,
+        json=inventory,
+    )
+    assert synced.status_code == 200, synced.text
+    assert synced.json()["organization"] is None
+    _json(await client.post(f"{sync_path}/exports/{asset_id}/ack", headers=auth, json=ack_data))
+    asset = _json(await client.get(f"{LEARNER}/assets/{asset_id}"))
+    assert asset["sync_status"] == "synced"
+    stars = await asyncio.gather(
+        *(
+            client.post(
+                f"{LEARNER}/assets/{asset_id}/star",
+                json={"starred": True, "expected_version": asset["version"]},
+            )
+            for _ in range(2)
+        )
+    )
+    assert sorted(response.status_code for response in stars) == [200, 409]
+    assert (await other.get(f"{LEARNER}/assets/{asset_id}")).status_code == 404
+    async with get_engine().begin() as conn:
+        assert await publish_next_revision(conn, learner_id=owner)
+        recalls = await evidence_rows(
+            conn, owner, search_terms=("runoff",), eligible_assets=frozenset({asset_id})
+        )
+        assert recalls
+
+    second_path = f"{LEARNER}/obsidian-sync/{second['connection_id']}"
+    second_auth = {"Authorization": f"Bearer {second['sync_secret']}"}
+    conflict = _json(
+        await client.post(
+            f"{second_path}/import",
+            headers=second_auth,
+            json={**inventory, "vault_name": "Other Vault"},
+        )
+    )
+    assert conflict["conflicts"][0]["reason"] == "source_bound_to_another_vault"
+    wiki_options = {"timezone": "America/Los_Angeles"}
+    assert (
+        await client.post(f"{sync_path}/wiki", headers=second_auth, json=wiki_options)
+    ).status_code == 401
+    wiki = _json(await client.post(f"{sync_path}/wiki", headers=auth, json=wiki_options))
+    assert "159 条练习记录" in wiki["files"]["index.md"]
+    assert "COLLOCATES_WITH" in wiki["files"]["schema.md"]
+    graph = json.loads(wiki["files"]["graph.json"])
+    assert graph["counts"]["note"] == 1
+    assert graph["coverage"]["span_days"] == 1
+    garden = next(path for path in graph["node_paths"].values() if "number-twelve" in path)
+    assert "because" in wiki["files"][garden] and "therefore" in wiki["files"][garden]
+    unchanged = _json(
+        await client.post(
+            f"{sync_path}/wiki",
+            headers=auth,
+            json={**wiki_options, "known_source_digest": wiki["source_digest"]},
+        )
+    )
+    assert unchanged["files"] is None
+    isolated = _json(
+        await client.post(f"{second_path}/wiki", headers=second_auth, json=wiki_options)
+    )
+    assert "note" not in json.loads(isolated["files"]["graph.json"])["counts"]
+
+    _json(
+        await client.post(
+            f"{sync_path}/import",
+            headers=auth,
+            json={
+                **inventory,
+                "scope_version": synced.json()["scope_version"],
+                "entries": [],
+            },
+        )
+    )
+    narrowed = _json(
+        await client.post(
+            f"{sync_path}/wiki",
+            headers=auth,
+            json={**wiki_options, "known_source_digest": wiki["source_digest"]},
+        )
+    )
+    assert "note" not in json.loads(narrowed["files"]["graph.json"])["counts"]
+
+
+@pytest.mark.asyncio
 async def test_guest_context_lab_to_progress_and_next_reading(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
 ) -> None:
@@ -1081,6 +1365,25 @@ async def test_training_queue_includes_tracked_materials_after_the_list_limit(
         response = await other.get(url, params=params)
         assert response.status_code == 200, response.text
         assert response.json() == []
+
+        page_url = f"{url}/page"
+        paged_ids = []
+        for number in range(1, 5):
+            page = _json(await client.get(page_url, params={"page": number}))
+            assert (page["page"], page["total_items"], page["total_pages"]) == (number, 31, 4)
+            paged_ids.extend(item["material_id"] for item in page["items"])
+        assert len(paged_ids) == len(set(paged_ids)) == 31
+        assert paged_ids[-1] == tracked
+        found = _json(await client.get(page_url, params={"q": " queue ITEM 30 ", "page": 9}))
+        assert found["page"] == found["total_items"] == 1
+        assert [row["material_id"] for row in found["items"]] == [tracked]
+        assert _json(await client.get(page_url, params={"q": "%"}))["total_items"] == 0
+        located = _json(await client.get(page_url, params={"locate_material_id": tracked}))
+        assert located["page"] == 4
+        assert [row["material_id"] for row in located["items"]] == [tracked]
+        assert _json(await other.get(page_url, params={"q": "Queue item 30"}))["items"] == []
+        scoped = await other.get(page_url, params={"locate_material_id": tracked})
+        assert scoped.status_code == 404
     finally:
         async with get_engine().begin() as connection:
             await connection.execute(table.delete().where(table.c.material_id.in_(material_ids)))

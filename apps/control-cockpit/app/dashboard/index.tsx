@@ -20,7 +20,7 @@ import { OverviewView } from "./overview";
 import { RefreshButton } from "./refresh-button";
 import { StatisticsView } from "./statistics";
 import { UserUsageUnavailable, UserUsageView } from "./user-usage";
-import type { AgentCatalog, AgentSection, Invocation, InvocationKind, Job, JobKind, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
+import type { AgentCatalog, AgentSection, InvocationKind, InvocationPage, Job, JobKind, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
 import "./dashboard.css";
 import "./analytics.css";
 
@@ -152,7 +152,7 @@ async function readView(view: View, params: SearchParams) {
     }
     case "invocations": {
       const kind: InvocationKind = rawKind === "tool" || rawKind === "audit" ? rawKind : "model";
-      const page = await controlGet<Page<Invocation>>(`/invocations?offset=${offset}&kind=${kind}`);
+      const page = await controlGet<InvocationPage>(`/invocations?offset=${offset}&kind=${kind}`);
       return { view, page, kind } as const;
     }
     case "overview": {

@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pigfive.integrations.obsidian.study_publication import refresh_stream_topics
+from pigfive.integrations.obsidian.wiki_paths import LEGACY_ROOT, WIKI_INBOX
 from pigfive.persistence import tables
 
 RECALL_PURPOSE = "recall_to_agent"
@@ -31,6 +32,10 @@ PURPOSES = (
 
 class StudyBodyRequired(ValueError):
     """A full-body sync omitted text that this connection has not acknowledged."""
+
+
+class SourceBindingMismatch(ValueError):
+    """A paired Vault cannot revise a source registered to a different binding."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +88,8 @@ async def observe_source_revision(
         .on_conflict_do_nothing(index_elements=["learner_id", "provider", "stable_document_id"])
     )
     stream = await _locked_stream(connection, source_stream_id, learner_id)
+    if provider == "obsidian_plugin" and stream["connection_id"] not in {connection_id, None}:
+        raise SourceBindingMismatch(stable_document_id)
     if inserted.rowcount:
         await _seed_grants(
             connection,
@@ -236,6 +243,15 @@ async def observe_source_revision(
     )
     if not advanced.rowcount:
         raise RuntimeError("memory_source_head_conflict")
+    if provider == "obsidian_plugin" and source_key.startswith(f"{WIKI_INBOX}/"):
+        await set_source_grant(
+            connection,
+            learner_id=learner_id,
+            source_stream_id=source_stream_id,
+            purpose=WRITEBACK_PURPOSE,
+            active=False,
+            now=observed_at,
+        )
     return SourceObservation(
         source_stream_id=source_stream_id,
         source_revision_id=revision_id,
@@ -424,7 +440,7 @@ async def _seed_grants(
         HUMAN_REVIEW_PURPOSE: True,
         REMOTE_EMBEDDING_PURPOSE: False,
         EVAL_EXPORT_PURPOSE: False,
-        WRITEBACK_PURPOSE: source_key.startswith("BinnAgentX/"),
+        WRITEBACK_PURPOSE: source_key.startswith(f"{LEGACY_ROOT}/"),
     }
     await connection.execute(
         tables.source_purpose_grants.insert(),

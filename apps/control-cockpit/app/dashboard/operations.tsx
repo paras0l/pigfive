@@ -4,7 +4,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGl
 import { revokeSessions } from "../actions";
 import { Badge, ConfirmAction, DataTable, Empty, Pagination, Subnav, Timestamp } from "./components";
 import { formatCount, href, jobLabels, statusLabel, userAccountTypes, userSearchMaxLength, userSessionLabels, type UserFilters } from "./format";
-import type { Invocation, InvocationKind, Job, JobKind, Page, User } from "./types";
+import type { InvocationKind, InvocationPage, Job, JobKind, Page, User } from "./types";
 
 export function UsersView({ page, filters, notice, revoked }: {
   page: Page<User>; filters: UserFilters; notice?: string; revoked?: string;
@@ -138,7 +138,7 @@ const auditActions = new Map([
   ["revoke_sessions", "撤销学习账户会话"],
 ]);
 
-export function InvocationsView({ page, kind }: { page: Page<Invocation>; kind: InvocationKind }) {
+export function InvocationsView({ page, kind }: { page: InvocationPage; kind: InvocationKind }) {
   const kinds = Object.keys(auditLabels) as InvocationKind[];
   return (
     <>
@@ -146,6 +146,7 @@ export function InvocationsView({ page, kind }: { page: Page<Invocation>; kind: 
       <section className="control-panel" aria-labelledby="control-invocations-title">
         <div className="control-panel-heading">
           <h2 id="control-invocations-title">{auditLabels[kind]}</h2>
+          {page.langfuse_traces_url ? <a href={page.langfuse_traces_url}>在 Langfuse 查看轨迹</a> : null}
         </div>
         {page.items.length > 0 ? (
           <DataTable label={auditLabels[kind]} headings={auditHeadings[kind]} numericColumns={kind === "model" ? [3, 4] : []}>

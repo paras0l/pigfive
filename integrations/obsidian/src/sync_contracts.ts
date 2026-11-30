@@ -15,7 +15,9 @@ export interface SyncSettings {
   maxNotes: number;
   maxExcerptCharacters: number;
   autoSync: boolean;
-  libraryVersion: number;
+  wikiMigrated: boolean;
+  wikiPublished?: { sourceDigest: string; files: Record<string, string> };
+  wikiPending?: Record<string, string[]>;
   lastSyncedAt: string;
   lastSyncError: string;
   lastSyncSummary: string;
@@ -38,11 +40,6 @@ export interface LearningContextEntry {
   study_body?: string;
   study_full?: boolean;
   study_excerpt?: string;
-  authorized_content?: {
-    scope_prefix: string;
-    content: string;
-    content_hash: string;
-  };
 }
 
 export interface PendingAssetExport {
@@ -62,28 +59,14 @@ export interface PendingAssetExport {
   delivery_generation: number;
 }
 
-export interface OrganizationAction {
-  action_id: string;
-  source_key: string;
-  target_folder: string;
-  kind: LearningKind;
-  reason: string;
-}
-
-export interface OrganizationPlan {
-  run_id: string;
-  status: "queued" | "planned" | "noop";
-  inbox_count: number;
-  classified_count: number;
-  actions: OrganizationAction[];
-  knowledge_status: string;
-  needs_full_content_source_keys: string[];
-}
-
 export interface ImportResponse {
   imported: number;
   conflicts: { document_id: string; source_key: string; reason: string }[];
   source_heads: Record<string, string>;
   scope_version?: number;
-  organization: OrganizationPlan | null;
+}
+
+export interface WikiEdition {
+  source_digest: string;
+  files: Record<string, string> | null;
 }

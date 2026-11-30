@@ -28,6 +28,7 @@ dependencies = [
   "structlog>=25.4,<26",
   "uvicorn[standard]>=0.35,<1",
   "json-repair>=0.61.7",
+  "networkx>=3.5,<4",
 ]
 
 [project.scripts]

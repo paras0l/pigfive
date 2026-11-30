@@ -19,6 +19,7 @@ import {
   CloudArrowUp,
   DownloadSimple,
   GearSix,
+  Graph,
   LinkSimple,
   MagnifyingGlass,
   Plus,
@@ -45,6 +46,7 @@ import {
 } from "../../shared/api/api";
 import { Select } from "../../shared/ui/select";
 import { copyTextToClipboard } from "../../shared/ui/clipboard";
+import { ListPagination } from "../../shared/ui/list-pagination";
 import type { useLearningAssetDraft } from "./use-material-drafts";
 import type { useAssetStarActions } from "./use-asset-star-actions";
 import { StudyTopics } from "./study-topics";
@@ -92,6 +94,7 @@ const STATUS_COPY: Record<EvidenceStatus, string> = {
 
 const KINDS = Object.keys(KIND_META) as LearningAssetKind[];
 const GROUP_LABELS = { all: "全部资产", knowledge: "知识资产", experience: "经验资产" };
+const ASSET_PAGE_SIZE = 10;
 const DENOISE_DECISIONS = {
   KEEP: "保留可复用内容",
   SPLIT: "拆分独立的学习要点",
@@ -119,7 +122,6 @@ interface LearningAssetsPanelProps {
   onRefreshAssets: () => void;
   assetsPending?: boolean;
   assetsLoadFailed?: boolean;
-  onOrganizeInbox: () => Promise<void>;
   pluginSyncStatus: ObsidianPluginSyncStatus | null;
   syncPending?: boolean;
   syncLoadFailed?: boolean;
@@ -139,7 +141,6 @@ function dateLabel(value: string | null, empty: string): string {
 }
 
 const OBSIDIAN_VAULT_STORAGE_KEY = "pigfive:obsidian-vault-name";
-const OBSIDIAN_CREATED_ASSETS_STORAGE_KEY = "pigfive:obsidian-created-assets";
 
 function loadObsidianVaultName(): string {
   if (typeof window === "undefined") return "";
@@ -150,77 +151,31 @@ function loadObsidianVaultName(): string {
   }
 }
 
-function obsidianAssetPath(asset: LearningAsset): string {
-  const filename = `${asset.title.replace(/[\\/:*?"<>|]/g, "-").slice(0, 80) || "asset"}-${asset.assetId.slice(-10)}.md`;
-  return `BinnAgentX/${filename}`;
+function obsidianWikiUri(vaultName: string, assetId?: string): string {
+  const vault = encodeURIComponent(vaultName);
+  return `obsidian://pigfive-wiki?vault=${vault}${assetId ? `&asset=${encodeURIComponent(assetId)}` : ""}`;
 }
 
 function obsidianCreateUri(asset: LearningAsset, vaultName: string): string {
-  const tags = ["binnagent", asset.kind, ...asset.tags].map((tag) => `  - ${tag}`).join("\n");
+  const title = Array.from(asset.title.replace(/[\\/:*?"<>|#[\]^\x00-\x1f]/gu, "-").trim()).slice(0, 80).join("") || "asset";
+  const path = `PigFive Wiki/raw/inbox/${title}-${asset.assetId.slice(-10)}.md`;
+  const tags = ["pigfive", asset.kind, ...asset.tags].map((tag) => `  - ${JSON.stringify(tag)}`);
   const content = [
     "---",
-    'binnagent_schema: "asset/v1"',
-    `binnagent_asset_id: "${asset.assetId}"`,
-    `binnagent_kind: "${asset.kind}"`,
+    'pigfive_schema: "asset/v1"',
+    `pigfive_asset_id: ${JSON.stringify(asset.assetId)}`,
+    `pigfive_kind: ${JSON.stringify(asset.kind)}`,
+    `title: ${JSON.stringify(asset.title)}`,
     "tags:",
-    tags,
+    ...tags,
     "---",
     "",
     `# ${asset.title}`,
     "",
-    "## 最初语境",
-    "",
-    "",
-    "## 我的理解",
-    "",
-    "",
-    "## 可迁移规则",
-    "",
-    "",
-    "## 新语境验证",
+    "## 我的学习记录",
     "",
   ].join("\n");
-  return `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(obsidianAssetPath(asset))}&content=${encodeURIComponent(content)}`;
-}
-
-function openOrCreateObsidianAsset(asset: LearningAsset, vaultName: string): void {
-  const key = `${vaultName}:${asset.assetId}`;
-  let created: Record<string, string> = {};
-  try {
-    created = JSON.parse(
-      localStorage.getItem(OBSIDIAN_CREATED_ASSETS_STORAGE_KEY) ?? "{}",
-    ) as Record<string, string>;
-  } catch {
-    // The deterministic Obsidian file path remains idempotent even without local storage.
-  }
-  const path = created[key] ?? obsidianAssetPath(asset);
-  if (created[key]) {
-    window.location.assign(
-      `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(path)}`,
-    );
-    return;
-  }
-  created[key] = path;
-  try {
-    localStorage.setItem(OBSIDIAN_CREATED_ASSETS_STORAGE_KEY, JSON.stringify(created));
-  } catch {
-    // The user can safely re-run the deterministic create URI if storage is unavailable.
-  }
-  window.location.assign(obsidianCreateUri(asset, vaultName));
-}
-
-function recreateObsidianAsset(asset: LearningAsset, vaultName: string): void {
-  const key = `${vaultName}:${asset.assetId}`;
-  try {
-    const created = JSON.parse(
-      localStorage.getItem(OBSIDIAN_CREATED_ASSETS_STORAGE_KEY) ?? "{}",
-    ) as Record<string, string>;
-    delete created[key];
-    localStorage.setItem(OBSIDIAN_CREATED_ASSETS_STORAGE_KEY, JSON.stringify(created));
-  } catch {
-    // The deterministic path still makes the following create request safe.
-  }
-  window.location.assign(obsidianCreateUri(asset, vaultName));
+  return `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(path)}&content=${encodeURIComponent(content)}`;
 }
 
 function ObsidianSetupDialog({
@@ -338,7 +293,7 @@ function ObsidianSetupDialog({
               <li>
                 点击「已安装插件」旁的文件夹图标。解压 ZIP 后，将整个 <code>pigfive-learning-sync</code> 文件夹放进去。
               </li>
-              <li>刷新插件列表并启用 <strong>pigfive Learning Sync</strong>。</li>
+              <li>刷新插件列表并启用 <strong>PigFive Wiki</strong>。已配对的 Vault 会沿用原连接。</li>
             </ol>
             <p>生成连接凭据后，在插件设置中逐项填写 PigFive 地址、连接 ID 和同步密钥。</p>
             {credentials ? (
@@ -401,9 +356,7 @@ function ObsidianSetupDialog({
           <div>
             <strong>确认并开始积累</strong>
             <p>
-              Obsidian 打开正确 Vault 后，回到这里关闭弹窗。每条资产的“在 Obsidian 中创建”会在该
-              Vault 的 <code>BinnAgentX/</code> 文件夹建立笔记骨架；正文随后完全由你在 Obsidian
-              中管理。
+              配对后，学习资产会同步到 <code>PigFive Wiki/raw/inbox</code>。从 Wiki 索引可以查阅 Schema、原文证据和互链词条。
             </p>
           </div>
         </li>
@@ -428,7 +381,6 @@ export function LearningAssetsPanel({
   onRefreshAssets,
   assetsPending = false,
   assetsLoadFailed = false,
-  onOrganizeInbox,
   pluginSyncStatus,
   syncPending = false,
   syncLoadFailed = false,
@@ -438,6 +390,7 @@ export function LearningAssetsPanel({
   const [group, setGroup] = useState<"all" | "knowledge" | "experience">("all");
   const [kind, setKind] = useState<LearningAssetKind | "all">("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [starredOnly, setStarredOnly] = useState(false);
   const {
     disclosure: [showAddForm, setShowAddForm],
@@ -455,16 +408,13 @@ export function LearningAssetsPanel({
   const libraryTitleRef = useRef<HTMLHeadingElement>(null);
   const [showVaultSetup, setShowVaultSetup] = useState(openVaultSetupInitially);
   const vaultSetupTriggerRef = useRef<HTMLButtonElement>(null);
-  const organizerTriggerRef = useRef<HTMLButtonElement>(null);
-  const [isOrganizingInbox, setIsOrganizingInbox] = useState(false);
-  const [organizerResult, setOrganizerResult] = useState<"queued" | { error: string } | null>(null);
   const [comparisonAsset, setComparisonAsset] = useState<LearningAsset | null>(null);
   const [comparison, setComparison] = useState<AssetDenoiseComparison | null>(null);
   const [comparisonError, setComparisonError] = useState("");
   const comparisonRequest = useRef(0);
   const [obsidianVaultName, setObsidianVaultName] = useState(loadObsidianVaultName);
   const [confirmedStaleHeartbeat, setConfirmedStaleHeartbeat] = useState<string | null>();
-  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
+  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase().replace(/^#(?=.)/, ""));
   const hasFilters = group !== "all" || kind !== "all" || Boolean(query.trim()) || starredOnly;
   const showInitialAssetsState = state.items.length === 0 && (assetsPending || assetsLoadFailed);
   const showSyncReadIssue = syncLoadFailed && !pluginSyncStatus;
@@ -491,6 +441,10 @@ export function LearningAssetsPanel({
       }),
     [deferredQuery, group, kind, starredOnly, state.items],
   );
+  const totalPages = Math.ceil(filteredItems.length / ASSET_PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(1, totalPages));
+  const start = (currentPage - 1) * ASSET_PAGE_SIZE;
+  const pageItems = filteredItems.slice(start, start + ASSET_PAGE_SIZE);
   const independentCount = state.items.filter(
     (item) =>
       item.evidenceStatus === "independently_usable" || item.evidenceStatus === "delayed_stable",
@@ -506,13 +460,14 @@ export function LearningAssetsPanel({
   const staleHeartbeat = pluginSyncStatus?.last_synced_at ?? null;
   const needsVaultConfirmation = pluginConnectionState === "stale" && staleHeartbeat !== confirmedStaleHeartbeat;
   const effectiveVaultName = needsVaultConfirmation ? "" : obsidianVaultName;
-  const canOrganizeInbox = pluginConnectionState === "active" || pluginConnectionState === "waiting";
+  const hasPlugin = pluginConnectionState === "active" || pluginConnectionState === "waiting";
 
   const clearFilters = () => {
     setGroup("all");
     setKind("all");
     setQuery("");
     setStarredOnly(false);
+    setPage(1);
   };
 
   const openAddForm = () => {
@@ -558,27 +513,6 @@ export function LearningAssetsPanel({
     } catch {
       // The current tab can still use the selected Vault when storage is unavailable.
     }
-  };
-
-  const organizeInbox = async () => {
-    if (isOrganizingInbox || !canOrganizeInbox) return;
-    setIsOrganizingInbox(true);
-    setOrganizerResult(null);
-    try {
-      await onOrganizeInbox();
-      setOrganizerResult("queued");
-    } catch (reason) {
-      setOrganizerResult({
-        error: reason instanceof LearnerApiError ? reason.message : "暂时无法提交整理任务，请重试。",
-      });
-    } finally {
-      setIsOrganizingInbox(false);
-    }
-  };
-
-  const dismissOrganizerResult = () => {
-    setOrganizerResult(null);
-    (organizerTriggerRef.current ?? vaultSetupTriggerRef.current)?.focus({ preventScroll: true });
   };
 
   const openDenoiseComparison = async (asset: LearningAsset) => {
@@ -639,59 +573,14 @@ export function LearningAssetsPanel({
             >
               <GearSix size={16} /> 配置 Obsidian
             </button>
-            {canOrganizeInbox ? (
-              <button
-                ref={organizerTriggerRef}
-                type="button"
-                className="quiet-button"
-                aria-disabled={isOrganizingInbox}
-                onClick={() => void organizeInbox()}
-              >
-                <ArrowsClockwise size={16} />
-                {isOrganizingInbox ? "正在提交…" : "整理 Obsidian 收件箱"}
-              </button>
+            {hasPlugin && effectiveVaultName ? (
+              <a className="quiet-button" href={obsidianWikiUri(effectiveVaultName)}>
+                <Graph size={16} aria-hidden="true" /> 打开 PigFive Wiki
+              </a>
             ) : null}
           </div>
         </div>
       </header>
-      <div className={organizerResult ? "asset-organizer-guide" : undefined}>
-        <div className="asset-organizer-heading" role="status">
-          {organizerResult === "queued" ? (
-            <>
-              <CheckCircle size={22} weight="fill" aria-hidden="true" />
-              <div>
-                <strong>整理任务已提交</strong>
-                <p>保持 Obsidian 打开，插件通常会在 60 秒内自动整理。</p>
-              </div>
-            </>
-          ) : organizerResult ? <p>{organizerResult.error}</p> : null}
-        </div>
-        {organizerResult ? (
-          <button
-            type="button"
-            data-ui-anchor="notice-close"
-            aria-label="关闭收件箱整理提示"
-            onClick={dismissOrganizerResult}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        ) : null}
-        {organizerResult === "queued" ? (
-          <div className="asset-organizer-steps">
-            <p>想立即完成：</p>
-            <ol>
-              <li>
-                在 Obsidian 中按 <kbd>⌘ P</kbd>（Windows/Linux 按 <kbd>Ctrl P</kbd>）。
-              </li>
-              <li>
-                搜索并运行 <code>Sync approved learning context</code>。
-              </li>
-            </ol>
-            <small>看到“整理 N 条 Inbox 笔记”即表示完成。</small>
-          </div>
-        ) : null}
-      </div>
-
       <StudyTopics />
 
       <section className="assets-summary" aria-label="学习资产总览" data-ui-anchor="summary">
@@ -818,6 +707,7 @@ export function LearningAssetsPanel({
                   if (group === value) return;
                   setGroup(value);
                   setKind("all");
+                  setPage(1);
                 }}
               >
                 {value === "all" ? "全部" : GROUP_LABELS[value]}
@@ -832,7 +722,10 @@ export function LearningAssetsPanel({
                   key={value}
                   className={kind === value ? "selected" : ""}
                   aria-pressed={kind === value}
-                  onClick={() => setKind(kind === value ? "all" : value)}
+                  onClick={() => {
+                    setKind(kind === value ? "all" : value);
+                    setPage(1);
+                  }}
                 >
                   <span>
                     <strong>{KIND_META[value].label}</strong>
@@ -852,22 +745,31 @@ export function LearningAssetsPanel({
               </h2>
               {!showInitialAssetsState ? <p className="asset-results" role="status">{filteredItems.length} 条资产</p> : null}
             </div>
-            <label className="asset-search pigfive-floating-field">
-              <MagnifyingGlass size={16} aria-hidden="true" />
-              <span className="floating-label">搜索学习资产</span>
-              <input
-                type="search"
-                id="asset-library-search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索标题、标签或来源"
-              />
-            </label>
+            <div role="search" aria-label="学习资产">
+              <label className="asset-search pigfive-floating-field" htmlFor="asset-library-search">
+                <MagnifyingGlass size={16} aria-hidden="true" />
+                <span className="floating-label">搜索学习资产</span>
+                <input
+                  type="search"
+                  id="asset-library-search"
+                  name="q"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="搜索标题、标签或来源"
+                />
+              </label>
+            </div>
             <button
               type="button"
               className={starredOnly ? "asset-star-filter selected" : "asset-star-filter"}
               aria-pressed={starredOnly}
-              onClick={() => setStarredOnly((current) => !current)}
+              onClick={() => {
+                setStarredOnly((current) => !current);
+                setPage(1);
+              }}
             >
               <Star size={16} weight={starredOnly ? "fill" : "regular"} /> 只看重点
             </button>
@@ -983,7 +885,7 @@ export function LearningAssetsPanel({
           </div> : null}
           {showInitialAssetsState ? null : filteredItems.length ? (
             <div className="asset-list">
-              {filteredItems.map((item) => (
+              {pageItems.map((item) => (
                 <article className="asset-card" key={item.assetId} data-ui-anchor="card">
                   <header>
                     <span>{KIND_META[item.kind].label}</span>
@@ -1031,12 +933,11 @@ export function LearningAssetsPanel({
                         <LinkSimple size={15} /> 在 Obsidian 中打开
                       </button>
                     ) : effectiveVaultName ? (
-                      <button
-                        type="button"
-                        onClick={() => openOrCreateObsidianAsset(item, effectiveVaultName)}
+                      <a
+                        href={hasPlugin ? obsidianWikiUri(effectiveVaultName, item.assetId) : obsidianCreateUri(item, effectiveVaultName)}
                       >
-                        <LinkSimple size={15} /> 在 Obsidian 中创建
-                      </button>
+                        <LinkSimple size={15} aria-hidden="true" /> {hasPlugin ? "同步并打开笔记" : "在 Obsidian 中创建"}
+                      </a>
                     ) : (
                       <button
                         type="button"
@@ -1046,19 +947,10 @@ export function LearningAssetsPanel({
                         <GearSix size={15} /> 选择 Obsidian Vault
                       </button>
                     )}
-                    {effectiveVaultName ? (
-                      <button
-                        type="button"
-                        className="asset-recreate-button"
-                        onClick={() => recreateObsidianAsset(item, effectiveVaultName)}
-                      >
-                        笔记已删除？重新创建
-                      </button>
-                    ) : null}
                     {item.syncStatus !== "synced" ? (
                       <span>
                         <WarningCircle size={15} />{" "}
-                        {effectiveVaultName ? "等待你在本机创建" : "请先选择 Vault"}
+                        {hasPlugin ? "等待插件同步" : effectiveVaultName ? "等待你在本机创建" : "请先选择 Vault"}
                       </span>
                     ) : null}
                   </footer>
@@ -1081,6 +973,15 @@ export function LearningAssetsPanel({
               )}
             </div>
           )}
+          <ListPagination
+            label="学习资产分页"
+            page={currentPage}
+            totalPages={totalPages}
+            onChange={(next) => {
+              setPage(next);
+              libraryTitleRef.current?.focus();
+            }}
+          />
         </section>
       </div>
       {showVaultSetup ? (

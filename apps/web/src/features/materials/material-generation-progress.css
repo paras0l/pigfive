@@ -136,11 +136,11 @@
   vector-effect: non-scaling-stroke;
 }
 
-.material-progress-trail path[data-trail-state="completed"] {
+.material-progress-trail path:is([data-trail-state="completed"], [data-trail-state="reused"]) {
   stroke: var(--theme-success);
 }
 
-.material-progress-trail path[data-trail-state="running"] {
+.material-progress-trail path:is([data-trail-state="running"], [data-trail-state="revising"]) {
   stroke: var(--theme-accent);
   stroke-width: 2.5px;
 }
@@ -180,13 +180,13 @@
   }
 }
 
-.material-progress-route > li[data-step-state="completed"] {
+.material-progress-route > li:is([data-step-state="completed"], [data-step-state="reused"]) {
   --step-line: var(--theme-success);
   --step-ink: var(--theme-success);
   --step-surface: var(--theme-success-soft);
 }
 
-.material-progress-route > li:is([data-step-state="running"], [data-step-state="review"], [data-step-state="retrying"]) {
+.material-progress-route > li:is([data-step-state="running"], [data-step-state="revising"], [data-step-state="review"], [data-step-state="retrying"]) {
   --step-line: var(--theme-accent);
   --step-ink: var(--theme-accent-strong);
   --step-surface: var(--theme-accent-soft);
@@ -318,7 +318,7 @@
   }
 
   :root:not([data-motion="reduced"]) .material-progress-drawer:not([data-motion-paused])
-    .material-progress-trail path[data-trail-state="running"] {
+    .material-progress-trail path:is([data-trail-state="running"], [data-trail-state="revising"]) {
     animation: material-progress-flow 850ms linear infinite;
   }
 }

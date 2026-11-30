@@ -14,12 +14,35 @@ import type { ComponentProps } from "react";
 import type { PersonalizedTrainingMaterial } from "../../shared/api/api";
 import { TrainingTaskQueue } from "./training-task-queue";
 import { useTrainingMaterialQueue } from "./use-training-material-queue";
+import { useTrainingMaterialCatalog } from "./use-training-material-catalog";
 import { useArticleImportDraft, useMaterialGenerationDraft } from "./use-material-drafts";
 
-function TrainingQueueHarness({ visible = true, ...props }: Omit<ComponentProps<typeof TrainingTaskQueue>, "importDraft" | "generationDraft"> & { visible?: boolean }) {
+type QueueProps = ComponentProps<typeof TrainingTaskQueue>;
+type Catalog = QueueProps["catalog"];
+
+function queuePage(items: PersonalizedTrainingMaterial[]): Catalog["result"] {
+  return { items, page: 1, page_size: 10, total_items: items.length, total_pages: items.length ? 1 : 0 };
+}
+
+function TrainingQueueHarness({
+  visible = true,
+  catalog,
+  ...props
+}: Omit<QueueProps, "importDraft" | "generationDraft" | "catalog"> & { visible?: boolean; catalog?: Partial<Catalog> }) {
   const importDraft = useArticleImportDraft();
   const generationDraft = useMaterialGenerationDraft();
-  return visible ? <TrainingTaskQueue {...props} importDraft={importDraft} generationDraft={generationDraft} /> : null;
+  const view: Catalog = {
+    result: queuePage(props.materials),
+    isLoading: false,
+    failed: false,
+    query: "",
+    search: vi.fn(),
+    goToPage: vi.fn(),
+    locate: vi.fn(),
+    refresh: vi.fn(),
+    ...catalog,
+  };
+  return visible ? <TrainingTaskQueue {...props} catalog={view} importDraft={importDraft} generationDraft={generationDraft} /> : null;
 }
 
 const systemTask = {
@@ -235,6 +258,40 @@ describe("TrainingTaskQueue", () => {
     expect(actions.retry).not.toHaveBeenCalled();
   });
 
+  it("shows repair progress and the states of dependent nodes", async () => {
+    const repairing: PersonalizedTrainingMaterial = {
+      ...material,
+      status: "generating",
+      quality_status: "not_evaluated",
+      failure_reason: null,
+      completed_at: null,
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+      status: "generating",
+      steps: [
+        { id: "question", label: "生成阅读题", state: "revising", detail: "正在返修。" },
+        { id: "language", label: "准备语法标注", state: "reused", detail: "已沿用原标注。" },
+        { id: "review", label: "质量复核", state: "blocked", detail: "等待本轮校验。" },
+        { id: "publish", label: "保存训练材料", state: "unknown", detail: "记录待确认。" },
+      ],
+    })));
+    render(<TrainingQueueHarness
+      {...baseProps}
+      materials={[repairing]}
+      actions={{ generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} }}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "查看处理进度" }));
+    const drawer = within(screen.getByRole("dialog", { name: "材料处理进度" }));
+    const current = await drawer.findByRole("button", { name: /生成阅读题\s*返修中/ });
+    expect(current).toHaveAttribute("aria-current", "step");
+    expect(drawer.getByRole("button", { name: /准备语法标注\s*已沿用/ })).toBeVisible();
+    expect(drawer.getByRole("button", { name: /质量复核\s*等待前序/ })).toBeVisible();
+    expect(drawer.getByRole("button", { name: /保存训练材料\s*状态待确认/ })).toBeVisible();
+    fireEvent.click(drawer.getByRole("button", { name: "暂停路线动效" }));
+    expect(drawer.getByRole("button", { name: "恢复路线动效" })).toBeVisible();
+    expect(current).toHaveAttribute("aria-current", "step");
+  });
+
   it("shows a scheduled retry and counts selected note contents on a pending card", async () => {
     const issue = {
       code: "provider_timeout",
@@ -274,19 +331,19 @@ describe("TrainingTaskQueue", () => {
   it("separates queue failures from an empty queue and retries reading", () => {
     const onRefresh = vi.fn();
     const actions = { generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(), feedback: {} };
-    const { rerender } = render(<TrainingQueueHarness {...baseProps} actions={actions} loadState="loading" onRefresh={onRefresh} />);
+    const { rerender } = render(<TrainingQueueHarness {...baseProps} actions={actions} catalog={{ result: null, isLoading: true }} onRefresh={onRefresh} />);
     expect(screen.getByText("正在读取个性化材料…")).toBeVisible();
     expect(screen.queryByText("队列里还没有个性化材料")).not.toBeInTheDocument();
-    rerender(<TrainingQueueHarness {...baseProps} actions={actions} loadState="failed" onRefresh={onRefresh} />);
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} catalog={{ result: null, failed: true }} onRefresh={onRefresh} />);
     const retry = screen.getByRole("button", { name: "重试读取材料" });
     retry.focus();
     fireEvent.click(retry);
-    rerender(<TrainingQueueHarness {...baseProps} actions={actions} loadState="failed" isRefreshing onRefresh={onRefresh} />);
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} catalog={{ result: null, failed: true, isLoading: true }} onRefresh={onRefresh} />);
     expect(retry).toHaveFocus();
     expect(retry).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(retry);
     expect(onRefresh).toHaveBeenCalledOnce();
-    rerender(<TrainingQueueHarness {...baseProps} actions={actions} loadState="ready" onRefresh={onRefresh} />);
+    rerender(<TrainingQueueHarness {...baseProps} actions={actions} onRefresh={onRefresh} />);
     expect(screen.getByRole("button", { name: "刷新材料列表" })).toBe(retry);
     expect(retry).toHaveFocus();
   });
@@ -421,6 +478,64 @@ describe("TrainingTaskQueue", () => {
     expect(exact.querySelector("[data-ai-skeleton]")).toBeNull();
     expect(within(exact).getByText("准备耗时")).toBeVisible();
     expect(within(exact).getByText(/2\.4\s*秒/)).toHaveAttribute("datetime", "PT2.4S");
+  });
+
+  it("browses the full catalog and locates a submitted card outside the search results", async () => {
+    const articles = Array.from({ length: 31 }, (_, index): PersonalizedTrainingMaterial => ({
+      ...material,
+      material_id: `article_${index + 1}`,
+      title: index === 30 ? "The Rain Garden" : `Article ${index + 1}`,
+      status: "ready",
+    }));
+    const tracked = articles[30]!;
+    const recent = [tracked];
+    const fetchMock = vi.fn(async (url: string) => {
+      const params = new URL(url, "http://test").searchParams;
+      const filtered = articles.filter((article) => article.title.toLowerCase().includes(
+        (params.get("q") ?? "").toLowerCase(),
+      ));
+      const page = params.get("locate_material_id") ? 4 : Number(params.get("page"));
+      return Response.json({
+        items: filtered.slice((page - 1) * 10, page * 10),
+        page,
+        page_size: 10,
+        total_items: filtered.length,
+        total_pages: Math.ceil(filtered.length / 10),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    function Harness() {
+      const catalog = useTrainingMaterialCatalog(recent);
+      const actions = {
+        generate: vi.fn(), importArticle: vi.fn(), retry: vi.fn(),
+        feedback: { generate: { status: "queued" as const, materialId: tracked.material_id } },
+      };
+      return <TrainingQueueHarness {...baseProps} materials={recent} actions={actions} catalog={catalog} />;
+    }
+    render(<Harness />);
+
+    const pager = await screen.findByRole("navigation", { name: "阅读材料分页" });
+    expect(within(pager).getByRole("button", { name: "上一页" })).toBeDisabled();
+    expect(screen.getByRole("article", { name: "Article 1" })).toBeVisible();
+    fireEvent.click(within(pager).getByRole("button", { name: "下一页" }));
+    expect(await screen.findByRole("article", { name: "Article 11" })).toBeVisible();
+    expect(screen.queryByRole("article", { name: "Article 1" })).not.toBeInTheDocument();
+    const search = screen.getByRole("searchbox", { name: "搜索阅读材料" });
+    fireEvent.change(search, { target: { value: "  RAIN GARDEN  " } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    expect(await screen.findByRole("article", { name: tracked.title })).toBeVisible();
+    expect(screen.getByText("共 1 篇材料")).toBeVisible();
+    expect(fetchMock.mock.lastCall?.[0]).toContain("page=1&q=RAIN+GARDEN");
+
+    fireEvent.change(search, { target: { value: "nonexistent" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    expect(await screen.findByText("没有符合搜索条件的材料")).toBeVisible();
+    expect(screen.getByRole("button", { name: "开始阅读" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: `查看这份材料：${tracked.title}` }));
+    const card = await screen.findByRole("article", { name: tracked.title });
+    expect(card).toHaveFocus();
+    expect(screen.getByText("第 4 / 4 页")).toBeVisible();
+    expect(search).toHaveValue("");
   });
 
   it("keeps an accepted queue card when an older list response arrives late", async () => {

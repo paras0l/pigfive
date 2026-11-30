@@ -21,3 +21,9 @@
 - **运行任务**按材料生成、水平评估、Obsidian 和 Outbox 查看工作状态与尝试次数。
 - **Agent**列出运行配置、Tools、Prompts 和 Skills，支持修改已接入策略的 Tool 的启用状态。Prompt 和 Skill 目录可查看。
 - **调用审计**提供模型用量、Tool 调用、运行审计和控制舱操作记录。
+
+## 模型调用轨迹
+
+在 Langfuse 创建项目，并在仓库根目录的 `.env` 填入 `.env.example` 中的 `PIGFIVE_LANGFUSE_*` 配置。`PIGFIVE_LANGFUSE_BASE_URL` 供 API 和 worker 上报，`PIGFIVE_LANGFUSE_EXTERNAL_URL` 供浏览器访问。项目 ID 取自 Langfuse 项目设置。
+
+重启 API 和 worker 后，从控制舱的「调用审计 → 模型调用」点击「在 Langfuse 查看轨迹」。启用后产生的实际模型调用会记录请求、响应与运行数据。

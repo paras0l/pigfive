@@ -157,10 +157,13 @@ class PersonalizedGrammarOutput(BaseModel):
         return self
 
 
-class PersonalizedAssessmentOutput(BaseModel):
+class PersonalizedQuestionBankOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     questions: list[PersonalizedQuestionOutput] = Field(min_length=3, max_length=5)
+
+
+class PersonalizedAssessmentOutput(PersonalizedQuestionBankOutput):
     grammar_annotations: list[PersonalizedGrammarOutput] = Field(max_length=3)
 
 
@@ -168,6 +171,7 @@ __all__ = [
     "BlindQuestionReviewsOutput",
     "PersonalizedAssessmentOutput",
     "PersonalizedGrammarOutput",
+    "PersonalizedQuestionBankOutput",
     "PersonalizedQuestionOptionOutput",
     "PersonalizedQuestionOutput",
     "PersonalizedQuestionRepairsOutput",

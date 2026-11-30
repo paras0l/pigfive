@@ -1,8 +1,9 @@
 "use client";
 
 import {
-  Article, BookmarkSimple, CaretRight, Check, CircleNotch, Clock, ListChecks,
-  Minus, Pause, Play, Queue, ShieldCheck, Target, TextAa, WarningCircle, X,
+  ArrowBendUpLeft, ArrowsClockwise, Article, BookmarkSimple, CaretRight, Check, CircleNotch,
+  Clock, Hourglass, ListChecks, Minus, Pause, Play, Queue, Question, ShieldCheck, Target,
+  TextAa, WarningCircle, X,
 } from "@phosphor-icons/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
@@ -17,25 +18,33 @@ import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
 import { PREPARING_MATERIAL_STATUSES } from "./use-training-material-queue";
 
 const STEP_STATUS: Record<MaterialProgressStep["state"], string> = {
-  waiting: "等待中",
+  waiting: "等待开始",
+  blocked: "等待前序",
   running: "进行中",
+  revising: "返修中",
   completed: "已完成",
+  reused: "已沿用",
   retrying: "等待重试",
   review: "等待复核",
   failed: "失败",
   rejected: "未通过",
-  interrupted: "未完成",
+  interrupted: "执行中断",
   skipped: "未执行",
+  unknown: "状态待确认",
 };
 
 const STEP_ICONS = {
+  blocked: Hourglass,
+  revising: ArrowsClockwise,
   completed: Check,
+  reused: ArrowBendUpLeft,
   retrying: Clock,
   review: Clock,
   failed: WarningCircle,
   rejected: WarningCircle,
-  interrupted: Minus,
+  interrupted: Pause,
   skipped: Minus,
+  unknown: Question,
 };
 
 const STAGE_ICONS: Partial<Record<string, typeof Article>> = {
@@ -58,13 +67,17 @@ const STEP_TIME = new Intl.DateTimeFormat("zh-CN", {
   hourCycle: "h23",
 });
 
+function isActiveStep(step: MaterialProgressStep) {
+  return step.state === "running" || step.state === "revising";
+}
+
 function ProgressNode({ step, index }: { step: MaterialProgressStep; index: number }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const Icon = step.state === "waiting" || step.state === "running"
     ? STAGE_ICONS[step.id] ?? Clock
-    : STEP_ICONS[step.state];
-  const status = STEP_STATUS[step.state];
+    : STEP_ICONS[step.state] ?? Question;
+  const status = STEP_STATUS[step.state] ?? STEP_STATUS.unknown;
   const time = step.updated_at ? ` 更新于 ${STEP_TIME.format(new Date(step.updated_at))}。` : "";
   const position = ROUTE_POSITIONS[index % ROUTE_POSITIONS.length];
 
@@ -79,7 +92,7 @@ function ProgressNode({ step, index }: { step: MaterialProgressStep; index: numb
         type="button"
         className="material-progress-node"
         popoverTarget={hintId}
-        aria-current={step.state === "running" ? "step" : undefined}
+        aria-current={isActiveStep(step) ? "step" : undefined}
       >
         <span className="material-progress-marker" aria-hidden="true">
           <Icon size={19} weight="bold" />
@@ -230,7 +243,7 @@ export function MaterialProgressDrawer({ id, materialId, title, imported, onUnav
   }, [materialId, onUnavailableChange]);
 
   const name = imported ? "材料处理进度" : "材料生成进度";
-  const hasRunningStep = progress?.steps.some((step) => step.state === "running");
+  const hasActiveStep = progress?.steps.some(isActiveStep);
   const issueStep = progress?.steps.find((step) => ["failed", "rejected", "retrying"].includes(step.state));
   const issueMessage = progress?.generation_issue?.message ?? issueStep?.detail;
   const showIssueStep = issueStep && !["queue", "workflow"].includes(issueStep.id) && progress?.status !== "rejected";
@@ -252,7 +265,7 @@ export function MaterialProgressDrawer({ id, materialId, title, imported, onUnav
           <p id={`${id}-material`}>{title}</p>
         </div>
         <div className="material-progress-header-actions">
-          {hasRunningStep ? (
+          {hasActiveStep ? (
             <button
               type="button"
               className="material-progress-motion-control"

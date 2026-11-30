@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from hashlib import sha256
 from typing import Any
 
 from pigfive.agent.workflows.personalized_model_outputs import (
     PersonalizedAssessmentOutput,
     PersonalizedGrammarOutput,
-    PersonalizedQuestionOutput,
     PersonalizedReadingOutput,
 )
 from pigfive.materials.content_quality import (
@@ -162,7 +162,7 @@ def build_grammar_artifacts(
     material_id: str,
     objective: LearningObjectiveBundle,
     article: dict[str, Any],
-    assessment: PersonalizedAssessmentOutput,
+    drafts: Sequence[PersonalizedGrammarOutput],
 ) -> tuple[GrammarAnalysisArtifact, ...]:
     article_artifact = ContentArtifact.model_validate(article["artifact"])
     paragraphs = [str(value) for value in article["paragraphs"]]
@@ -170,7 +170,7 @@ def build_grammar_artifacts(
     allowed_targets = {
         target.construction_id: target for target in objective.target_grammar_structures
     }
-    for index, draft in enumerate(assessment.grammar_annotations, start=1):
+    for index, draft in enumerate(drafts, start=1):
         if draft.construction_id not in allowed_targets:
             raise ValueError(f"grammar_construction_outside_objective:{index}")
         selected_target = allowed_targets[draft.construction_id]
@@ -316,7 +316,8 @@ def structural_quality_reports(
 def persisted_question(
     question: ReadingQuestionArtifact,
     *,
-    draft: PersonalizedQuestionOutput,
+    difficulty_tier: str,
+    public_explanation: str,
     reading_artifact_id: str,
 ) -> dict[str, Any]:
     evidence = question.answer_evidence[0]
@@ -324,7 +325,7 @@ def persisted_question(
         "question_id": question.artifact.artifact_id,
         "reading_artifact_id": reading_artifact_id,
         "question_type": question.question_type,
-        "difficulty_tier": draft.difficulty_tier,
+        "difficulty_tier": difficulty_tier,
         "prompt": question.stem,
         "answer_type": "single_choice_with_explanation",
         "options": [option.model_dump(mode="json") for option in question.options],
@@ -343,7 +344,7 @@ def persisted_question(
             if option.error_mechanism is not None
         ],
         "hints": {f"h{index}": value for index, value in enumerate(question.hint_texts, start=1)},
-        "public_explanation": draft.public_explanation,
+        "public_explanation": public_explanation,
         "reveal_gate": "after_independent_output",
         "artifact": question.artifact.model_dump(mode="json"),
     }

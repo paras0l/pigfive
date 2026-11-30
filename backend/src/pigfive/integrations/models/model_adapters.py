@@ -41,6 +41,7 @@ from pigfive.agent.workflows.personalized_model_outputs import (
     BlindQuestionReviewsOutput,
     PersonalizedAssessmentOutput,
     PersonalizedGrammarOutput,
+    PersonalizedQuestionBankOutput,
     PersonalizedQuestionOptionOutput,
     PersonalizedQuestionOutput,
     PersonalizedQuestionRepairsOutput,
@@ -357,6 +358,27 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
         )
         return PersonalizedQuestionRepairsOutput.model_validate(payload)
 
+    async def rebuild_question_bank(
+        self, *, request: dict[str, Any]
+    ) -> PersonalizedQuestionBankOutput:
+        schema = PersonalizedQuestionBankOutput.model_json_schema()
+        count = len(request["previous_question_shapes"])
+        schema["properties"]["questions"].update(minItems=count, maxItems=count)
+        schema["$defs"]["PersonalizedQuestionOutput"]["properties"]["options"]["maxItems"] = 3
+        payload = await self._question_payload(
+            "personalized_reading.rebuild_question_bank",
+            schema=schema,
+            request=request,
+            default_temperature=0.2,
+            default_max_tokens=3200,
+            model_route=(
+                "personalized_reading.repair_questions_retry"
+                if request["review_feedback"]["attempt"] >= 2
+                else None
+            ),
+        )
+        return PersonalizedQuestionBankOutput.model_validate(payload)
+
     async def blind_review_questions(
         self, questions: list[dict[str, Any]]
     ) -> BlindQuestionReviewsOutput:
@@ -429,10 +451,24 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
         schema = PersonalizedAssessmentOutput.model_json_schema()
         schema["properties"]["questions"]["maxItems"] = 3
         schema["$defs"]["PersonalizedQuestionOutput"]["properties"]["options"]["maxItems"] = 3
-        grammar_count = len(objective_bundle.get("target_grammar_structures", []))
+        grammar_targets = objective_bundle.get("target_grammar_structures", [])
+        grammar_count = len(grammar_targets)
         schema["properties"]["grammar_annotations"].update(
             minItems=grammar_count, maxItems=grammar_count
         )
+        if grammar_count == 1:
+            target = grammar_targets[0]
+            grammar = schema["$defs"]["PersonalizedGrammarOutput"]
+            properties = grammar["properties"]
+            if construction_id := target.get("construction_id"):
+                properties["construction_id"]["enum"] = [construction_id]
+            if facets := target.get("target_facets"):
+                properties["target_facets"]["items"] = {"type": "string", "enum": facets}
+            if strategies := target.get("task_strategies"):
+                properties["task_kind"] = {"type": "string", "enum": strategies}
+                grammar["required"].append("task_kind")
+                if "relation_choice" not in strategies:
+                    properties["options"]["maxItems"] = 0
         if compact_objective:
             learning_constraints = {
                 key: value
@@ -496,6 +532,7 @@ class PersonalizedAssessmentAdapter(_RemoteModelAdapterBase):
                     "content": (
                         "以下 <repair_instruction> 是独立审核 Agent 给出的受信修复控制数据。"
                         "只修复指定范围的问题，同时继续满足文章证据、冻结目标和输出 Schema。\n"
+                        "当审核建议与冻结题型冲突时，在允许的题型内解决同一个缺陷。\n"
                         f"<repair_instruction>{_repair_instruction_json(repair_instruction)}"
                         "</repair_instruction>"
                     ),

@@ -476,6 +476,22 @@ async def test_excerpt_page_upgrades_after_model_enabled_without_a_note_edit(flo
     assert not await process_next_study_topic(learner_id=flow.owner)
 
 
+async def test_topic_timeout_keeps_cited_excerpts_visible(flow, monkeypatch):
+    source = note("cause", "We stayed because the road was flooded.")
+    await flow.sync([source], 0)
+    await flow.publish()
+
+    async def time_out(title, sources):
+        raise TimeoutError
+
+    monkeypatch.setattr(study_topics, "synthesize_topic", time_out)
+    assert await process_next_study_topic(learner_id=flow.owner)
+    page = (await flow.client.get("/v1/assets/study-topics")).json()[0]
+    assert page["summary_kind"] == "extractive"
+    assert page["points"] == [{"text": source["study_body"], "refs": [page["sources"][0]["ref"]]}]
+    assert not await process_next_study_topic(learner_id=flow.owner)
+
+
 async def test_a_burst_of_edits_only_indexes_the_latest_pending_revision(flow):
     a1 = note("burst", "First approved example.")
     await flow.sync([a1], 0)

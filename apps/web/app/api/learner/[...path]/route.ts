@@ -17,6 +17,14 @@ interface RouteContext {
   params: Promise<{ path: string[] }>;
 }
 
+function upstreamTimeout(path: string[], isAgentTask: boolean): number {
+  if (isAgentTask) return AGENT_TIMEOUT_MS;
+  if (path.length === 4 && path[0] === "v1" && path[1] === "obsidian-sync" && path[3] === "wiki") {
+    return 65_000;
+  }
+  return 20_000;
+}
+
 async function forward(request: NextRequest, context: RouteContext): Promise<Response> {
   const baseUrl = process.env.PIGFIVE_LEARNER_API_URL?.trim() || "http://127.0.0.1:8105/learner";
   const { path } = await context.params;
@@ -63,7 +71,7 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Res
     return streamLearnerAgentRun(streamRequest);
   }
   try {
-    const timeout = agentTask ? AGENT_TIMEOUT_MS : 20_000;
+    const timeout = upstreamTimeout(path, Boolean(agentTask));
     const response = await upstream(AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]));
     const responseHeaders = new Headers({
       "Content-Type": response.headers.get("content-type") ?? "application/json",

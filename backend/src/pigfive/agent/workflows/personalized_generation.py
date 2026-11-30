@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import sqlalchemy as sa
@@ -237,29 +237,50 @@ async def _cached_personalized_question_repair(
             attempt=revision,
         )
         try:
-            repaired = await adapter.repair_questions(
-                request={
-                    "previous_question_shapes": [
-                        {
-                            "question_index": index,
-                            "stem": question.stem,
-                            "question_type": question.question_type,
-                            "difficulty_tier": question.difficulty_tier,
-                            "answer_option_id": question.answer_option_id,
-                        }
-                        for index, question in enumerate(previous.questions)
-                    ],
-                    "review_feedback": repair_instruction,
-                    "indexed_feedback": plan.indexed_feedback,
-                    "evidence_by_index": {
-                        index: asdict(evidence)
-                        for index, evidence in plan.evidence_by_index.items()
-                    },
-                }
-            )
-            output = previous.model_copy(
-                update={"questions": apply_question_repairs(previous.questions, plan, repaired)}
-            )
+            request = {
+                "previous_question_shapes": [
+                    {
+                        "question_index": index,
+                        "stem": question.stem,
+                        "question_type": question.question_type,
+                        "difficulty_tier": question.difficulty_tier,
+                        "answer_option_id": question.answer_option_id,
+                    }
+                    for index, question in enumerate(previous.questions)
+                ],
+                "review_feedback": repair_instruction,
+            }
+            if plan.rebuild_bank:
+                bank = await adapter.rebuild_question_bank(
+                    request={
+                        **request,
+                        "paragraphs": paragraphs,
+                        "objective": objective.model_dump(mode="json"),
+                    }
+                )
+                questions = bank.questions
+                if len(questions) != len(previous.questions):
+                    raise QuestionRepairUnavailable("question_repair_scope_mismatch")
+                question_types = {question.question_type for question in questions}
+                if not {"main_idea", "detail_comprehension"} <= question_types or not (
+                    question_types & {"inference", "evidence_reasoning"}
+                ):
+                    raise QuestionRepairUnavailable("question_repair_bank_types_incomplete")
+                if questions == previous.questions:
+                    raise QuestionRepairUnavailable("question_repair_unchanged")
+            else:
+                repaired = await adapter.repair_questions(
+                    request={
+                        **request,
+                        "indexed_feedback": plan.indexed_feedback,
+                        "evidence_by_index": {
+                            index: asdict(evidence)
+                            for index, evidence in plan.evidence_by_index.items()
+                        },
+                    }
+                )
+                questions = apply_question_repairs(previous.questions, plan, repaired)
+            output = previous.model_copy(update={"questions": questions})
             build_question_artifacts(
                 material_id=material_id, objective=objective, article=article, assessment=output
             )
@@ -282,7 +303,7 @@ async def _cached_personalized_question_repair(
                 material_id,
                 event_type="question_repair_unavailable",
                 stage="generating",
-                message="单题修复没有产出满足证据约束的候选题",
+                message="阅读题返修没有产出满足校验要求的候选题包",
                 detail={"reason_code": str(exc), "revision": revision},
             )
         raise
@@ -645,7 +666,10 @@ def _validate_personalized_assessment(
         raise ValueError("personalized_assessment_grammar_targets_mismatch")
     try:
         build_grammar_artifacts(
-            material_id=material_id, objective=objective, article=article, assessment=assessment
+            material_id=material_id,
+            objective=objective,
+            article=article,
+            drafts=assessment.grammar_annotations,
         )
     except (ValidationError, ValueError) as exc:
         raise ValueError("personalized_grammar_contract_invalid") from exc
@@ -655,15 +679,19 @@ async def _load_cached_assessment(
     *,
     material_id: str,
     revision: int,
+    component: Literal["question_bank", "grammar_annotations"] = "question_bank",
 ) -> PersonalizedAssessmentOutput:
     assessment_key = _model_invocation_key(material_id, "assessment", revision)
     question_repair_key = _model_invocation_key(material_id, "question_repair", revision)
+    keys = (
+        (assessment_key, question_repair_key) if component == "question_bank" else (assessment_key,)
+    )
     invocation = tables.model_invocation_ledger.c
     async with get_engine().connect() as connection:
         payload = await connection.scalar(
             sa.select(invocation.response_payload)
             .where(
-                invocation.invocation_key.in_((assessment_key, question_repair_key)),
+                invocation.invocation_key.in_(keys),
                 invocation.status == "completed",
             )
             .order_by((invocation.invocation_key == question_repair_key).desc())

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Hashable
-from typing import Any, Literal, Protocol, TypedDict
+from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
@@ -18,6 +18,7 @@ from pigfive.materials.content_quality import (
     ContentArtifact,
     GrammarAnalysisArtifact,
     LearningObjectiveBundle,
+    QualityIssueCode,
     QualityReport,
     QualityResult,
     ReadingQuestionArtifact,
@@ -35,6 +36,7 @@ class RepairInstruction(TypedDict):
     summary: str
     required_fixes: list[str]
     source_report_id: str
+    grammar_fixes: NotRequired[list[str]]
 
 
 ArticleGenerator = Callable[..., MaybeAwaitable[dict[str, Any]]]
@@ -60,7 +62,8 @@ ReviewDecider = Callable[
 ]
 ContentPublisher = Callable[["PersonalizedContentState", str], MaybeAwaitable[str]]
 FaultInjector = Callable[[str, str], None]
-StepObserver = Callable[[str, Literal["started", "finished", "reused"]], Awaitable[None]]
+StepPhase = Literal["started", "finished", "reused"]
+StepObserver = Callable[[str, StepPhase, str | None], Awaitable[None]]
 
 PERSONALIZED_CONTENT_STEPS = ("article", "question", "language", "quality")
 
@@ -151,6 +154,8 @@ def build_personalized_content_graph(
         repair_attempt = int(state.get("repair_attempts", 0))
         key = f"question:{objective.objective_bundle_id}:{article_id}:r{repair_attempt}"
         instruction = _repair_for_assessment(state)
+        if instruction is not None:
+            instruction.pop("grammar_fixes", None)
         try:
             generated = await _invoke_generator(
                 question_generator,
@@ -191,9 +196,18 @@ def build_personalized_content_graph(
     async def language_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("language", "before")
-        if "grammar_revision" in state and _repair_for_scope(state, "question_bank") is not None:
-            fault("language", "after")
-            return {}
+        instruction = _repair_for_assessment(state)
+        if instruction is not None and instruction["scope"] == "question_bank":
+            grammar_fixes = instruction.pop("grammar_fixes", [])
+            if state.get("workflow_status") == "question_repair_unavailable" or (
+                "grammar_revision" in state and not grammar_fixes
+            ):
+                fault("language", "after")
+                return {}
+            if grammar_fixes:
+                instruction["scope"] = "grammar_annotations"
+                instruction["issue_code"] = QualityIssueCode.GRAMMAR_PARSE_LOW_CONFIDENCE.value
+                instruction["required_fixes"] = grammar_fixes
         objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
         article = dict(state["article"])
         article_id = ContentArtifact.model_validate(article["artifact"]).artifact_id
@@ -205,7 +219,7 @@ def build_personalized_content_graph(
             objective,
             article,
             key,
-            repair_instruction=_repair_for_assessment(state),
+            repair_instruction=instruction,
         )
         fault("language", "after")
         return {
@@ -371,15 +385,25 @@ def build_personalized_content_graph(
             "graph_version": graph_version,
         }
 
-    def with_progress(name: str, node: _ContentNode) -> _ContentNode:
+    def with_progress(
+        name: str,
+        node: _ContentNode,
+        route: Callable[[PersonalizedContentState], str] | None = None,
+    ) -> _ContentNode:
         if observe_step is None:
             return node
         observe = observe_step
 
         async def run(state: PersonalizedContentState) -> dict[str, Any]:
-            await observe(name, "started")
+            await observe(name, "started", None)
             update = await node(state)
-            await observe(name, "finished" if update else "reused")
+            phase: StepPhase = (
+                "reused"
+                if not update or update.get("workflow_status") == "question_repair_unavailable"
+                else "finished"
+            )
+            next_step = route(cast(PersonalizedContentState, state | update)) if route else None
+            await observe(name, phase, next_step)
             return update
 
         return run
@@ -398,10 +422,12 @@ def build_personalized_content_graph(
     )
     previous = START
     for step in sequence:
-        graph.add_node(step, with_progress(step, nodes[step]))
+        graph.add_node(
+            step, with_progress(step, nodes[step], quality_route if step == "quality" else None)
+        )
         graph.add_edge(previous, step)
         previous = step
-    graph.add_node("review", with_progress("review", review_node))
+    graph.add_node("review", with_progress("review", review_node, review_route))
     graph.add_node("publish", with_progress("publish", publish_node))
     graph.add_conditional_edges(
         "quality",
@@ -473,21 +499,28 @@ def _repair_for_scope(
     instruction = state.get("repair_instruction")
     if not isinstance(instruction, dict) or instruction.get("scope") != scope:
         return None
-    return RepairInstruction(
+    repair = RepairInstruction(
         attempt=int(instruction.get("attempt", state.get("repair_attempts", 0))),
         scope=scope,
         issue_code=str(instruction.get("issue_code", "SEMANTIC_REVIEW_NOT_RUN")),
         reviewer_verdict=str(instruction.get("reviewer_verdict", "revise")),
         summary=str(instruction.get("summary", ""))[:800],
-        required_fixes=[str(item)[:600] for item in instruction.get("required_fixes", [])[:6]],
+        required_fixes=_repair_feedback(instruction.get("required_fixes")),
         source_report_id=str(instruction.get("source_report_id", "")),
     )
+    if grammar_fixes := _repair_feedback(instruction.get("grammar_fixes")):
+        repair["grammar_fixes"] = grammar_fixes
+    return repair
+
+
+def _repair_feedback(raw_fixes: object) -> list[str]:
+    return [str(item)[:600] for item in raw_fixes[:6]] if isinstance(raw_fixes, list) else []
 
 
 def _repair_for_assessment(
     state: PersonalizedContentState,
 ) -> RepairInstruction | None:
-    """Keep the shared assessment revision/hash identical across all consumer nodes."""
+    """Load the assessment repair instruction for the current revision."""
 
     instruction = state.get("repair_instruction")
     if not isinstance(instruction, dict) or instruction.get("scope") not in {
@@ -509,14 +542,11 @@ def _build_repair_instruction(
         (item for item in reports if scope in item.repair_scope),
         reports[0],
     )
-    raw_fixes = decision.get("required_fixes", [])
-    required_fixes = (
-        [str(item)[:600] for item in raw_fixes[:6]] if isinstance(raw_fixes, list) else []
-    )
+    required_fixes = _repair_feedback(decision.get("required_fixes"))
     summary = str(decision.get("reason", ""))[:800]
     if not required_fixes and summary:
         required_fixes = [summary[:600]]
-    return RepairInstruction(
+    repair = RepairInstruction(
         attempt=attempt,
         scope=scope,
         issue_code=str(
@@ -532,3 +562,8 @@ def _build_repair_instruction(
         required_fixes=required_fixes,
         source_report_id=str(decision.get("source_report_id") or report.report_id),
     )
+    if scope == "question_bank" and (
+        grammar_fixes := _repair_feedback(decision.get("grammar_fixes"))
+    ):
+        repair["grammar_fixes"] = grammar_fixes
+    return repair

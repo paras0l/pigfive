@@ -38,6 +38,7 @@ from pigfive.integrations.obsidian.knowledge_vault import (
     KnowledgeVaultStatus,
     knowledge_vault_from_settings,
 )
+from pigfive.integrations.obsidian.learning_asset_service import insert_pending_asset
 from pigfive.integrations.obsidian.library_folders import library_asset_kind
 from pigfive.integrations.obsidian.obsidian_organizer import (
     complete_organization,
@@ -45,8 +46,10 @@ from pigfive.integrations.obsidian.obsidian_organizer import (
     plan_pending_organization,
 )
 from pigfive.integrations.obsidian.source_revision_service import (
+    SourceBindingMismatch,
     StudyBodyRequired,
     observe_source_revision,
+    security_generation,
 )
 from pigfive.integrations.obsidian.study_publication import reconcile_plugin_scope
 from pigfive.integrations.obsidian.study_topics import TopicPage, topic_pages
@@ -56,6 +59,12 @@ from pigfive.integrations.obsidian.vault_delivery_service import (
     enqueue_vault_delivery,
     reconcile_observed_asset,
     report_applied,
+)
+from pigfive.integrations.obsidian.wiki_service import (
+    WikiEdition,
+    WikiRequest,
+    compile_wiki_edition,
+    read_wiki_history,
 )
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
@@ -289,6 +298,24 @@ class ObsidianContextImportRequest(BaseModel):
     vault_name: str = Field(min_length=1, max_length=128)
     entries: list[ObsidianContextEntry] = Field(max_length=80)
     scope_version: int | None = Field(default=None, ge=0)
+    wiki_managed: bool = False
+
+    @model_validator(mode="after")
+    def unique_inventory(self) -> ObsidianContextImportRequest:
+        paths = {entry.source_key for entry in self.entries}
+        documents = [
+            entry.document_id or entry.asset_id or entry.source_key for entry in self.entries
+        ]
+        assets = [entry.asset_id for entry in self.entries if entry.asset_id]
+        if (
+            len(paths) != len(self.entries)
+            or len(set(documents)) != len(documents)
+            or len(set(assets)) != len(assets)
+        ):
+            raise ValueError("duplicate_obsidian_inventory_entry")
+        if self.wiki_managed and any(entry.authorized_content for entry in self.entries):
+            raise ValueError("wiki_uses_explicit_study_body_grant")
+        return self
 
 
 class ObsidianOrganizationAck(BaseModel):
@@ -379,19 +406,18 @@ async def _require_obsidian_connection(
     connection: AsyncConnection,
     connection_id: str,
     authorization: str | None,
+    *,
+    lock: bool = False,
 ) -> sa.RowMapping:
     if authorization is None or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="obsidian_sync_unauthorized")
     secret_hash = hashlib.sha256(authorization.removeprefix("Bearer ").encode()).hexdigest()
+    bindings = tables.obsidian_sync_connections
+    query = sa.select(bindings).where(
+        bindings.c.connection_id == connection_id, bindings.c.revoked_at.is_(None)
+    )
     row = (
-        (
-            await connection.execute(
-                sa.select(tables.obsidian_sync_connections).where(
-                    tables.obsidian_sync_connections.c.connection_id == connection_id,
-                    tables.obsidian_sync_connections.c.revoked_at.is_(None),
-                )
-            )
-        )
+        (await connection.execute(query.with_for_update() if lock else query))
         .mappings()
         .one_or_none()
     )
@@ -548,14 +574,11 @@ async def import_obsidian_context(
     source_heads: dict[str, str] = {}
     conflicts: list[dict[str, str]] = []
     async with get_engine().begin() as connection:
-        row = await _require_obsidian_connection(connection, connection_id, authorization)
+        row = await _require_obsidian_connection(
+            connection, connection_id, authorization, lock=True
+        )
         if body.scope_version is not None:
-            connections = tables.obsidian_sync_connections
-            current_scope_version = await connection.scalar(
-                sa.select(connections.c.scope_version)
-                .where(connections.c.connection_id == connection_id)
-                .with_for_update()
-            )
+            current_scope_version = row["scope_version"]
             if body.scope_version != current_scope_version:
                 raise HTTPException(
                     status_code=409, detail={"scope_version": current_scope_version}
@@ -582,6 +605,13 @@ async def import_obsidian_context(
             )
             asset_id = entry.asset_id or f"asset_obs_{context_id[:24]}"
             asset_kind = library_asset_kind(entry.source_key, entry.kind)
+            asset_owner = await connection.scalar(
+                sa.select(tables.learning_asset_index.c.learner_id).where(
+                    tables.learning_asset_index.c.asset_id == asset_id
+                )
+            )
+            if asset_owner is not None and asset_owner != row["learner_id"]:
+                raise HTTPException(status_code=409, detail="obsidian_asset_owner_conflict")
             try:
                 observation = await observe_source_revision(
                     connection,
@@ -607,6 +637,15 @@ async def import_obsidian_context(
                 raise HTTPException(
                     status_code=409, detail={"study_body_required": stable_document_id}
                 ) from exc
+            except SourceBindingMismatch:
+                conflicts.append(
+                    {
+                        "document_id": stable_document_id,
+                        "source_key": entry.source_key,
+                        "reason": "source_bound_to_another_vault",
+                    }
+                )
+                continue
             if observation.status == "CONFLICT":
                 conflicts.append(
                     {
@@ -729,8 +768,9 @@ async def import_obsidian_context(
                 "updated_at": now,
             }
             if existing_asset is None:
-                await connection.execute(
-                    tables.learning_asset_index.insert().values(
+                inserted = await connection.execute(
+                    pg_insert(tables.learning_asset_index)
+                    .values(
                         asset_id=asset_id,
                         learner_id=row["learner_id"],
                         source_type="import",
@@ -747,7 +787,10 @@ async def import_obsidian_context(
                         version=1,
                         **asset_values,
                     )
+                    .on_conflict_do_nothing(index_elements=["asset_id"])
                 )
+                if not inserted.rowcount:
+                    raise HTTPException(status_code=409, detail="obsidian_asset_owner_conflict")
             elif reconciled_delivery_ids or any(
                 existing_asset[key] != value
                 for key, value in asset_values.items()
@@ -755,7 +798,7 @@ async def import_obsidian_context(
             ):
                 update_values = dict(asset_values)
                 if not reconciled_delivery_ids:
-                    update_values["version"] = int(existing_asset["version"]) + 1
+                    update_values["version"] = tables.learning_asset_index.c.version + 1
                 await connection.execute(
                     tables.learning_asset_index.update()
                     .where(tables.learning_asset_index.c.asset_id == asset_id)
@@ -775,10 +818,14 @@ async def import_obsidian_context(
             .where(tables.obsidian_sync_connections.c.connection_id == connection_id)
             .values(last_used_at=now)
         )
-        organization = await plan_pending_organization(
-            connection,
-            learner_id=str(row["learner_id"]),
-            connection_id=connection_id,
+        organization = (
+            None
+            if body.wiki_managed
+            else await plan_pending_organization(
+                connection,
+                learner_id=str(row["learner_id"]),
+                connection_id=connection_id,
+            )
         )
     return {
         "imported": len(body.entries) - len(conflicts),
@@ -787,6 +834,30 @@ async def import_obsidian_context(
         "scope_version": body.scope_version + 1 if body.scope_version is not None else None,
         "organization": organization,
     }
+
+
+@obsidian_sync_router.post("/{connection_id}/wiki", response_model=WikiEdition)
+async def obsidian_wiki(
+    connection_id: str,
+    request: WikiRequest,
+    authorization: str | None = Header(default=None),
+) -> WikiEdition:
+    async with get_engine().connect() as connection:
+        await connection.execute(
+            sa.text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        )
+        binding = await _require_obsidian_connection(connection, connection_id, authorization)
+        learner_id = str(binding["learner_id"])
+        generation = await security_generation(connection, learner_id)
+        history = await read_wiki_history(connection, learner_id, connection_id)
+    edition = await compile_wiki_edition(history, connection_id, request)
+    async with get_engine().connect() as connection:
+        current = await _require_obsidian_connection(connection, connection_id, authorization)
+        if current["scope_version"] != binding["scope_version"] or (
+            await security_generation(connection, learner_id) != generation
+        ):
+            raise HTTPException(status_code=409, detail="wiki_sources_changed")
+    return edition
 
 
 @obsidian_sync_router.post("/{connection_id}/organizer-runs/{run_id}/ack")
@@ -821,6 +892,7 @@ async def acknowledge_obsidian_organization(
 async def list_obsidian_asset_exports(
     connection_id: str,
     authorization: str | None = Header(default=None),
+    wiki_managed: bool = False,
 ) -> list[ObsidianAssetExportView]:
     async with get_engine().begin() as connection:
         connection_row = await _require_obsidian_connection(
@@ -831,6 +903,7 @@ async def list_obsidian_asset_exports(
             connection,
             learner_id=str(connection_row["learner_id"]),
             connection_id=connection_id,
+            sources_only=wiki_managed,
         )
         if not deliveries:
             return []
@@ -881,7 +954,7 @@ async def acknowledge_obsidian_asset_export(
     now = datetime.now(UTC)
     async with get_engine().begin() as connection:
         connection_row = await _require_obsidian_connection(
-            connection, connection_id, authorization
+            connection, connection_id, authorization, lock=True
         )
         await _owned_asset(connection, str(connection_row["learner_id"]), asset_id)
         export_id = body.export_id
@@ -905,7 +978,7 @@ async def acknowledge_obsidian_asset_export(
                 raise HTTPException(status_code=409, detail="obsidian_export_id_required")
             export_id = UUID(str(candidate_ids[0]))
         try:
-            await report_applied(
+            applied = await report_applied(
                 connection,
                 message_id=export_id,
                 generation=body.delivery_generation,
@@ -914,18 +987,20 @@ async def acknowledge_obsidian_asset_export(
                 content_hash=body.content_hash,
                 modified_at=body.modified_at,
                 vault_name=body.vault_name,
+                asset_id=asset_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        await connection.execute(
-            tables.learning_asset_index.update()
-            .where(tables.learning_asset_index.c.asset_id == asset_id)
-            .values(
-                sync_status="applied_reported",
-                sync_error_code=None,
-                updated_at=now,
+        if applied:
+            await connection.execute(
+                tables.learning_asset_index.update()
+                .where(tables.learning_asset_index.c.asset_id == asset_id)
+                .values(
+                    sync_status="applied_reported",
+                    sync_error_code=None,
+                    updated_at=now,
+                )
             )
-        )
         await connection.execute(
             tables.obsidian_sync_connections.update()
             .where(tables.obsidian_sync_connections.c.connection_id == connection_id)
@@ -1046,37 +1121,20 @@ async def create_learning_asset(
         else denoise_asset_content(body.initial_content)
     )
     async with get_engine().begin() as connection:
-        await connection.execute(
-            tables.learning_asset_index.insert().values(
-                asset_id=asset_id,
-                learner_id=identity.learner_id,
-                asset_kind=body.kind,
-                display_title=body.title,
-                tag_index=body.tags,
-                source_type=body.source_type,
-                source_title=body.source_title,
-                source_task_id=body.source_task_id,
-                source_annotation_id=body.source_annotation_id,
-                source_intervention_id=body.source_intervention_id,
-                vault_provider="obsidian",
-                vault_id=get_settings().obsidian_vault_name,
-                document_id=None,
-                relative_path=None,
-                document_uri=None,
-                content_hash=None,
-                document_updated_at=None,
-                evidence_status="pending_validation",
-                evidence_count=0,
-                last_verified_at=None,
-                next_review_at=now if body.capture is not None else None,
-                starred=False,
-                sync_status="pending_export",
-                sync_error_code=None,
-                indexed_at=None,
-                created_at=now,
-                updated_at=now,
-                version=1,
-            )
+        await insert_pending_asset(
+            connection,
+            learner_id=identity.learner_id,
+            asset_id=asset_id,
+            kind=body.kind,
+            title=body.title,
+            tags=body.tags,
+            source_type=body.source_type,
+            source_title=body.source_title,
+            source_task_id=body.source_task_id,
+            source_annotation_id=body.source_annotation_id,
+            source_intervention_id=body.source_intervention_id,
+            next_review_at=now if body.capture is not None else None,
+            now=now,
         )
         organization_capture = body.capture
         if organization_capture is None and initial_content:
@@ -1180,10 +1238,13 @@ async def star_learning_asset(
         row = await _owned_asset(connection, identity.learner_id, asset_id)
         if int(row["version"]) != body.expected_version:
             raise HTTPException(status_code=409, detail="asset_version_conflict")
-        await connection.execute(
-            tables.learning_asset_index.update()
-            .where(tables.learning_asset_index.c.asset_id == asset_id)
-            .values(starred=body.starred, version=int(row["version"]) + 1, updated_at=now)
+        assets = tables.learning_asset_index
+        changed = await connection.execute(
+            assets.update()
+            .where(assets.c.asset_id == asset_id, assets.c.version == body.expected_version)
+            .values(starred=body.starred, version=assets.c.version + 1, updated_at=now)
         )
+        if not changed.rowcount:
+            raise HTTPException(status_code=409, detail="asset_version_conflict")
         updated = await _owned_asset(connection, identity.learner_id, asset_id)
     return _asset_view(updated)

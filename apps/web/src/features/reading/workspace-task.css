@@ -219,7 +219,7 @@
 
 .response-pane h2 {
   margin: 5px 0 24px;
-  color: #1a2a23;
+  color: var(--theme-ink);
   font-size: 21px;
   line-height: 1.5;
   letter-spacing: -0.015em;

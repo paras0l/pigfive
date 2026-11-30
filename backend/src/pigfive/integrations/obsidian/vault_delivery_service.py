@@ -90,10 +90,16 @@ async def enqueue_vault_delivery(
     payload: dict[str, Any],
     occurred_at: datetime,
     outbox_status: str = "pending",
+    plugin_connection_id: str | None = None,
 ) -> None:
     """Insert the compatibility Outbox row and its immutable delivery command atomically."""
     operation, command_payload = normalize_delivery_payload(payload)
-    target = await _select_target(connection, learner_id, operation=operation)
+    target = await _select_target(
+        connection,
+        learner_id,
+        operation=operation,
+        plugin_connection_id=plugin_connection_id,
+    )
     await connection.execute(
         pg_insert(tables.outbox_messages)
         .values(
@@ -211,6 +217,7 @@ async def claim_plugin_deliveries(
     learner_id: str,
     connection_id: str,
     limit: int = 80,
+    sources_only: bool = False,
 ) -> tuple[ClaimedDelivery, ...]:
     return await _claim_deliveries(
         connection,
@@ -219,6 +226,7 @@ async def claim_plugin_deliveries(
         learner_id=learner_id,
         connection_id=connection_id,
         limit=limit,
+        sources_only=sources_only,
     )
 
 
@@ -244,6 +252,7 @@ async def _claim_deliveries(
     learner_id: str | None,
     connection_id: str | None,
     limit: int,
+    sources_only: bool = False,
 ) -> tuple[ClaimedDelivery, ...]:
     now = _utc_now()
     filters: list[Any] = [
@@ -260,6 +269,8 @@ async def _claim_deliveries(
         filters.append(tables.vault_delivery_commands.c.learner_id == learner_id)
     if connection_id is not None:
         filters.append(tables.vault_delivery_commands.c.target_connection_id == connection_id)
+    if sources_only:
+        filters.append(tables.vault_delivery_commands.c.operation == DeliveryOperation.CREATE.value)
     rows = (
         (
             await connection.execute(
@@ -356,11 +367,14 @@ async def report_applied(
     content_hash: str,
     modified_at: datetime,
     vault_name: str,
-) -> None:
+    asset_id: str | None = None,
+) -> bool:
     command = await _locked_command(connection, message_id)
     _require_current_owner(command, generation=generation, connection_id=connection_id)
+    if asset_id is not None and command["asset_id"] != asset_id:
+        raise ValueError("vault_delivery_asset_mismatch")
     if command["status"] == DeliveryStatus.RECONCILED.value:
-        return
+        return False
     if command["status"] not in {
         DeliveryStatus.LEASED.value,
         DeliveryStatus.APPLIED_REPORTED.value,
@@ -396,6 +410,7 @@ async def report_applied(
             updated_at=now,
         )
     )
+    return True
 
 
 async def reconcile_observed_asset(
@@ -588,21 +603,24 @@ async def _select_target(
     learner_id: str,
     *,
     operation: DeliveryOperation,
+    plugin_connection_id: str | None = None,
 ) -> DeliveryTarget:
+    bindings = tables.obsidian_sync_connections
+    eligible = sa.select(bindings.c.connection_id).where(
+        bindings.c.learner_id == learner_id,
+        bindings.c.revoked_at.is_(None),
+    )
+    if plugin_connection_id is not None:
+        eligible = eligible.where(bindings.c.connection_id == plugin_connection_id)
     connection_id = await connection.scalar(
-        sa.select(tables.obsidian_sync_connections.c.connection_id)
-        .where(
-            tables.obsidian_sync_connections.c.learner_id == learner_id,
-            tables.obsidian_sync_connections.c.revoked_at.is_(None),
+        eligible.order_by(bindings.c.last_used_at.desc().nullslast(), bindings.c.created_at).limit(
+            1
         )
-        .order_by(
-            tables.obsidian_sync_connections.c.last_used_at.desc().nullslast(),
-            tables.obsidian_sync_connections.c.created_at,
-        )
-        .limit(1)
     )
     if connection_id is not None:
         return DeliveryTarget(DeliveryChannel.PLUGIN, str(connection_id))
+    if plugin_connection_id is not None:
+        raise ValueError("vault_delivery_plugin_connection_invalid")
     if operation is DeliveryOperation.APPEND_PATCH:
         raise ValueError("vault_delivery_patch_requires_plugin_connection")
     return DeliveryTarget(DeliveryChannel.BRIDGE, None)

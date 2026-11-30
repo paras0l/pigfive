@@ -117,6 +117,58 @@ test("the selected workspace tab stays visible when the tab strip narrows", asyn
   await expect(page.getByRole("tabpanel", { name: /随时记/ })).toBeVisible();
 });
 
+test("the anytime notes heading has readable contrast in moonlight mode", async ({ page }) => {
+  await page.route("**/api/learner/v1/preferences", async (route) => {
+    const response = await route.fetch();
+    const record = await response.json();
+    await route.fulfill({ response, json: {
+      ...record,
+      persisted: true,
+      preferences: { ...record.preferences, skin: "seal-summer", collector_mode: "night" },
+    } });
+  });
+  await openFirstArticle(page);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-theme", "seal-summer");
+  await expect(root).toHaveAttribute("data-collector-mode", "night");
+  await page.getByRole("tab", { name: /随时记/ }).click();
+  const heading = page.getByRole("heading", { name: "随时记一点正在发生的思考" });
+  await expect(heading).toBeVisible();
+
+  const contrast = await heading.evaluate((element) => {
+    const pane = element.closest(".response-pane");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!pane || !context) throw new Error("Unable to measure the notes heading colors");
+
+    const paint = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const channels = context.getImageData(0, 0, 1, 1).data.slice(0, 3);
+      const [red = 0, green = 0, blue = 0] = Array.from(channels, (channel) => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+
+    const layers: string[] = [];
+    for (let layer: Element | null = element; layer; layer = layer.parentElement) {
+      layers.unshift(getComputedStyle(layer).backgroundColor);
+      if (layer === pane) break;
+    }
+    layers.forEach(paint);
+    const background = luminance();
+    paint(getComputedStyle(element).color);
+    const foreground = luminance();
+    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+});
+
 test("grammar choices keep the radio beside the answer at desktop and phone widths", async ({ page }) => {
   const concession = "It concedes a fact before asserting a counter-expectation.";
   await page.route("**/api/learner/v1/runs/*/workspace", async (route) => {

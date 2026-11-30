@@ -30,7 +30,6 @@ it("invalidates the locally selected Vault when the plugin heartbeat is stale", 
       vaultStatus={null}
       onRefreshVaultStatus={vi.fn()}
       onRefreshAssets={vi.fn()}
-      onOrganizeInbox={vi.fn().mockResolvedValue(undefined)}
       pluginSyncStatus={{
         paired: true,
         connection_state: "stale",
@@ -97,7 +96,6 @@ it("shows isolated raw and denoised copies side by side", async () => {
       vaultStatus={null}
       onRefreshVaultStatus={vi.fn()}
       onRefreshAssets={vi.fn()}
-      onOrganizeInbox={vi.fn().mockResolvedValue(undefined)}
       pluginSyncStatus={null}
     />,
   );
@@ -133,7 +131,6 @@ it("retains the add draft and comma-separated tags after a failed save", async (
     vaultStatus: null,
     onRefreshVaultStatus: vi.fn(),
     onRefreshAssets: vi.fn(),
-    onOrganizeInbox: vi.fn(),
     pluginSyncStatus: null,
   };
   const { rerender } = render(<AssetsHarness {...props} />);
@@ -158,6 +155,51 @@ it("retains the add draft and comma-separated tags after a failed save", async (
   expect(screen.getByRole("form", { name: "新增学习资产" })).toBeVisible();
   expect(screen.getByLabelText("标题")).toHaveValue("转折后的判断");
   expect(screen.getByLabelText("索引标签")).toHaveValue("证据, 段落");
+});
+
+it("searches assets across pages and resets pagination when filters change", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([])));
+  const items = Array.from({ length: 24 }, (_, index): LearningAsset => ({
+    assetId: `asset_${index + 1}`,
+    title: `学习笔记 ${index + 1}`,
+    sourceType: "manual",
+    sourceTitle: index === 23 ? "Rain Garden" : null,
+    sourceTaskId: null,
+    kind: index >= 12 ? "grammar" : "vocabulary",
+    tags: index === 23 ? ["topic/环保"] : [],
+    evidenceStatus: "pending_validation",
+    evidenceCount: 0,
+    lastVerifiedAt: null,
+    nextReviewAt: null,
+    starred: false,
+    syncStatus: "pending_export",
+    syncErrorCode: null,
+    documentUri: null,
+    documentUpdatedAt: null,
+    createdAt: "2026-11-30T00:00:00Z",
+    updatedAt: "2026-11-30T00:00:00Z",
+    version: 1,
+  }));
+  render(<AssetsHarness state={{ schemaVersion: 2, items }} onAdd={vi.fn()} onOpen={vi.fn()}
+    vaultStatus={null} onRefreshVaultStatus={vi.fn()} onRefreshAssets={vi.fn()} pluginSyncStatus={null} />);
+
+  const pager = within(screen.getByRole("navigation", { name: "学习资产分页" }));
+  expect(screen.getByText("24 条资产")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "学习笔记 11" })).not.toBeInTheDocument();
+  fireEvent.click(pager.getByRole("button", { name: "下一页" }));
+  expect(screen.getByRole("heading", { name: "学习笔记 11" })).toBeVisible();
+  expect(screen.getByText("第 2 / 3 页")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /语法/ }));
+  expect(screen.getByText("第 1 / 2 页")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "学习笔记 13" })).toBeVisible();
+  const search = screen.getByRole("searchbox", { name: "搜索学习资产" });
+  fireEvent.change(search, { target: { value: "#topic/环保" } });
+  expect(await screen.findByRole("heading", { name: "学习笔记 24" })).toBeVisible();
+  expect(screen.getByText("1 条资产")).toBeVisible();
+  expect(screen.queryByRole("navigation", { name: "学习资产分页" })).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: "not here" } });
+  fireEvent.click(await screen.findByRole("button", { name: "清除筛选" }));
+  expect(screen.getByRole("heading", { name: "学习笔记 1" })).toBeVisible();
 });
 
 it("coalesces a pending star action and refreshes a conflicting version before retry", async () => {

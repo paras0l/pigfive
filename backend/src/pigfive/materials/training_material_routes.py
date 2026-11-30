@@ -75,6 +75,14 @@ class PersonalizedTrainingMaterialView(BaseModel):
     updated_at: datetime
 
 
+class TrainingMaterialPage(BaseModel):
+    items: list[PersonalizedTrainingMaterialView]
+    page: int
+    page_size: int
+    total_items: int
+    total_pages: int
+
+
 class PersonalizedMaterialGenerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -281,15 +289,10 @@ async def _owned_material(
     return row
 
 
-@training_material_router.get("", response_model=list[PersonalizedTrainingMaterialView])
-async def list_training_materials(
-    request: Request,
-    include_material_id: Annotated[list[str] | None, Query(max_length=30)] = None,
-) -> list[PersonalizedTrainingMaterialView]:
-    identity: LearnerIdentity = request.state.learner_identity
+def _visible_materials(learner_id: str) -> sa.Select:
     material = tables.personalized_training_materials
-    visible_materials = sa.select(material).where(
-        material.c.learner_id == identity.learner_id,
+    return sa.select(material).where(
+        material.c.learner_id == learner_id,
         sa.not_(
             sa.and_(
                 material.c.request_origin == "automatic_due",
@@ -297,24 +300,52 @@ async def list_training_materials(
             )
         ),
     )
+
+
+def _material_order() -> tuple[sa.ColumnElement, ...]:
+    material = tables.personalized_training_materials
+    return (
+        sa.case(
+            (material.c.status == "in_progress", 0),
+            (material.c.status == "ready", 1),
+            else_=2,
+        ),
+        material.c.created_at.desc(),
+        material.c.material_id.desc(),
+    )
+
+
+async def _material_list_views(
+    connection: AsyncConnection, learner_id: str, rows: list[sa.RowMapping]
+) -> list[PersonalizedTrainingMaterialView]:
+    if not rows:
+        return []
+    active_workflow_run_id = await latest_reading_run_id(connection, learner_id, completed=False)
+    generation_events = await _latest_generation_events(
+        connection, [str(row["material_id"]) for row in rows]
+    )
+    return [
+        _material_view(
+            row,
+            active_workflow_run_id=active_workflow_run_id,
+            events=generation_events.get(str(row["material_id"])),
+        )
+        for row in rows
+    ]
+
+
+@training_material_router.get("", response_model=list[PersonalizedTrainingMaterialView])
+async def list_training_materials(
+    request: Request,
+    include_material_id: Annotated[list[str] | None, Query(max_length=30)] = None,
+) -> list[PersonalizedTrainingMaterialView]:
+    identity: LearnerIdentity = request.state.learner_identity
+    material = tables.personalized_training_materials
+    visible_materials = _visible_materials(identity.learner_id)
     async with get_engine().connect() as connection:
         await connection.execution_options(isolation_level="REPEATABLE READ")
-        active_workflow_run_id = await latest_reading_run_id(
-            connection, identity.learner_id, completed=False
-        )
         rows = list(
-            (
-                await connection.execute(
-                    visible_materials.order_by(
-                        sa.case(
-                            (material.c.status == "in_progress", 0),
-                            (material.c.status == "ready", 1),
-                            else_=2,
-                        ),
-                        material.c.created_at.desc(),
-                    ).limit(30)
-                )
-            )
+            (await connection.execute(visible_materials.order_by(*_material_order()).limit(30)))
             .mappings()
             .all()
         )
@@ -324,18 +355,72 @@ async def list_training_materials(
                 visible_materials.where(material.c.material_id.in_(extra_ids))
             )
             rows.extend(extra.mappings().all())
-        generation_events = await _latest_generation_events(
-            connection,
-            [str(row["material_id"]) for row in rows],
+        return await _material_list_views(connection, identity.learner_id, rows)
+
+
+@training_material_router.get("/page", response_model=TrainingMaterialPage)
+async def list_training_material_page(
+    request: Request,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=30)] = 10,
+    q: Annotated[str, Query(max_length=160)] = "",
+    locate_material_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+) -> TrainingMaterialPage:
+    identity: LearnerIdentity = request.state.learner_identity
+    material = tables.personalized_training_materials
+    visible = _visible_materials(identity.learner_id)
+    title_query = q.strip()
+    if title_query:
+        generated_title = sa.case(
+            {
+                "正在生成个性化阅读": "个性化阅读材料",
+                "正在准备到期复习材料": "到期复习材料",
+            },
+            value=material.c.title,
+            else_=material.c.title,
         )
-    return [
-        _material_view(
-            row,
-            active_workflow_run_id=active_workflow_run_id,
-            events=generation_events.get(str(row["material_id"])),
+        visible = visible.where(
+            sa.or_(
+                material.c.title.icontains(title_query, autoescape=True),
+                sa.and_(
+                    material.c.source_kind == "agent_generated",
+                    generated_title.icontains(title_query, autoescape=True),
+                ),
+            )
         )
-        for row in rows
-    ]
+    order = _material_order()
+    async with get_engine().connect() as connection:
+        await connection.execution_options(isolation_level="REPEATABLE READ")
+        total = (
+            await connection.scalar(
+                sa.select(sa.func.count()).select_from(
+                    visible.with_only_columns(material.c.material_id).subquery()
+                )
+            )
+            or 0
+        )
+        total_pages = (total + page_size - 1) // page_size
+        if locate_material_id is not None:
+            ranked = visible.with_only_columns(
+                material.c.material_id,
+                sa.func.row_number().over(order_by=order).label("position"),
+            ).subquery()
+            position = await connection.scalar(
+                sa.select(ranked.c.position).where(ranked.c.material_id == locate_material_id)
+            )
+            if position is None:
+                raise HTTPException(status_code=404, detail="training_material_not_found")
+            page = (position - 1) // page_size + 1
+        page = min(page, max(1, total_pages))
+        result = await connection.execute(
+            visible.order_by(*order).offset((page - 1) * page_size).limit(page_size)
+        )
+        items = await _material_list_views(
+            connection, identity.learner_id, list(result.mappings().all())
+        )
+    return TrainingMaterialPage(
+        items=items, page=page, page_size=page_size, total_items=total, total_pages=total_pages
+    )
 
 
 @training_material_router.get("/{material_id}/progress", response_model=MaterialGenerationProgress)

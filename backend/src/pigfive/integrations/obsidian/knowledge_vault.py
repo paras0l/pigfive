@@ -1,4 +1,4 @@
-"""A deliberately narrow adapter for the BinnAgent-managed Obsidian directory."""
+"""A deliberately narrow adapter for the PigFive-managed Obsidian directory."""
 
 from __future__ import annotations
 
@@ -184,19 +184,19 @@ class ObsidianCliKnowledgeVault:
         source_task_id: str | None,
         initial_content: str | None,
     ) -> str:
-        tag_lines = "\n".join(f"  - {tag}" for tag in ("binnagent", kind, *tags))
-        task_line = f'\nbinnagent_source_task_id: "{source_task_id}"' if source_task_id else ""
-        captured_content = initial_content.strip() if initial_content else ""
-        capture_section = (
-            f"## BinnAgent 自动提取\n\n{captured_content}\n\n" if captured_content else ""
+        tag_lines = "\n".join(f"  - {json.dumps(tag)}" for tag in ("pigfive", kind, *tags))
+        task_line = (
+            f"\npigfive_source_task_id: {json.dumps(source_task_id)}" if source_task_id else ""
         )
+        captured_content = initial_content.strip() if initial_content else ""
+        capture_section = f"## 原始学习记录\n\n{captured_content}\n\n" if captured_content else ""
         return (
             "---\n"
-            'binnagent_schema: "asset/v1"\n'
-            f'binnagent_asset_id: "{asset_id}"\n'
-            f'binnagent_kind: "{kind}"\n'
-            f'binnagent_source_type: "{source_type}"{task_line}\n'
-            f'title: "{title.replace(chr(34), chr(39))}"\n'
+            'pigfive_schema: "asset/v1"\n'
+            f"pigfive_asset_id: {json.dumps(asset_id)}\n"
+            f"pigfive_kind: {json.dumps(kind)}\n"
+            f"pigfive_source_type: {json.dumps(source_type)}{task_line}\n"
+            f"title: {json.dumps(title, ensure_ascii=False)}\n"
             "tags:\n"
             f"{tag_lines}\n"
             "---\n\n"

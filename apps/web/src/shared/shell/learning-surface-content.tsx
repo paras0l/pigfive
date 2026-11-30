@@ -3,7 +3,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   openLearningAsset,
-  triggerObsidianInboxOrganization,
   type AssessmentEvidence,
   type CurrentLevel,
   type KnowledgeVaultStatus,
@@ -22,7 +21,7 @@ import type {
   LearningAssetInput,
   LearningAssetsState,
 } from "../../features/materials/learning-assets-storage";
-import type { MaterialQueueActions, MaterialQueueLoadState } from "../../features/materials/use-training-material-queue";
+import type { MaterialQueueActions } from "../../features/materials/use-training-material-queue";
 import { useMaterialGenerationDraft, type useArticleImportDraft, type useLearningAssetDraft } from "../../features/materials/use-material-drafts";
 import type { MaterialGenerationConnection } from "../../features/materials/training-task-queue";
 import type { useAssetStarActions } from "../../features/materials/use-asset-star-actions";
@@ -93,8 +92,6 @@ interface LearningSurfaceContentProps {
   startRecommendedReading: () => void;
   trainingMaterials: PersonalizedTrainingMaterial[];
   articleImportDraft: ReturnType<typeof useArticleImportDraft>;
-  materialQueueLoadState: MaterialQueueLoadState;
-  isMaterialQueueRefreshing: boolean;
   refreshTrainingMaterials: () => void;
   materialQueueActions: MaterialQueueActions;
   startPersonalizedMaterial: (material: PersonalizedTrainingMaterial) => void;
@@ -169,8 +166,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     startRecommendedReading,
     trainingMaterials,
     articleImportDraft,
-    materialQueueLoadState,
-    isMaterialQueueRefreshing,
     refreshTrainingMaterials,
     materialQueueActions,
     startPersonalizedMaterial,
@@ -205,10 +200,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         onRefreshAssets={refreshLearningAssets}
         assetsPending={assetsPending}
         assetsLoadFailed={assetsLoadFailed}
-        onOrganizeInbox={async () => {
-          setError(null);
-          await triggerObsidianInboxOrganization();
-        }}
         pluginSyncStatus={pluginSyncStatus}
         syncPending={syncPending}
         syncLoadFailed={syncLoadFailed}
@@ -328,8 +319,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         trainingMaterials={trainingMaterials}
         generationDraft={generationDraft}
         articleImportDraft={articleImportDraft}
-        materialQueueLoadState={materialQueueLoadState}
-        isMaterialQueueRefreshing={isMaterialQueueRefreshing}
         refreshTrainingMaterials={refreshTrainingMaterials}
         syncedContextCount={pluginSyncStatus?.synced_context_count ?? 0}
         obsidianConnection={materialGenerationConnection(pluginSyncStatus, syncPending, syncLoadFailed)}

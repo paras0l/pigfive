@@ -203,15 +203,14 @@ async def _persisted_reading_components(
     question_draft = await _load_cached_assessment(
         material_id=material_id, revision=question_revision
     )
-    grammar_draft = (
-        question_draft
-        if grammar_revision == question_revision
-        else await _load_cached_assessment(material_id=material_id, revision=grammar_revision)
+    grammar_draft = await _load_cached_assessment(
+        material_id=material_id, revision=grammar_revision, component="grammar_annotations"
     )
     questions = [
         persisted_question(
             ReadingQuestionArtifact.model_validate(value),
-            draft=draft,
+            difficulty_tier=draft.difficulty_tier,
+            public_explanation=draft.public_explanation,
             reading_artifact_id=reading_artifact_id,
         )
         for value, draft in zip(state["questions"], question_draft.questions, strict=True)
@@ -574,7 +573,9 @@ async def _record_semantic_repair_events(
         scope = str(instruction.get("scope", ""))
         if attempt <= 0 or not scope:
             continue
-        invocation_kind = "article" if scope == "article" else "assessment"
+        invocation_kind = {"article": "article", "question_bank": "question_repair"}.get(
+            scope, "assessment"
+        )
         invocation_key = _model_invocation_key(material_id, invocation_kind, attempt)
         invocation = (
             (

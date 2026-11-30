@@ -283,15 +283,21 @@ async def process_next_study_topic(*, learner_id: str | None = None) -> bool:
             if current_group is None or _digest(current_group[1]) != signature:
                 raise ValueError("topic_inputs_changed")
 
+    retry = False
     try:
         with (
             learner_usage_scope(owner, workflow_run_id=f"note_topic_{lease}", invocation_key=lease),
             model_input_guard(verify_topic_inputs),
         ):
             points, kind = await synthesize_topic(title, sources)
+    except TimeoutError:
+        points = [TopicPoint(text=item.quote, refs=[item.ref]) for item in _sample(sources)[:6]]
+        kind = "extractive"
+        retry = True
     except Exception as exc:
         logger.warning("Topic synthesis deferred (%s)", type(exc).__name__)
         points, kind = [], "retry"
+        retry = True
     async with get_engine().begin() as connection:
         # The lease is invalidated in the same transaction as a source or permission change.
         await connection.execute(
@@ -303,7 +309,7 @@ async def process_next_study_topic(*, learner_id: str | None = None) -> bool:
                 summary_kind=kind,
                 updated_at=now,
                 lease_id=None,
-                next_build_at=now + timedelta(minutes=5) if kind == "retry" else None,
+                next_build_at=now + timedelta(minutes=5) if retry else None,
             )
         )
     return True

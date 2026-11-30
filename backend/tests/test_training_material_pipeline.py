@@ -23,6 +23,7 @@ from pigfive.agent.workflows.personalized_generation import (
 from pigfive.agent.workflows.personalized_model_outputs import (
     BlindQuestionReviewsOutput,
     PersonalizedAssessmentOutput,
+    PersonalizedQuestionBankOutput,
     PersonalizedQuestionOutput,
     PersonalizedQuestionRepairsOutput,
     PersonalizedReadingOutput,
@@ -49,12 +50,15 @@ from sqlalchemy.ext.asyncio import create_async_engine
 _IMPORTED_TITLE = "A Shared Garden"
 _QUOTED_KEYWORD = 'The editor circled the word "although" because it had been misspelled.'
 _CORRECTED_PAGES = "Volunteers collected the corrected pages on Tuesday."
+_REPAIRED_GRAMMAR_HINT = "Find the contrast between the guide's cost and its benefit."
 
 
 class ScriptedQuestionRepair:
     def __init__(self) -> None:
         self.blind_requests: list[list[dict[str, Any]]] = []
         self.repair_requests: list[dict[str, Any]] = []
+        self.bank_requests: list[dict[str, Any]] = []
+        self.grammar_requests: list[dict[str, Any]] = []
 
     async def generate(
         self,
@@ -65,7 +69,6 @@ class ScriptedQuestionRepair:
         repair_instruction: dict[str, Any] | None = None,
         compact_objective: bool = False,
     ) -> PersonalizedAssessmentOutput:
-        assert repair_instruction is None
         objective = LearningObjectiveBundle.model_validate(objective_bundle)
         material_id = objective.objective_bundle_id.removeprefix("objective_")
         imported = title == _IMPORTED_TITLE
@@ -87,6 +90,15 @@ class ScriptedQuestionRepair:
             )
         )
         draft = deterministic_assessment(article=article, objective=objective)
+        if repair_instruction is not None:
+            self.grammar_requests.append(repair_instruction)
+            assert repair_instruction["scope"] == "grammar_annotations"
+            assert repair_instruction["required_fixes"] == [
+                "grammar_annotations[0].hint: Direct the learner to the specific contrast."
+            ]
+            draft.grammar_annotations[0] = draft.grammar_annotations[0].model_copy(
+                update={"hint": _REPAIRED_GRAMMAR_HINT}
+            )
         if imported:
             original = draft.questions[1].model_dump(mode="json")
             draft.questions[1] = PersonalizedQuestionOutput.model_validate(
@@ -124,6 +136,9 @@ class ScriptedQuestionRepair:
             "evidence_by_index",
         }
         assert request["evidence_by_index"][1]["evidence_quote"] == _CORRECTED_PAGES
+        return self._replacement_detail_question()
+
+    def _replacement_detail_question(self) -> PersonalizedQuestionRepairsOutput:
         return PersonalizedQuestionRepairsOutput.model_validate(
             {
                 "questions": [
@@ -158,10 +173,83 @@ class ScriptedQuestionRepair:
             }
         )
 
+    async def rebuild_question_bank(
+        self, *, request: dict[str, Any]
+    ) -> PersonalizedQuestionBankOutput:
+        self.bank_requests.append(request)
+        paragraphs = request["paragraphs"]
+        feedback = request["review_feedback"]
+        assert feedback["scope"] == "question_bank"
+        assert not any("grammar_annotations" in fix for fix in feedback["required_fixes"])
+        assert len(request["previous_question_shapes"]) == 3
+        baseline = await self.generate(
+            title=_IMPORTED_TITLE, paragraphs=paragraphs, objective_bundle=request["objective"]
+        )
+        (detail,) = self._replacement_detail_question().questions
+        return PersonalizedQuestionBankOutput.model_validate(
+            {
+                "questions": [
+                    baseline.questions[0].model_dump()
+                    | {
+                        "question_type": "main_idea",
+                        "stem": "Which choice best describes what the passage follows?",
+                        "options": [
+                            {
+                                "option_id": "A",
+                                "text": "The early history of several towns.",
+                                "error_mechanism": "treats the towns as the subject",
+                            },
+                            {"option_id": "B", "text": "A shared garden and its influence."},
+                            {
+                                "option_id": "C",
+                                "text": "A failed attempt to find public land.",
+                                "error_mechanism": "reverses the opening event",
+                            },
+                        ],
+                    },
+                    detail.model_dump(exclude={"question_index"})
+                    | {"evidence_paragraph_index": 1, "evidence_quote": _CORRECTED_PAGES},
+                    baseline.questions[2].model_dump()
+                    | {
+                        "stem": "What does the last paragraph suggest about other towns?",
+                        "options": [
+                            {"option_id": "A", "text": "They are open to trying the same idea."},
+                            {
+                                "option_id": "B",
+                                "text": "They oppose shared gardens.",
+                                "error_mechanism": "reverses their interest",
+                            },
+                            {
+                                "option_id": "C",
+                                "text": "They gave up after a previous trial.",
+                                "error_mechanism": "invents an earlier attempt",
+                            },
+                        ],
+                    },
+                ]
+            }
+        )
+
     async def blind_review_questions(
         self, questions: list[dict[str, Any]]
     ) -> BlindQuestionReviewsOutput:
         self.blind_requests.append(questions)
+        if self.bank_requests:
+            assert [item["question_index"] for item in questions] == [0, 1, 2]
+            assert questions[0]["evidence"] == "\n\n".join(self.bank_requests[0]["paragraphs"])
+            assert questions[1]["evidence"] == _CORRECTED_PAGES
+            return BlindQuestionReviewsOutput.model_validate(
+                {
+                    "questions": [
+                        {
+                            "question_index": index,
+                            "supported_option_ids": [answer],
+                            "reason": "The evidence independently supports exactly this option.",
+                        }
+                        for index, answer in enumerate(("B", "C", "A"))
+                    ]
+                }
+            )
         (question,) = questions
         assert question["question_index"] == 1
         assert set(question) == {"question_index", "options", "stem", "evidence"}
@@ -184,12 +272,17 @@ class ApprovingPackageReviewer:
     name = "ollama"
     estimated_cost_usd = Decimal("0")
 
-    def __init__(self) -> None:
+    def __init__(self, *, mixed_repair: bool = False) -> None:
+        self.mixed_repair = mixed_repair
         self.candidates: list[dict[str, Any]] = []
 
     def review(self, request: ContentReviewRequest) -> ContentReviewResult:
         self.candidates.append(request.candidate_item)
-        return ContentReviewResult.model_validate(
+        (target,) = request.source_item["grammar_targets"]
+        (grammar,) = request.candidate_item["grammar_annotations"]
+        assert grammar["tested_facet"] in target["target_facets"]
+        assert grammar["task_kind"] in target["task_strategies"]
+        result = ContentReviewResult.model_validate(
             {
                 "verdict": "approve",
                 "scores": dict.fromkeys(
@@ -206,6 +299,38 @@ class ApprovingPackageReviewer:
                 ),
                 "summary": "The review script approved the generated assessment.",
                 "limitations": ["Local scripted reviewer"],
+            }
+        )
+        if (
+            not self.mixed_repair
+            or request.candidate_item["title"] != _IMPORTED_TITLE
+            or request.candidate_item["question_bank"][1]["correct_answer"] == "C"
+        ):
+            return result
+        return ContentReviewResult.model_validate(
+            result.model_dump()
+            | {
+                "verdict": "revise",
+                "summary": "The questions and a grammar hint require independent revisions.",
+                "scores": result.scores.model_dump() | {"answerability": 2},
+                "issues": [
+                    {
+                        "severity": "high",
+                        "field_path": path,
+                        "explanation": "The candidate does not meet the learning objective.",
+                        "required_fix": fix,
+                    }
+                    for path, fix in [
+                        *[
+                            (f"question_bank[{index}].correct_answer", "Rewrite the weak question.")
+                            for index in range(3)
+                        ],
+                        (
+                            "grammar_annotations[0].hint",
+                            "Direct the learner to the specific contrast.",
+                        ),
+                    ]
+                ],
             }
         )
 
@@ -268,11 +393,13 @@ def test_assessment_keeps_the_independently_valid_model_component(invalid_compon
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-@pytest.mark.parametrize("question_repair", [False, True])
+@pytest.mark.parametrize("repair_mode", ["none", "single", "mixed"])
 async def test_imported_and_ai_articles_use_the_same_reading_package(
     monkeypatch: pytest.MonkeyPatch,
-    question_repair: bool,
+    repair_mode: str,
 ) -> None:
+    question_repair = repair_mode != "none"
+    mixed_repair = repair_mode == "mixed"
     database_url = environ.get("PIGFIVE_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("PIGFIVE_TEST_DATABASE_URL is unset")
@@ -340,7 +467,7 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
         article[1] = f"{_QUOTED_KEYWORD} {_CORRECTED_PAGES}"
         article[2] = "Although the guide cost more, it helped neighbors learn to grow vegetables."
         repair_adapter = ScriptedQuestionRepair()
-        reviewer = ApprovingPackageReviewer()
+        reviewer = ApprovingPackageReviewer(mixed_repair=mixed_repair)
         monkeypatch.setattr(
             personalized_generation, "personalized_assessment_adapter", lambda _: repair_adapter
         )
@@ -393,7 +520,7 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                         preparation = (await client.get(progress_url)).json()
                         states = {step["id"]: step["state"] for step in preparation["steps"]}
                         assert states["prepare"] == "retrying"
-                        assert states["article"] == "waiting"
+                        assert states["article"] == "blocked"
                         assert preparation["generation_issue"]["code"] == "operation_timeout"
                         await make_retry_due(body["material_id"])
                     generation = asyncio.create_task(
@@ -406,7 +533,7 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                         assert running["status"] == "generating"
                         assert states["prepare"] == "completed"
                         assert states["article"] == "running"
-                        assert states["question"] == "waiting"
+                        assert states["question"] == "blocked"
                     finally:
                         release_article.set()
                         processed = await generation
@@ -446,12 +573,17 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                 finished = (await client.get(progress_url)).json()
                 assert finished["status"] == "ready"
                 assert finished["generation_issue"] is None
-                assert all(step["state"] == "completed" for step in finished["steps"])
                 assert finished["steps"][-1]["id"] == "publish"
-                completed_ids = {step["id"] for step in finished["steps"]}
-                assert ("review" in completed_ids) == (
-                    question_repair and body["source_kind"] == "imported"
+                states = {step["id"]: step["state"] for step in finished["steps"]}
+                expected = dict.fromkeys(
+                    ("queue", "prepare", "article", "question", "language", "quality", "publish"),
+                    "completed",
                 )
+                if question_repair and body["source_kind"] == "imported":
+                    expected.update(
+                        language="completed" if mixed_repair else "reused", review="skipped"
+                    )
+                assert states == expected
 
             listed = await client.get("/v1/training-materials")
             assert listed.status_code == 200
@@ -506,8 +638,6 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
                         _CORRECTED_PAGES
                     )
         if question_repair:
-            assert len(repair_adapter.repair_requests) == 1
-            assert len(repair_adapter.blind_requests) == 2
             before, after = [
                 candidate
                 for candidate in reviewer.candidates
@@ -515,9 +645,24 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
             ]
             assert before["question_bank"][1]["correct_answer"] == "B"
             assert before["paragraphs"] == after["paragraphs"]
-            assert before["grammar_annotations"] == after["grammar_annotations"]
-            assert before["question_bank"][0] == after["question_bank"][0]
-            assert before["question_bank"][2] == after["question_bank"][2]
+            if mixed_repair:
+                assert len(repair_adapter.bank_requests) == 1
+                assert len(repair_adapter.grammar_requests) == 1
+                assert len(repair_adapter.blind_requests) == 1
+                assert not repair_adapter.repair_requests
+                assert after["grammar_annotations"][0]["hint"] == _REPAIRED_GRAMMAR_HINT
+                imported_row = next(row for row in rows if row["source_kind"] == "imported")
+                assert imported_row["grammar_annotations"][0]["hint"] == _REPAIRED_GRAMMAR_HINT
+                assert all(
+                    a != b
+                    for a, b in zip(before["question_bank"], after["question_bank"], strict=True)
+                )
+            else:
+                assert len(repair_adapter.repair_requests) == 1
+                assert len(repair_adapter.blind_requests) == 2
+                assert before["grammar_annotations"] == after["grammar_annotations"]
+                assert before["question_bank"][0] == after["question_bank"][0]
+                assert before["question_bank"][2] == after["question_bank"][2]
     finally:
         async with get_engine().begin() as connection:
             await connection.execute(
@@ -561,6 +706,102 @@ def _material_with_status(status: str, now: datetime) -> dict[str, Any]:
         "completed_at": None,
         "updated_at": now,
     }
+
+
+def _steps_from_observations(
+    material: dict[str, Any], observations: list[tuple[str, str, str | None]]
+) -> dict[str, str]:
+    records = [
+        material
+        | {
+            "event_id": index,
+            "event_type": "generation_step",
+            "stage": step,
+            "detail": {"phase": phase, "claim": "worker"}
+            | ({"next_step": next_step} if next_step is not None else {}),
+            "occurred_at": material["updated_at"],
+        }
+        for index, (step, phase, next_step) in enumerate(observations, 1)
+    ]
+    return {
+        step.id: step.state
+        for step in _project_progress(records or [material | {"event_type": None}]).steps
+    }
+
+
+@pytest.mark.parametrize(
+    ("entry", "has_route"),
+    [("article", True), ("question", True), ("language", True), ("question", False)],
+)
+def test_repair_progress_only_uses_results_valid_for_the_current_round(
+    entry: str, has_route: bool
+) -> None:
+    now = datetime.now(UTC)
+    job = _material_with_status("generating", now) | {
+        "claimed_by": "worker",
+        "lease_expires_at": now + timedelta(minutes=1),
+    }
+    content = ("article", "question", "language")
+    observations: list[tuple[str, str, str | None]] = [
+        (step, "finished", None) for step in ("prepare", *content)
+    ] + [("quality", "finished", "review"), ("review", "finished", entry if has_route else None)]
+
+    before = _steps_from_observations(job, observations)
+    assert before["review"] == ("blocked" if has_route else "unknown")
+    if has_route:
+        assert before[entry] == "waiting"
+        assert before["quality"] == "blocked"
+    assert before["publish"] == "blocked"
+
+    observations.append((entry, "started", None))
+    started = _steps_from_observations(job, observations)
+    assert started[entry] == "revising"
+    assert all(started[step] == "completed" for step in content[: content.index(entry)])
+    for step in content[content.index(entry) :]:
+        phase = "reused" if entry == "question" and step == "language" else "finished"
+        observations.append((step, phase, None))
+    observations.append(("quality", "started", None))
+    recheck = _steps_from_observations(job, observations)
+    assert recheck["quality"] == "running"
+    assert recheck["review"] == recheck["publish"] == "blocked"
+    assert recheck["language"] == ("reused" if entry == "question" else "completed")
+
+    observations.append(("quality", "finished", "publish"))
+    passed = _steps_from_observations(job, observations)
+    assert (passed["review"], passed["publish"]) == ("skipped", "waiting")
+    observations.append(("publish", "started", None))
+    released = job | {"status": "ready", "claimed_by": None, "lease_expires_at": None}
+    published = _steps_from_observations(released, observations)
+    assert (published["review"], published["publish"]) == ("skipped", "completed")
+
+
+def test_replaying_review_supersedes_a_repair_route_that_has_not_started() -> None:
+    now = datetime.now(UTC)
+    waiting = _material_with_status("awaiting_review", now)
+    observations = [
+        ("prepare", "finished", None),
+        ("article", "finished", None),
+        ("question", "finished", None),
+        ("language", "finished", None),
+        ("quality", "finished", "review"),
+        ("review", "started", None),
+    ]
+    assert _steps_from_observations(waiting, observations)["review"] == "review"
+    resumed = waiting | {"claimed_by": "worker", "lease_expires_at": now + timedelta(minutes=1)}
+    assert _steps_from_observations(resumed, observations)["review"] == "running"
+    observations.extend([("review", "finished", "question"), ("review", "started", None)])
+    assert _steps_from_observations(resumed, observations)["question"] == "completed"
+    expired = resumed | {"lease_expires_at": now - timedelta(seconds=1)}
+    assert _steps_from_observations(expired, observations)["review"] == "interrupted"
+    observations.append(("review", "finished", "publish"))
+    assert _steps_from_observations(resumed, observations)["publish"] == "waiting"
+    observations.extend([("publish", "started", None), ("quality", "started", None)])
+    recheck = _steps_from_observations(resumed, observations)
+    assert (recheck["quality"], recheck["review"], recheck["publish"]) == (
+        "running",
+        "blocked",
+        "blocked",
+    )
 
 
 @pytest.mark.parametrize(

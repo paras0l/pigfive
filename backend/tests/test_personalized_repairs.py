@@ -227,6 +227,7 @@ async def test_unavailable_question_repair_cannot_release_the_rejected_draft() -
     )
     review = Mock(return_value=(report,))
     publish = Mock()
+    observe = AsyncMock()
     graph = build_personalized_content_graph(
         article_generator=lambda *_: article,
         question_generator=generate_questions,
@@ -234,6 +235,7 @@ async def test_unavailable_question_repair_cannot_release_the_rejected_draft() -
         review_decider=decide_personalized_review,
         publisher=publish,
         checkpointer=InMemorySaver(),
+        observe_step=observe,
     )
     result = await graph.ainvoke(
         {"objective_bundle": objective.model_dump(mode="json"), "graph_version": GRAPH_VERSION},
@@ -244,6 +246,16 @@ async def test_unavailable_question_repair_cannot_release_the_rejected_draft() -
     assert repairs == [1, 2]
     review.assert_called_once()
     publish.assert_not_called()
+    routes = [call.args for call in observe.await_args_list if call.args[2] is not None]
+    assert routes == [
+        ("quality", "finished", "review"),
+        ("review", "finished", "question"),
+        ("quality", "reused", "review"),
+        ("review", "finished", "question"),
+        ("quality", "reused", "review"),
+        ("review", "finished", "end"),
+    ]
+    assert ("question", "reused", None) in [call.args for call in observe.await_args_list]
 
 
 @pytest.mark.asyncio
