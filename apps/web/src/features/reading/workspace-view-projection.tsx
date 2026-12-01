@@ -138,7 +138,7 @@ export function useWorkspaceViewProjection(context: WorkspaceViewProjectionConte
     memory: "草稿暂存在当前页面，离开后可能丢失",
   }[saveState];
 
-  const requiredSteps = [
+  const requiredSteps = material.content_type === "imported_reading" ? [] : [
     {
       label: GRAMMAR_STEP_LABELS[material.grammar_challenge.task_kind],
       complete: material.grammar_challenge.status === "resolved",
@@ -226,10 +226,12 @@ export function useWorkspaceViewProjection(context: WorkspaceViewProjectionConte
     selection,
     workspaceNoteEntries,
   ]);
-  const selectedOption = material.question.options.find((option) => option.option_id === choice);
+  const selectedOption = material.content_type === "imported_reading"
+    ? undefined
+    : material.question.options.find((option) => option.option_id === choice);
   const revisionEditorCollapsed = hasUnansweredIntervention && !showRevisionEditor;
   const showSubmittedAnswer = hasAttempt && (!hasUnansweredIntervention || revisionEditorCollapsed);
-  const responseEditor = (
+  const responseEditor = material.content_type === "imported_reading" ? null : (
     <div
       className={`response-editor${showSubmittedAnswer ? " saved-response" : ""}`}
       data-ui-anchor="composer"

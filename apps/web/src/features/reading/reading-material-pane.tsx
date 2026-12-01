@@ -186,6 +186,7 @@ export function ReadingPane({
     return (
       <IntensiveReadingPane
         key={intensiveSession.id}
+        taskId={taskId}
         session={intensiveSession}
         materialRef={materialRef}
         reducedMotion={reducedMotion}

@@ -139,6 +139,7 @@ class RemoteContentReviewerAdapter:
         elif self._provider == "longcat":
             payload["thinking"] = {"type": "disabled"}
         elif self._provider == "deepseek":
+            payload["thinking"] = {"type": "disabled"}
             payload["response_format"] = {"type": "json_object"}
 
         headers = {"Content-Type": "application/json"}

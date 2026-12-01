@@ -89,6 +89,7 @@ from pigfive.materials.personalized_review_persistence import (
 )
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
+from pigfive.reading.vocabulary_import import VOCABULARY_IMPORT_SOURCE, vocabulary_words_in_text
 from pigfive.settings import get_settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -245,9 +246,17 @@ def _build_personalized_material_graph(
         )
         article = build_article(material_id=material_id, objective=objective, output=output)
         cited_titles = set(output.source_titles)
+        article_words = {
+            word.casefold() for word in vocabulary_words_in_text("\n".join(output.paragraphs))
+        }
         sources_by_title: dict[str, set[str]] = {}
         for context in contexts:
             title = str(context["title"])
+            if (
+                context.get("evidence_kind") == VOCABULARY_IMPORT_SOURCE
+                and title.casefold() not in article_words
+            ):
+                continue
             if title in cited_titles:
                 sources_by_title.setdefault(title, set()).add(str(context["asset_id"]))
         article["source_asset_ids"] = sorted(

@@ -1,0 +1,14 @@
+Pigfive 公网预览访问
+
+学习端 https://8.152.198.107/
+预览用户名 pigfive
+预览密码 8Gt6C4fszkGLJinlR8y1GurHf0WdAfIBV2fDsWtYNaI
+
+控制舱 http://127.0.0.1:15174/（通过 SSH 隧道）
+控制舱访问密钥 tc3grDiVFZR8aRsEuiBVfIuEXcCD9nOb4BtBsYllAGqrPUoOOQ2-LqZ4xTmaMBPV
+首位注册用户邀请码 PIGFIVE-6C92D0D1954D981A00BC497C
+
+重新连接控制舱
+ssh -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -N -L 127.0.0.1:15174:127.0.0.1:5174 root@8.152.198.107
+
+保持该 SSH 会话并打开 http://127.0.0.1:15174/?view=agent&section=models

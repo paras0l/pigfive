@@ -1,6 +1,10 @@
 packages:
   - apps/*
 
+overrides:
+  # Bundle the viewer and toolbar versions expected by Markmap MCP's offline mode.
+  '@jinzcdev/markmap-mcp-server@0.2.0>markmap-cli': 0.18.11
+
 allowBuilds:
   sharp: true
   unrs-resolver: true

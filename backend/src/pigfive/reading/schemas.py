@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from pigfive.agent.contracts.teaching import (
     IntensiveDetailKind,
@@ -19,9 +19,12 @@ from pigfive.reading.models import (
     TaskType,
 )
 from pigfive.reading.run import DifficultyRating
+from pigfive.reading.sentence_notes import SentenceNotesView
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{7,127}$")]
 Sha256 = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+ExerciseNumberKey = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,3}$")]
+ExerciseOptionId = Annotated[str, Field(pattern=r"^[A-Z]$")]
 
 
 class SpanInput(BaseModel):
@@ -152,6 +155,7 @@ class AnnotationAnalysisView(BaseModel):
     vocabulary_note: str | None
     learning_count: Annotated[int, Field(ge=1)] | None
     grammar_structure: list[str]
+    sentence_notes: SentenceNotesView | None = None
     sentence_components: list[SentenceComponentAnalysisView] = Field(default_factory=list)
     component_map_status: Literal["not_requested", "complete", "omitted"] = "not_requested"
     component_map_reason_codes: list[str] = Field(default_factory=list)
@@ -261,6 +265,10 @@ class VersionedCommandRequest(BaseModel):
     expected_version: Annotated[int, Field(ge=1)]
 
 
+class CompleteTaskRequest(VersionedCommandRequest):
+    imported_answers: dict[ExerciseNumberKey, ExerciseOptionId] | None = None
+
+
 class MaterialFeedbackRequest(BaseModel):
     sentiment: Literal["good", "bad"]
 
@@ -344,6 +352,7 @@ class LearnerTaskView(BaseModel):
     intervention_count: int
     revision_count: int
     completion_gaps: list[str]
+    imported_answers: dict[str, str] = Field(default_factory=dict)
     replayed: bool = False
 
 
@@ -416,6 +425,33 @@ class LearnerQuestionOptionView(BaseModel):
     text: str
 
 
+IMPORTED_EXERCISE_TEXT_LIMIT = 30_000
+
+
+class ImportedExerciseOption(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    option_id: ExerciseOptionId
+    text: str = Field(min_length=1, max_length=IMPORTED_EXERCISE_TEXT_LIMIT)
+
+
+class ImportedExercise(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    number: int = Field(strict=True, ge=1, le=9999)
+    prompt: str = Field(min_length=1, max_length=IMPORTED_EXERCISE_TEXT_LIMIT)
+    options: list[ImportedExerciseOption] = Field(min_length=2, max_length=26)
+
+    @field_validator("options")
+    @classmethod
+    def unique_option_labels(
+        cls, options: list[ImportedExerciseOption]
+    ) -> list[ImportedExerciseOption]:
+        if len({option.option_id for option in options}) != len(options):
+            raise ValueError("imported_exercise_duplicate_option")
+        return options
+
+
 class LearnerReadingQuestionView(BaseModel):
     question_id: str
     question_type: Literal[
@@ -451,16 +487,24 @@ class GrammarChallengeView(BaseModel):
     options: list[LearnerQuestionOptionView]
 
 
-class LearnerReadingMaterialView(BaseModel):
-    content_type: Literal["matched_reading"]
+class LearnerArticleView(BaseModel):
     content_version_id: str
     title: str
     paragraphs: list[LearnerParagraphView]
     allowed_annotations: list[str]
+    material_feedback: Literal["good", "bad"] | None
+
+
+class LearnerReadingMaterialView(LearnerArticleView):
+    content_type: Literal["matched_reading"]
     question: LearnerReadingQuestionView
     question_count: int
     grammar_challenge: GrammarChallengeView
-    material_feedback: Literal["good", "bad"] | None
+
+
+class LearnerImportedReadingView(LearnerArticleView):
+    content_type: Literal["imported_reading"]
+    exercises: list[ImportedExercise]
 
 
 class GrammarChallengeUpdateView(BaseModel):
@@ -473,7 +517,13 @@ class GrammarChallengeUpdateView(BaseModel):
 class LearnerWorkspaceView(BaseModel):
     run: LearnerRunView
     task: LearnerTaskView | None
-    material: LearnerReadingMaterialView | None
+    material: (
+        Annotated[
+            LearnerReadingMaterialView | LearnerImportedReadingView,
+            Field(discriminator="content_type"),
+        ]
+        | None
+    )
 
 
 class LearnerResumeWorkspaceView(BaseModel):

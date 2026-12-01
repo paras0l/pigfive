@@ -67,9 +67,6 @@ export function ActiveWorkspaceTemporaryPanel({ model }: { model: ActiveTaskWork
 
 export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspaceModel }) {
   const {
-    material,
-    task,
-
     workspaceNoteEntries,
     setWorkspaceNoteEntries,
     activeWorkspaceNoteId,
@@ -77,13 +74,24 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
     activeWorkspaceNote,
     workspaceNote,
     noteSaveState,
-    noteCaptured,
-    setNoteCaptured,
+    noteAssetState,
+    saveActiveWorkspaceNote,
     updateWorkspaceNote,
     isWorkspaceTabActive,
-    onLearningAssetCapture,
   } = model;
   if (!isWorkspaceTabActive("notes")) return null;
+
+  const localStatus = {
+    pending: "正在保留…",
+    local: "已保存在此电脑",
+    memory: "暂存在当前页面",
+    clean: "尚未记录",
+  }[noteSaveState];
+  const assetStatus = {
+    saving: "正在加入学习资产…",
+    saved: "已加入学习资产，可同步到 Obsidian",
+    failed: "学习资产保存失败，请点按钮重试。",
+  };
 
   return (
     <div
@@ -92,7 +100,13 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
       role="tabpanel"
       aria-labelledby="workspace-tab-notes"
     >
-      <section className="anytime-notes" aria-labelledby="anytime-notes-title">
+      <section
+        className="anytime-notes"
+        aria-labelledby="anytime-notes-title"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) saveActiveWorkspaceNote();
+        }}
+      >
         <div className="workspace-panel-intro">
           <h2 id="anytime-notes-title">随时记一点正在发生的思考</h2>
         </div>
@@ -104,8 +118,9 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
               type="button"
               className={entry.noteId === activeWorkspaceNoteId ? "active" : ""}
               onClick={() => {
+                if (entry.noteId === activeWorkspaceNoteId) return;
+                saveActiveWorkspaceNote();
                 setActiveWorkspaceNoteId(entry.noteId);
-                setNoteCaptured(false);
               }}
             >
               <span>
@@ -122,6 +137,7 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
             type="button"
             className="workspace-note-new"
             onClick={() => {
+              saveActiveWorkspaceNote();
               const now = new Date().toISOString();
               const noteId = `note-${createClientToken()}`;
               setWorkspaceNoteEntries((current) => [
@@ -135,7 +151,6 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
                 },
               ]);
               setActiveWorkspaceNoteId(noteId);
-              setNoteCaptured(false);
             }}
           >
             + 新建本篇随想
@@ -177,55 +192,14 @@ export function ActiveWorkspaceNotesPanel({ model }: { model: ActiveTaskWorkspac
           <small id="workspace-note-quote">“{activeWorkspaceNote.anchor.textQuote}”</small>
         ) : null}
         <div className="anytime-note-footer">
-          <span aria-live="polite">
-            {noteSaveState === "pending"
-              ? "正在保留…"
-              : noteSaveState === "local"
-                ? "已保存在此电脑"
-                : noteSaveState === "memory"
-                  ? "暂存在当前页面"
-                  : "尚未记录"}
-          </span>
+          <span role="status">{noteAssetState ? assetStatus[noteAssetState] : localStatus}</span>
           <button
             type="button"
             className="secondary-button"
-            disabled={!workspaceNote.trim() || noteCaptured}
-            onClick={() => {
-              onLearningAssetCapture({
-                kind: "reading_skill",
-                title: `随时记：${material.title}`,
-                content: workspaceNote.trim(),
-                note: "训练中主动记录的思考笔记。",
-                sourceTitle: material.title,
-                sourceType: "task",
-                sourceTaskId: task.task_id,
-                capture: {
-                  schemaVersion: "learning-asset-capture/v1",
-                  segments: [
-                    ...(activeWorkspaceNote?.anchor.scope !== "article" &&
-                    activeWorkspaceNote?.anchor.textQuote
-                      ? [
-                          {
-                            segmentId: "source-quote",
-                            role: "source_quote" as const,
-                            content: activeWorkspaceNote.anchor.textQuote,
-                            origin: "source" as const,
-                          },
-                        ]
-                      : []),
-                    {
-                      segmentId: "learner-note",
-                      role: "learner_interpretation",
-                      content: workspaceNote.trim(),
-                      origin: "learner",
-                    },
-                  ],
-                },
-              });
-              setNoteCaptured(true);
-            }}
+            disabled={!workspaceNote.trim() || noteAssetState === "saving" || noteAssetState === "saved"}
+            onClick={saveActiveWorkspaceNote}
           >
-            {noteCaptured ? "已加入学习资产" : "加入学习资产"}
+            {noteAssetState === "failed" ? "重试加入学习资产" : "加入学习资产"}
           </button>
         </div>
       </section>

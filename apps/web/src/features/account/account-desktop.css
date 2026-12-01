@@ -1,3 +1,21 @@
+.auth-password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.auth-password-field .text-button {
+  display: grid;
+  min-inline-size: 44px;
+  place-items: center;
+  color: var(--theme-ink-muted);
+}
+
+.auth-password-status:empty {
+  position: absolute;
+}
+
 @media (min-width: 901px) {
   :is(.login-shell, .preferences-shell) {
     --account-control-default: var(--ui-control-default);

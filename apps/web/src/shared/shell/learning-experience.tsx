@@ -279,6 +279,7 @@ export function LearningExperience({
     const refresh = () => {
       if (!readingAssets.current) void readAssets();
     };
+    void readAssets();
     const timer = window.setInterval(refresh, 30_000);
     window.addEventListener("focus", refresh);
     return () => {
@@ -401,6 +402,7 @@ export function LearningExperience({
     resumeTraining,
     captureLearningAsset,
     saveLearningAsset,
+    saveVocabularyImport,
     startPersonalizedMaterial,
     startNextReading,
     closeThemeArtbook,
@@ -451,6 +453,7 @@ export function LearningExperience({
         assetsLoadFailed,
         captureLearningAsset,
         saveLearningAsset,
+        saveVocabularyImport,
         setError,
         errorMessage,
         vaultStatus,
@@ -523,7 +526,7 @@ export function LearningExperience({
   const surfaceSubtitle = {
     home: "阅读与练习",
     training: "专注阅读",
-    progress: "阅读记录与反馈",
+    progress: "词汇与语法",
     preferences: "呈现与辅助方式",
     assets: "积累与复习",
     "study-topics": "Obsidian 笔记",

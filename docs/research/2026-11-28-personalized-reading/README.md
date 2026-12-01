@@ -11,3 +11,5 @@
 - `mac-history-baseline.sql`：真实 DB 的只读、汇总统计；不输出正文、笔记或原始异常。
 - `replay_known_risks.py`：调用项目实际语法校验、单句改写和单题补救函数的离线合成复现，无需数据库或模型。
 - [发布成功率事件口径](发布成功率事件口径.md)：后续对照用 `mac-publication-cohort.sql`，避免材料开始训练以后漏计发布。附 `replay_publication_cohort.sql`；Mac 原历史数字复核不变。
+
+- [2026-12-01 题包补救与实际开练回放](2026-12-01-题包补救回放/README.md)：隔离 Worker、发布、学员 API、提交评分对照，以及同版本 A2 复核。

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import replace
@@ -22,8 +23,15 @@ from pigfive.agent.runtime.model import (
     AnnotationAnalysisRequest,
     AnnotationAnalysisResult,
     GatewayOutcome,
+    SentenceOutlineEntry,
 )
 from pigfive.agent.runtime.model_errors import ProviderBalanceInsufficientError
+from pigfive.agent.tools.registry import DICTIONARY_LOOKUP_TOOL
+from pigfive.integrations.markmap_mcp import (
+    MARKMAP_MCP_TOOL,
+    MARKMAP_POLICY_KEY,
+    MarkmapUnavailable,
+)
 from pigfive.integrations.obsidian.learning_graph import SourceKind
 from pigfive.integrations.obsidian.learning_graph_sources import PLUGIN_DATA, read_history
 from pigfive.integrations.obsidian.practice_pack_import import import_practice_pack
@@ -42,6 +50,7 @@ from pigfive.persistence.database import dispose_engine, get_engine
 from pigfive.progress.learner_level_service import process_next_level_assessment
 from pigfive.reading.content_catalog import LocalContentCatalog
 from pigfive.reading.intensive_delivery import COMPONENT_MAP_REVISION_KEY
+from pigfive.reading.word_analysis import analyze_word
 from pigfive.settings import get_settings
 
 pytestmark = pytest.mark.integration
@@ -155,6 +164,209 @@ async def _inspect_sentence(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True], ids=["json", "stream"])
+async def test_translation_feedback_uses_saved_tone_and_replays_by_tone(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient], stream: bool
+) -> None:
+    client, other = isolated_clients
+    for learner in isolated_clients:
+        _json(await learner.post(f"{LEARNER}/auth/guest-login"), 201)
+    _json(await other.put(f"{LEARNER}/preferences", json={"correction_tone": "direct"}))
+
+    run = await _command(client, "/runs", f"feedback-tone-{uuid4().hex}", {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    span = _first_sentence_span(CATALOG.learner_item(workspace["material"]["content_version_id"]))
+    first = span["text_quote"].split()[0]
+    body = {
+        "expected_version": task["version"],
+        "span": span,
+        "analysis_mode": "intensive_reading",
+        "learner_question": "请看看我的译文。",
+        "learner_translation": "这是我对这句话的翻译。",
+        "learner_component_marks": [
+            {"role": "subject", "start": 0, "end": len(first), "text_quote": first}
+        ],
+    }
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+
+    async def analyze() -> dict[str, Any]:
+        if not stream:
+            return _json(await client.post(endpoint, json=body))
+        response = await client.post(
+            endpoint, headers={"Accept": "text/event-stream"}, json={**body, "delivery": "modules"}
+        )
+        assert response.status_code == 200, response.text
+        events = [
+            json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+        ]
+        assert events[-1]["type"] == "RUN_FINISHED", events
+        result: dict[str, Any] = next(
+            event["snapshot"]["result"] for event in events if event["type"] == "STATE_SNAPSHOT"
+        )
+        return result
+
+    default = await analyze()
+    assert "你可以先对照原句" in default["translation_review"]["summary"]
+
+    saved = _json(await client.put(f"{LEARNER}/preferences", json={"correction_tone": "guided"}))
+    assert saved["preferences"]["correction_tone"] == "guided"
+    guided = await analyze()
+    assert not guided["replayed"]
+    assert "原句的核心意思在你的译文里找得到吗" in guided["translation_review"]["summary"]
+    replay = await analyze()
+    assert replay["replayed"]
+    assert replay["analysis_id"] == guided["analysis_id"] != default["analysis_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True], ids=["json", "stream"])
+async def test_intensive_reading_and_anytime_note_reach_obsidian_once(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    stream: bool,
+) -> None:
+    client, other = isolated_clients
+    for learner in (client, other):
+        _json(await learner.post(f"{LEARNER}/auth/guest-login"), 201)
+    pair = _json(await client.post(f"{LEARNER}/assets/obsidian-plugin-connections"))
+    run = await _command(client, "/runs", f"saved-assets-{uuid4().hex}", {}, 201)
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run['workflow_run_id']}/workspace"))
+    task = workspace["task"]
+    source = CATALOG.learner_item(workspace["material"]["content_version_id"])
+    span = _first_sentence_span(source)
+    first = span["text_quote"].split()[0]
+    translation = "这是我独立完成的整句译文。"
+    body = {
+        "expected_version": task["version"],
+        "span": span,
+        "analysis_mode": "intensive_reading",
+        "learner_question": "请检查我的翻译和句子结构。",
+        "learner_translation": translation,
+        "learner_component_marks": [
+            {"role": "subject", "start": 0, "end": len(first), "text_quote": first}
+        ],
+    }
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+    for replayed in (False, True):
+        if stream:
+            response = await client.post(
+                endpoint,
+                headers={"Accept": "text/event-stream"},
+                json={**body, "delivery": "modules"},
+            )
+            assert response.status_code == 200, response.text
+            events = [
+                json.loads(line[6:])
+                for line in response.text.splitlines()
+                if line.startswith("data: ")
+            ]
+            assert events[-1]["type"] == "RUN_FINISHED", events
+            result = next(
+                event["snapshot"]["result"] for event in events if event["type"] == "STATE_SNAPSHOT"
+            )
+        else:
+            result = _json(await client.post(endpoint, json=body))
+        assert result["replayed"] is replayed
+
+    assets_path = f"{LEARNER}/assets"
+    note = "## 随时记\n\n思路\n\n- 主干\n  - 省略的部分"
+    note_body = {
+        "kind": "reading_skill",
+        "title": "随时记",
+        "source_type": "task",
+        "source_title": workspace["material"]["title"],
+        "source_task_id": task["task_id"],
+        "task_note_id": "note-example",
+        "initial_content": note,
+    }
+    blank = await client.post(assets_path, json={**note_body, "initial_content": " \n "})
+    assert blank.status_code == 422
+    assert (await other.post(assets_path, json=note_body)).status_code == 404
+    first_save, second_save = await asyncio.gather(
+        client.post(assets_path, json=note_body), client.post(assets_path, json=note_body)
+    )
+    saved = _json(first_save, 201)
+    assert _json(second_save, 201)["asset_id"] == saved["asset_id"]
+    assets = (await client.get(assets_path)).json()
+    assert len(assets) == 2
+    assert {asset["source_task_id"] for asset in assets} == {task["task_id"]}
+
+    sync_path = f"{LEARNER}/obsidian-sync/{pair['connection_id']}"
+    exports_path = f"{sync_path}/exports?wiki_managed=true"
+    authorization = {"Authorization": f"Bearer {pair['sync_secret']}"}
+    response = await client.get(exports_path, headers=authorization)
+    assert response.status_code == 200, response.text
+    exports = response.json()
+    assert len(exports) == 2
+    by_tag = {item["tags"][0]: item["initial_content"] for item in exports}
+    sentence = by_tag["整句精读"]
+    assert span["text_quote"] in sentence
+    assert translation in sentence
+    assert f"主语 **{first}**" in sentence
+    if result["translation"]:
+        assert result["translation"] in sentence
+    if result["translation_review"]:
+        assert result["translation_review"]["summary"] in sentence
+    assert by_tag["随时记"] == note
+
+    _json(await client.post(f"{assets_path}/{saved['asset_id']}/sync"))
+    retried = await client.get(exports_path, headers=authorization)
+    assert retried.status_code == 200, retried.text
+    [reexport] = retried.json()
+    assert reexport["asset_id"] == saved["asset_id"]
+    assert reexport["initial_content"] == note
+
+    (intensive_export,) = [item for item in exports if item["asset_id"] != saved["asset_id"]]
+    inventory = []
+    for item in (intensive_export, reexport):
+        asset_id = item["asset_id"]
+        content = item["initial_content"]
+        observed = {
+            "source_key": f"PigFive Wiki/raw/inbox/{asset_id}.md",
+            "content_hash": sha256(content.encode()).hexdigest(),
+            "modified_at": datetime.now(UTC).isoformat(),
+        }
+        _json(
+            await client.post(
+                f"{sync_path}/exports/{asset_id}/ack",
+                headers=authorization,
+                json={
+                    **observed,
+                    "vault_name": "Test Vault",
+                    "export_id": item["export_id"],
+                    "delivery_generation": item["delivery_generation"],
+                },
+            )
+        )
+        inventory.append(
+            {
+                **observed,
+                "document_id": asset_id,
+                "asset_id": asset_id,
+                "title": item["title"],
+                "kind": item["kind"],
+                "tags": item["tags"],
+                "excerpt": content[:1200],
+            }
+        )
+    _json(
+        await client.post(
+            f"{sync_path}/import",
+            headers=authorization,
+            json={
+                "schema_version": "learning-context/v1",
+                "vault_name": "Test Vault",
+                "scope_version": 0,
+                "wiki_managed": True,
+                "entries": inventory,
+            },
+        )
+    )
+    assets = (await client.get(assets_path)).json()
+    assert {asset["sync_status"] for asset in assets} == {"synced"}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["eager", "deferred"])
 async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_once(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
@@ -162,6 +374,9 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
     mode: str,
 ) -> None:
     client, other = isolated_clients
+    control_token = uuid4().hex
+    headers = {"Authorization": f"Bearer {control_token}"}
+    monkeypatch.setenv("PIGFIVE_CONTROL_TOKEN", control_token)
     monkeypatch.setenv(
         "PIGFIVE_ANNOTATION_ANALYSIS_DEFER_INTENSIVE_DETAILS", str(mode == "deferred").lower()
     )
@@ -230,6 +445,35 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
     assert analysis["intensive_details"]["grammar_points"] == mode
     assert bool(analysis["grammar_points"]) == (mode == "eager")
     assert calls == {"components": 1}
+
+    notes = analysis["sentence_notes"]
+    assert notes["original"] == span["text_quote"]
+    assert notes["reference_translation"] == analysis["translation"]
+    assert notes["structure"][0]["text_quote"] == first
+    conversions: list[str] = []
+    preview = '<html><svg id="mindmap"></svg></html>'
+
+    async def render(markdown: str, *, entrypoint: Path) -> str:
+        assert entrypoint.name == "index.js"
+        conversions.append(markdown)
+        if len(conversions) == 1:
+            raise MarkmapUnavailable("test_server_unavailable")
+        return preview
+
+    monkeypatch.setattr("pigfive.reading.annotation_routes.render_markmap", render)
+    map_endpoint = endpoint.removesuffix("analyze") + f"{analysis['analysis_id']}/mind-map"
+    assert (await other.post(map_endpoint)).status_code == 404
+    assert not conversions
+    failed = _json(await client.post(map_endpoint))
+    assert (failed["status"], failed["reason"]) == ("failed", "test_server_unavailable")
+    assert failed["notes"] == notes and failed["html"] is None
+    ready = _json(await client.post(map_endpoint, json=span))
+    assert (ready["status"], ready["tool"], ready["html"]) == ("ready", MARKMAP_MCP_TOOL, preview)
+    assert ready["elapsed_ms"] >= 0 and ready["notes"] == notes
+    assert conversions[0] == conversions[1]
+    assert "结构拆解" in conversions[0] and "Component evidence" in conversions[0]
+    assert calls == {"components": 1}
+
     detail_body = {
         **started,
         "intensive_detail": {"kind": "grammar_points", "analysis_id": analysis["analysis_id"]},
@@ -241,6 +485,59 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
         "text_quote": first,
         "text_hash": sha256(first.encode()).hexdigest(),
     }
+    if mode == "eager":
+        ledger = tables.model_invocation_ledger
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                ledger.update()
+                .where(ledger.c.response_payload["analysis_id"].astext == analysis["analysis_id"])
+                .values(response_payload=ledger.c.response_payload.delete_path(["sentence_notes"]))
+            )
+        assert (await client.post(map_endpoint)).status_code == 404
+        assert (await client.post(map_endpoint, json=wrong_span)).status_code == 404
+        assert len(conversions) == 2
+        restored = _json(await client.post(map_endpoint, json=span))
+        assert restored["status"] == "ready"
+        assert restored["notes"] == notes
+        assert len(conversions) == 3
+        assert calls == {"components": 1}
+
+        assert (await other.get("/control/v1/mcp")).status_code == 401
+        assert (await other.post("/control/v1/mcp/markmap/test")).status_code == 401
+        server_list = await client.get("/control/v1/mcp", headers=headers)
+        assert server_list.status_code == 200
+        [server] = server_list.json()
+        assert server["tool"] == MARKMAP_MCP_TOOL and server["enabled"]
+        assert [entry["reason"] for entry in server["recent_invocations"][:3]] == [
+            "succeeded", "succeeded", "test_server_unavailable",
+        ]
+        probes: list[str] = []
+
+        async def probe(markdown: str, *, entrypoint: Path) -> str:
+            assert entrypoint.name == "index.js"
+            probes.append(markdown)
+            return preview
+
+        monkeypatch.setattr("pigfive.control.mcp.render_markmap", probe)
+        tested = _json(await client.post("/control/v1/mcp/markmap/test", headers=headers))
+        assert tested["ok"] and len(probes) == 1 and "Markdown" in probes[0]
+        with monkeypatch.context() as policy:
+            project = f"mcp_test_{uuid4().hex}"
+            policy.setattr("pigfive.control.agent._PROJECT_KEY", project)
+            policy.setattr("pigfive.agent.tools.tool_policy._PROJECT_KEY", project)
+            updated = _json(await client.put(
+                f"/control/v1/tools/{MARKMAP_POLICY_KEY}/policy",
+                headers=headers,
+                json={"enabled": False, "expected_version": 0},
+            ))
+            assert updated == {"enabled": False, "policy_version": 1}
+            disabled = _json(await client.post(map_endpoint, json=span))
+            assert disabled["status"] == "disabled" and disabled["notes"] == notes
+            assert len(conversions) == 3
+        async with get_engine().begin() as connection:
+            policies = tables.control_tool_policies
+            await connection.execute(policies.delete().where(policies.c.project_key == project))
+
     rejected = await client.post(endpoint, json={**detail_body, "span": wrong_span})
     assert rejected.status_code >= 400
     first_open = _json(await client.post(endpoint, json=detail_body))
@@ -275,7 +572,14 @@ async def test_intensive_optional_detail_is_bound_to_its_analysis_and_opened_onc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "failure", ["translation_timeout", "component_map_invalid", "old_component_map", "balance"]
+    "failure",
+    [
+        "translation_timeout",
+        "component_map_invalid",
+        "repair_timeout",
+        "old_component_map",
+        "balance",
+    ],
 )
 async def test_intensive_stream_retries_only_the_failed_module(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
@@ -317,10 +621,30 @@ async def test_intensive_stream_retries_only_the_failed_module(
             return replace(
                 result, outcome=GatewayOutcome.TIMEOUT_FALLBACK, reason_code="model_timeout"
             )
-        if failure in {"component_map_invalid", "old_component_map"} and module == "components":
+        if module == "components" and failure in {
+            "component_map_invalid",
+            "repair_timeout",
+            "old_component_map",
+        }:
             reasons = ("clause_subject_missing:0",)
             if calls[module] == 2:
                 assert request.intensive_component_repair_codes == reasons
+                if failure == "repair_timeout":
+                    return replace(
+                        result, outcome=GatewayOutcome.TIMEOUT_FALLBACK, reason_code="model_timeout"
+                    )
+            if failure == "repair_timeout":
+                result = replace(
+                    result,
+                    sentence_outline=(
+                        SentenceOutlineEntry(
+                            label="主句",
+                            text_quote=request.selected_text,
+                            end_quote=None,
+                            explanation="主语和谓语构成这个分句的骨架。",
+                        ),
+                    ),
+                )
             if failure == "old_component_map" and calls[module] == 3:
                 recovery_started.set()
                 await release_recovery.wait()
@@ -411,6 +735,9 @@ async def test_intensive_stream_retries_only_the_failed_module(
         assert calls == {"components": 1, "reference": 1, "translation": 2}
     else:
         assert calls == {"components": 2, "reference": 1, "translation": 1}
+    if failure == "repair_timeout":
+        assert result["sentence_notes"]["structure"][0]["label"] == "主句"
+        assert result["sentence_notes"]["reference_translation"] == result["translation"]
     if failure == "old_component_map":
         assert result["source"] == "model"
         assert result["component_map_reason_codes"]
@@ -543,6 +870,146 @@ async def test_answer_statistics_counts_json_answers_and_skips_standard_analysis
     assert current["success_rate"] == current["succeeded"] / (
         current["succeeded"] + current["failed"]
     )
+
+
+@pytest.mark.asyncio
+async def test_intensive_follow_up_calls_dictionary_and_records_both_model_turns(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = isolated_clients
+    token = uuid4().hex
+    for key, value in {
+        "PIGFIVE_CONTROL_TOKEN": token,
+        "PIGFIVE_MODEL_ADAPTER": "deepseek",
+        "PIGFIVE_ENABLE_REMOTE_MODEL_CALLS": "true",
+        "PIGFIVE_DEEPSEEK_API_KEY": "test-key",
+        "PIGFIVE_DEEPSEEK_BASE_URL": "https://model.example.test",
+        "PIGFIVE_DEEPSEEK_CHAT_MODEL": "deepseek-flash",
+        "PIGFIVE_MODEL_OPERATION_OVERRIDES": "{}",
+        "PIGFIVE_PROVIDER_RATE_LIMIT_ENABLED": "false",
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+
+    await client.post(f"{LEARNER}/auth/guest-login")
+    run = (await _command(client, "/runs", uuid4().hex, {}, 201))["workflow_run_id"]
+    workspace = _json(await client.get(f"{LEARNER}/runs/{run}/workspace"))
+    task = workspace["task"]
+    item = CATALOG.learner_item(workspace["material"]["content_version_id"])
+    span = _first_sentence_span(item)
+    sentence = span["text_quote"]
+    analysis = next(
+        word
+        for match in re.finditer(r"\b[A-Za-z]{4,}\b", sentence)
+        if (word := analyze_word(match.group(), sentence, require_in_context=True))
+        and word.entry is not None
+    )
+    mark = sentence.split()[0]
+    body: dict[str, Any] = {
+        "expected_version": task["version"],
+        "span": span,
+        "analysis_mode": "intensive_reading",
+        "learner_question": "核对我的译文",
+        "learner_translation": "这是学习者的译文。",
+        "learner_component_marks": [
+            {"role": "subject", "start": 0, "end": len(mark), "text_quote": mark}
+        ],
+        "follow_up": {
+            "target_kind": "sentence",
+            "target_label": "原句",
+            "target_content": sentence,
+            "question": f"用考研词典查一下 {analysis.word}。",
+        },
+    }
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+    control = {"Authorization": f"Bearer {token}"}
+    config = _json(await client.get("/control/v1/agent", headers=control))
+    tool = next(tool for tool in config["tools"] if tool["name"] == DICTIONARY_LOOKUP_TOOL)
+    assert tool["enabled"] is True
+    tool_calls = [
+        {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "lookup_dictionary", "arguments": json.dumps({"word": word})},
+        }
+        for call_id, word in [("call_hit", analysis.word), ("call_outside", "unrelatedword")]
+    ]
+    answer = {"answer": "这是词条对应的语境解释。", "evidence_quotes": [analysis.word]}
+    requests: list[dict[str, Any]] = []
+
+    async def fake_provider(_: object, request: httpx2.Request) -> httpx2.Response:
+        assert str(request.url) == "https://model.example.test/chat/completions"
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert payload["thinking"] == {"type": "disabled"}
+        message: dict[str, Any] = {"content": json.dumps(answer)}
+        finish = "stop"
+        if len(requests) == 1:
+            assert payload["tool_choice"] == "auto"
+            assert [spec["function"]["name"] for spec in payload["tools"]] == ["lookup_dictionary"]
+            message = {"role": "assistant", "content": None, "tool_calls": tool_calls}
+            finish = "tool_calls"
+        elif len(requests) == 2:
+            assert payload["tool_choice"] == "none"
+            assistant, hit, outside = payload["messages"][-3:]
+            assert assistant["tool_calls"] == tool_calls
+            assert hit["role"] == outside["role"] == "tool"
+            assert (hit["tool_call_id"], outside["tool_call_id"]) == ("call_hit", "call_outside")
+            assert analysis.entry is not None
+            assert json.loads(hit["content"])["dictionary_ref"] == analysis.entry.provider_ref
+            assert json.loads(outside["content"]) == {"error": "dictionary_word_outside_selection"}
+        else:
+            assert "tools" not in payload
+        return httpx2.Response(
+            200,
+            json={
+                "choices": [{"message": message, "finish_reason": finish}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20},
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", fake_provider)
+    result = _json(await client.post(endpoint, json=body))
+    assert result["source"] == "model"
+    assert result["follow_up_answer"]["evidence_quotes"] == [analysis.word]
+    assert _json(await client.post(endpoint, json=body))["analysis_id"] == result["analysis_id"]
+    assert len(requests) == 2
+
+    policy_endpoint = f"/control/v1/tools/{DICTIONARY_LOOKUP_TOOL}/policy"
+    policy_version = tool["policy_version"]
+    disabled = _json(
+        await client.put(
+            policy_endpoint,
+            headers=control,
+            json={"enabled": False, "expected_version": policy_version},
+        )
+    )
+    try:
+        body["follow_up"]["question"] += " 请解释它在句中的用法。"
+        assert _json(await client.post(endpoint, json=body))["source"] == "model"
+        assert len(requests) == 3
+    finally:
+        _json(
+            await client.put(
+                policy_endpoint,
+                headers=control,
+                json={"enabled": True, "expected_version": disabled["policy_version"]},
+            )
+        )
+
+    records = _json(await client.get("/control/v1/invocations?kind=audit", headers=control))
+    assert sorted(
+        row["status"]
+        for row in records["items"]
+        if row["workflow_run_id"] == run and row["name"] == f"tool.{DICTIONARY_LOOKUP_TOOL}"
+    ) == ["dictionary_word_outside_selection", "succeeded"]
+    records = _json(await client.get("/control/v1/invocations?kind=model", headers=control))
+    assert [
+        row["total_tokens"]
+        for row in records["items"]
+        if row["workflow_run_id"] == run and row["name"] == "intensive_reading_follow_up"
+    ] == [120, 120, 120]
 
 
 @pytest.mark.asyncio
@@ -802,24 +1269,26 @@ async def _snapshots(learner_id: str, run_id: str) -> list[dict[str, Any]]:
         return list(rows)
 
 
-async def _practice_with_imported_material(
+async def _practice_with_legacy_imported_material(
     client: httpx2.AsyncClient, learner_id: str, key: str
 ) -> None:
-    article = "\n\n".join(
-        [
+    material_id = f"training_material_{uuid4().hex}"
+    job = new_material_job(
+        material_id=material_id,
+        learner_id=learner_id,
+        title="A Shared Garden",
+        paragraphs=[
             "The town started a shared garden on an empty piece of public land.",
             "Although the soil was poor, volunteers improved it over several seasons.",
             "The garden now gives neighbors a reason to spend time outdoors together.",
-        ]
+        ],
+        focus_points=[],
+        goal="Read for evidence",
+        origin="learner_imported",
+        now=datetime.now(UTC),
     )
-    material = _json(
-        await client.post(
-            f"{LEARNER}/training-materials/imported",
-            json={"title": "A Shared Garden", "content": article},
-        ),
-        202,
-    )
-    material_id = material["material_id"]
+    async with get_engine().begin() as connection:
+        await connection.execute(tables.personalized_training_materials.insert().values(**job))
     assert await process_personalized_material(material_id) == "ready"
     workspace = await _command(client, f"/runs/personalized/{material_id}", f"{key}-start", {}, 201)
     assert workspace["material"]["content_version_id"] == material_id
@@ -1233,7 +1702,7 @@ async def test_guest_context_lab_to_progress_and_next_reading(
     assert next_wrapped["stage"] == "wrap_up"
     await _wrap_up(client, next_wrapped, f"{key}-next")
     await _latest_assessment(client)
-    await _practice_with_imported_material(client, learner["learner_id"], f"{key}-imported")
+    await _practice_with_legacy_imported_material(client, learner["learner_id"], f"{key}-imported")
 
 
 @pytest.mark.asyncio
@@ -1258,7 +1727,7 @@ async def test_word_analysis_uses_selected_occurrence_and_replays_the_lookup(
         202,
     )
     material_id = material["material_id"]
-    assert await process_personalized_material(material_id) == "ready"
+    assert material["status"] == "ready"
     workspace = await _command(
         client, f"/runs/personalized/{material_id}", f"word-{uuid4().hex}", {}, 201
     )
@@ -1304,15 +1773,96 @@ async def test_word_analysis_uses_selected_occurrence_and_replays_the_lookup(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("include_exercises", [False, True])
 async def test_imported_article_can_be_the_first_reading_session(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    include_exercises: bool,
 ) -> None:
     client, _ = isolated_clients
     learner = _json(await client.post(f"{LEARNER}/auth/guest-login"), 201)
     assert _json(await client.get(f"{LEARNER}/training-history"))["items"] == []
-    await _practice_with_imported_material(
-        client, learner["learner_id"], f"first-imported-{uuid4().hex}"
+
+    paragraphs = [
+        "A shared garden opened in town.",
+        "Volunteers improved the soil over time.",
+        "The garden gives neighbors a reason to meet.",
+    ]
+    exercises = (
+        [
+            {
+                "number": 21,
+                "prompt": "Where did the garden open?",
+                "options": [
+                    {"option_id": "A", "text": "In town."},
+                    {"option_id": "B", "text": "At sea."},
+                ],
+            },
+            {
+                "number": 22,
+                "prompt": "Who improved the soil?",
+                "options": [
+                    {"option_id": "A", "text": "Farmers."},
+                    {"option_id": "B", "text": "Volunteers."},
+                ],
+            },
+        ]
+        if include_exercises
+        else []
     )
+    body: dict[str, Any] = {"title": "A Shared Garden", "content": "\n\n".join(paragraphs)}
+    if include_exercises:
+        body["exercises"] = exercises
+    material = _json(await client.post(f"{LEARNER}/training-materials/imported", json=body), 202)
+    assert material["status"] == "ready" and material["training_eligible"]
+    assert material["imported_exercise_count"] == len(exercises)
+    material_id = material["material_id"]
+    async with get_engine().connect() as connection:
+        row = await owned_material_row(connection, learner["learner_id"], material_id)
+    assert row is not None and row["generation_attempt_count"] == 0
+    assert row["graph_thread_id"] is None and row["grammar_annotations"] == []
+
+    key = f"first-imported-{uuid4().hex}"
+    workspace = await _command(client, f"/runs/personalized/{material_id}", f"{key}-start", {}, 201)
+    run, task, article = workspace["run"], workspace["task"], workspace["material"]
+    assert article["content_type"] == "imported_reading"
+    assert article["exercises"] == exercises
+    assert [part["text"] for part in article["paragraphs"]] == paragraphs
+    assert task["completion_gaps"] == []
+
+    run_path = f"/runs/{run['workflow_run_id']}"
+    resumed = _json(await client.get(f"{LEARNER}{run_path}/workspace"))
+    assert resumed["material"] == article
+    task_path = f"/tasks/{task['task_id']}"
+    complete_body = {"expected_version": task["version"]}
+    imported_answers = {"22": "B"} if include_exercises else {}
+    if include_exercises:
+        for index, invalid in enumerate(({"21": "C"}, {"23": "B"})):
+            rejected = await _command(
+                client,
+                f"{task_path}/complete",
+                f"{key}-invalid-{index}",
+                complete_body | {"imported_answers": invalid},
+                422,
+            )
+            assert rejected["reason"] == "invalid_imported_exercise_answer"
+        complete_body["imported_answers"] = imported_answers
+
+    completed_task = await _command(client, f"{task_path}/complete", f"{key}-read", complete_body)
+    assert completed_task["state"] == "completed"
+    assert completed_task["attempts"] == []
+    assert completed_task["imported_answers"] == imported_answers
+    replay = await _command(client, f"{task_path}/complete", f"{key}-read", complete_body)
+    assert replay == completed_task | {"replayed": True}
+    resumed = _json(await client.get(f"{LEARNER}{run_path}/workspace"))
+    assert resumed["task"]["imported_answers"] == imported_answers
+    wrapped = await _command(
+        client, f"{run_path}/advance", f"{key}-advance", {"expected_version": run["version"]}
+    )
+    assert await _snapshots(learner["learner_id"], run["workflow_run_id"]) == []
+    completed = await _wrap_up(client, wrapped, key)
+    assert completed["stage"] == "completed"
+    assert _json(await client.get(f"{LEARNER}{task_path}"))["imported_answers"] == imported_answers
+
     history = _json(await client.get(f"{LEARNER}/training-history"))
     assert history["summary"]["completed_sessions"] == 1
     assert history["items"][0]["material_title"] == "A Shared Garden"

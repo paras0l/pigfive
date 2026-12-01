@@ -1,0 +1,100 @@
+name: pigfive
+
+x-backend: &backend
+  image: pigfive/backend:${PIGFIVE_RELEASE:?set the release tag}
+  env_file: .env.production
+  environment:
+    PIGFIVE_DATABASE_URL: postgresql+asyncpg://pigfive:${POSTGRES_PASSWORD:?set the database password}@postgres:5432/pigfive
+    PIGFIVE_REDIS_URL: redis://redis:6379/0
+  init: true
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pigfive
+      POSTGRES_USER: pigfive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set the database password}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pigfive", "-d", "pigfive"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8.2-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    command: ["pigfive-db"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8105/health/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: ["pigfive-worker"]
+    stop_grace_period: 3m
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    image: pigfive/web:${PIGFIVE_RELEASE:?set the release tag}
+    restart: unless-stopped
+    environment:
+      PIGFIVE_LEARNER_API_URL: http://api:8105/learner
+    ports:
+      - "127.0.0.1:${PIGFIVE_WEB_PORT:-5173}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/learner/v1/meta').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+  control:
+    image: pigfive/control:${PIGFIVE_RELEASE:?set the release tag}
+    restart: unless-stopped
+    environment:
+      PIGFIVE_CONTROL_API_URL: http://api:8105/control
+      PIGFIVE_CONTROL_TOKEN: ${PIGFIVE_CONTROL_TOKEN:?set the developer cockpit token}
+    ports:
+      - "127.0.0.1:${PIGFIVE_CONTROL_PORT:-5174}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+volumes:
+  postgres_data:

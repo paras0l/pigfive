@@ -1,10 +1,11 @@
-import type { LearnerWorkspaceView } from "./contracts";
+import type { ImportedExercise, LearnerWorkspaceView } from "./contracts";
 import type { CompletedSessionRecord } from "../../features/account/experience-storage";
 import type { LearnerPreferences } from "../../features/account/experience-storage";
 import type {
   LearningAsset,
   LearningAssetInput,
   LearningAssetsState,
+  VocabularyImportResult,
 } from "../../features/materials/learning-assets-storage";
 import {
   idempotencyKey,
@@ -472,6 +473,7 @@ export interface PersonalizedTrainingMaterial {
   source_context_count: number;
   source_kind: "agent_generated" | "imported";
   request_origin: "automatic_due" | "learner_generated" | "learner_imported";
+  imported_exercise_count?: number | null;
   training_eligible: boolean;
   start_block_reason:
     | "active_training"
@@ -520,6 +522,7 @@ export interface ImportedTrainingArticleInput {
   title: string;
   content: string;
   goal: string;
+  exercises?: ImportedExercise[];
 }
 
 export interface MaterialGenerationProgress {
@@ -658,6 +661,7 @@ export async function createLearningAsset(input: LearningAssetInput): Promise<Le
       source_task_id: input.sourceTaskId ?? null,
       source_annotation_id: input.sourceAnnotationId ?? null,
       source_intervention_id: input.sourceInterventionId ?? null,
+      task_note_id: input.taskNoteId,
       // Kept only for this request so detailed captures go directly to the
       // vault bridge, never to browser storage or the metadata index.
       initial_content: input.capture ? null : initialContent || null,
@@ -676,6 +680,22 @@ export async function createLearningAsset(input: LearningAssetInput): Promise<Le
     }),
   });
   return learningAssetFromApi(asset);
+}
+
+export async function extractVocabularyWords(text: string): Promise<string[]> {
+  const result = await request<{ words: string[] }>("/v1/assets/vocabulary/extract", {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+  return result.words;
+}
+
+export async function importVocabularyWords(words: string[]): Promise<VocabularyImportResult> {
+  const result = await request<{ items: LearningAssetApiView[]; skipped_count: number }>(
+    "/v1/assets/vocabulary/import",
+    { method: "POST", body: JSON.stringify({ words }) },
+  );
+  return { items: result.items.map(learningAssetFromApi), skippedCount: result.skipped_count };
 }
 
 export async function syncLearningAsset(assetId: string): Promise<LearningAsset> {

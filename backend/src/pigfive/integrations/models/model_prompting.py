@@ -9,6 +9,7 @@ from typing import Any
 from pigfive.agent import (
     AnnotationAnalysisRequest,
 )
+from pigfive.agent.contracts.teaching import CorrectionTone
 from pigfive.agent.language.sentence_component_quality import component_map_requirements
 from pigfive.agent.skills.prompts import RenderedPrompt
 from pigfive.reading.grammar_ontology import resolve_construction_from_text
@@ -22,6 +23,41 @@ _INTENSIVE_COMPONENT_REPAIRS = {
     "component_span_out_of_bounds": "核对引文的大小写和拼写。原句重复出现的引文需要 occurrence。",
     "component_quote_offset_mismatch": "依据逐字引文和 occurrence 定位，无需计算字符偏移。",
 }
+
+_CORRECTION_TONE_GUIDANCE: dict[CorrectionTone, str] = {
+    "gentle": (
+        "温和提示。用「这里可以补上……」或「可以试试……」说明差异，给出一个具体的小改动。"
+    ),
+    "encouraging": (
+        "鼓励优先。先具体说出译文里确实传达好的一点，再给出下一步。"
+        "找不到有依据的优点时，直接给一个容易着手的建议。"
+    ),
+    "guided": (
+        "提问引导。先问一个能从原句核对的具体问题，再给一条线索，指出可以看哪个词或哪段结构。"
+    ),
+    "direct": "直接指出。用简短的句子写清关键差异、对句意的影响和具体改法，保持尊重。",
+}
+
+SENTENCE_OUTLINE_GUIDANCE = (
+    "先填写 sentence_outline 的句子结构笔记。主句、外围从句及其内部的每个从句各写一项。"
+    "长难句再为影响理解的比较、并列、修饰语各写一项，通常共 6 至 10 项。简单句按实际结构写。"
+    "label 写简短中文语法名称。explanation 只用一句简洁的中文说明句法功能、修饰对象或译法。"
+    "从属结构的范围包含在上级范围内。分别将长构式的开头和结尾填入 text_quote 和 end_quote。"
+    "例如原句 Although the storm had passed, some roads stayed closed. 中，"
+    '让步从句填 "text_quote":"Although the", "end_quote":"storm had passed"。'
+    '短构式可以填完整引文，如 "text_quote":"stayed closed", "end_quote":null。'
+    "两处引文逐字复制，须在原句中唯一出现。禁止添加省略号或改变单词。"
+    "接着单独填写互不重叠的 sentence_components。"
+)
+
+
+def translation_feedback_guidance(tone: CorrectionTone) -> str:
+    return (
+        "译文反馈用自然的简体中文，直接对话。可以说「你」「你的译文」或省略主语，"
+        "避免用「学习者」称呼对方。评论具体译法，避免给人贴标签、打分或套用空泛评价。"
+        "以下语气只调整反馈怎么说，保留原有的译意判断和逐字引文要求。"
+        + _CORRECTION_TONE_GUIDANCE[tone]
+    )
 
 
 def _bounded_pairs_json(values: tuple[tuple[str, str], ...]) -> str:
@@ -102,7 +138,8 @@ def annotation_analysis_system_prompt(schema: dict[str, Any]) -> str:
         "语言知识问题，但不得扩展为全文"
         "代读或回答主任务。没有追问时 follow_up_answer 必须为 null。"
         "evidence_quote 必须逐字取自选区，选区超过 240 字符时摘录其中一段连续短语。"
-        "answer_text 必须为 null。只返回 JSON。Schema: "
+        + (SENTENCE_OUTLINE_GUIDANCE if "sentence_outline" in schema["properties"] else "")
+        + "answer_text 必须为 null。只返回 JSON。Schema: "
         + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
     )
 

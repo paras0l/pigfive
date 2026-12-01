@@ -32,6 +32,7 @@ from pigfive.progress.learner_level_service import (
     generation_level_context_for_learner,
     recent_material_feedback_context,
 )
+from pigfive.reading.vocabulary_import import VOCABULARY_IMPORT_SOURCE
 from pigfive.settings import get_settings
 
 
@@ -84,6 +85,38 @@ async def requeue_interrupted_personalized_materials() -> int:
     return len(rows)
 
 
+def _has_review_source() -> sa.ColumnElement[bool]:
+    assets, notes = tables.learning_asset_index, tables.obsidian_learning_context
+    passages, streams = tables.note_study_passages, tables.memory_source_streams
+    grants = tables.source_purpose_grants
+    synced_note = sa.exists().where(
+        notes.c.asset_id == assets.c.asset_id, notes.c.learner_id == assets.c.learner_id
+    )
+    imported_word = sa.exists(
+        sa.select(1)
+        .select_from(
+            passages.join(
+                streams, streams.c.retrievable_head_revision_id == passages.c.source_revision_id
+            ).join(grants, grants.c.source_stream_id == streams.c.source_stream_id)
+        )
+        .where(
+            passages.c.asset_id == assets.c.asset_id,
+            passages.c.learner_id == assets.c.learner_id,
+            streams.c.learner_id == assets.c.learner_id,
+            streams.c.provider == VOCABULARY_IMPORT_SOURCE,
+            streams.c.tombstoned_at.is_(None),
+            streams.c.in_scope,
+            grants.c.learner_id == assets.c.learner_id,
+            grants.c.purpose == "recall_to_agent",
+            grants.c.active,
+        )
+    )
+    return sa.or_(
+        synced_note,
+        sa.and_(assets.c.source_type == VOCABULARY_IMPORT_SOURCE, imported_word),
+    )
+
+
 async def _record_due_generation_suppression(
     connection: AsyncConnection,
     *,
@@ -106,22 +139,13 @@ async def _record_due_generation_suppression(
                     tables.personalized_training_materials.c.created_at >= now - timedelta(days=1),
                     sa.exists(
                         sa.select(1)
-                        .select_from(
-                            tables.learning_asset_index.join(
-                                tables.obsidian_learning_context,
-                                sa.and_(
-                                    tables.obsidian_learning_context.c.asset_id
-                                    == tables.learning_asset_index.c.asset_id,
-                                    tables.obsidian_learning_context.c.learner_id
-                                    == tables.learning_asset_index.c.learner_id,
-                                ),
-                            )
-                        )
+                        .select_from(tables.learning_asset_index)
                         .where(
                             tables.learning_asset_index.c.learner_id
                             == tables.personalized_training_materials.c.learner_id,
                             tables.learning_asset_index.c.next_review_at.is_not(None),
                             tables.learning_asset_index.c.next_review_at <= now,
+                            _has_review_source(),
                         )
                     ),
                 )
@@ -195,6 +219,7 @@ async def enqueue_due_personalized_material() -> bool:
         eligibility_filters: list[sa.ColumnElement[bool]] = [
             tables.learning_asset_index.c.next_review_at.is_not(None),
             tables.learning_asset_index.c.next_review_at <= now,
+            _has_review_source(),
             ~sa.exists(
                 sa.select(1).where(
                     tables.personalized_training_materials.c.learner_id
@@ -225,15 +250,6 @@ async def enqueue_due_personalized_material() -> bool:
                     sa.select(
                         tables.learning_asset_index.c.learner_id,
                         tables.learning_asset_index.c.asset_id,
-                    )
-                    .join(
-                        tables.obsidian_learning_context,
-                        sa.and_(
-                            tables.obsidian_learning_context.c.asset_id
-                            == tables.learning_asset_index.c.asset_id,
-                            tables.obsidian_learning_context.c.learner_id
-                            == tables.learning_asset_index.c.learner_id,
-                        ),
                     )
                     .where(*eligibility_filters)
                     .order_by(

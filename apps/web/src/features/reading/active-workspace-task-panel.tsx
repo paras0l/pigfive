@@ -15,6 +15,7 @@ import {
 
 import type { ActiveTaskWorkspaceModel } from "./active-task-workspace-controller";
 import { GrammarChallengePanel } from "./grammar-challenge-panel";
+import { ImportedReadingTaskPanel } from "./imported-reading-task-panel";
 import { dismissModalFrom, Modal } from "../../shared/ui/modal";
 
 export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspaceModel }) {
@@ -64,6 +65,18 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
     if (hasAttempt && !previousHasAttempt.current) nextStepRef.current?.focus();
     previousHasAttempt.current = hasAttempt;
   }, [hasAttempt]);
+  if (material.content_type === "imported_reading") {
+    return (
+      <ImportedReadingTaskPanel
+        key={`${task.task_id}:${material.content_version_id}`}
+        task={task}
+        exercises={material.exercises}
+        isActive={isWorkspaceTabActive("task")}
+        isPending={isPending}
+        onComplete={submitTask}
+      />
+    );
+  }
   if (!isWorkspaceTabActive("task")) return null;
   const remainingSteps = requiredSteps.filter((step) => !step.complete).length;
 
@@ -246,7 +259,7 @@ export function ActiveWorkspaceTaskPanel({ model }: { model: ActiveTaskWorkspace
             className="primary-button"
             type="button"
             hint={hasAttempt ? undefined : "先选择答案，标记你认为关键的原文，再写下解释。"}
-            onClick={submitTask}
+            onClick={() => submitTask()}
             disabled={isPending || isGrammarPending}
           >
             {isGrammarPending

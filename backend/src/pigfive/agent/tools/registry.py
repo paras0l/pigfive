@@ -11,6 +11,8 @@ from pigfive.agent.tools.contracts import (
     ToolSpec,
 )
 
+DICTIONARY_LOOKUP_TOOL = "reading.lookup_dictionary.v1"
+
 _RUNTIME_SPECS = (
     ToolSpec(
         name="reading.analyze_selection.v1",
@@ -28,6 +30,40 @@ _RUNTIME_SPECS = (
         fallback_policy="deterministic_selection_explanation",
         input_schema={"type": "object", "required": ["span", "learner_question"]},
         output_schema={"type": "object", "required": ["analysis_id", "analysis_status"]},
+    ),
+    ToolSpec(
+        name=DICTIONARY_LOOKUP_TOOL,
+        version="1.0.0",
+        kind=ToolKind.QUERY,
+        risk_level=ToolRiskLevel.LOW,
+        allowed_actor_types=frozenset({ToolActorType.LEARNER}),
+        allowed_task_types=frozenset({"calibration_reading", "matched_reading"}),
+        expected_version_scope=ExpectedVersionScope.TASK,
+        requires_call_accounting=True,
+        requires_audit=True,
+        audit_strategy=ToolAuditStrategy.EXECUTOR,
+        timeout_seconds=5,
+        max_calls_per_run=40,
+        fallback_policy="reject",
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["word"],
+            "properties": {"word": {"type": "string", "minLength": 1, "maxLength": 64}},
+        },
+        output_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["word", "found"],
+            "properties": {
+                "word": {"type": "string"},
+                "found": {"type": "boolean"},
+                "headword": {"type": "string"},
+                "dictionary_ref": {"type": "string"},
+                "note": {"type": "string"},
+                "contextual_sense": {"type": "string"},
+            },
+        },
     ),
     ToolSpec(
         name="workflow.advance.v1",
@@ -81,6 +117,7 @@ _RUNTIME_SPECS = (
         output_schema={"type": "object", "required": ["asset_id", "sync_status"]},
     ),
 )
+
 
 class ToolRegistry:
     def __init__(self, specs: tuple[ToolSpec, ...]) -> None:

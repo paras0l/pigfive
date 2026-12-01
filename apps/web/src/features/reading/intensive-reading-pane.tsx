@@ -21,6 +21,7 @@ import {
 import { intensiveComponentsFor, type IntensiveComponent } from "./intensive-reading-surface";
 import { IntensiveComponentMarking } from "./intensive-component-marking";
 import { IntensiveDetailDisclosure, type OpenIntensiveDetail } from "./intensive-detail-disclosure";
+import { IntensiveSentenceNotes } from "./intensive-sentence-notes";
 import {
   FollowUpComposer,
   FollowUpHistory,
@@ -39,6 +40,7 @@ import {
 import styles from "./intensive-reading-feedback.module.css";
 
 export function IntensiveReadingPane({
+  taskId,
   session,
   materialRef,
   reducedMotion,
@@ -48,6 +50,7 @@ export function IntensiveReadingPane({
   onFollowUp,
   onOpenDetail,
 }: {
+  taskId?: string;
   session: IntensiveReadingSession;
   materialRef?: RefObject<HTMLElement | null>;
   reducedMotion: boolean;
@@ -123,6 +126,15 @@ export function IntensiveReadingPane({
 
       {analysis || progress || awaitingTeaching ? (
         <div className="intensive-left-analysis" aria-label="精读 Agent 句子分析">
+          {isReview && taskId && analysis?.selection_scope === "sentence_or_paragraph" ? (
+            <IntensiveSentenceNotes
+              key={analysis.analysis_id}
+              notes={analysis.sentence_notes ?? null}
+              sentence={session.sentence}
+              taskId={taskId}
+              analysisId={analysis.analysis_id}
+            />
+          ) : null}
           {teachingPlan || progress || awaitingTeaching ? (
             <section className="intensive-teaching-plan" aria-label="本轮教学策略">
               <span>本轮教学重点</span>

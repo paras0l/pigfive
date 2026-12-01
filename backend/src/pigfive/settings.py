@@ -1,10 +1,13 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, StringConstraints, model_validator
+from pydantic import Field, PrivateAttr, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -40,7 +43,7 @@ class Settings(BaseSettings):
     bootstrap_invite_code: SecretStr = SecretStr(
         "PIGFIVE-LOCAL-FIRST",
     )
-    email_delivery_mode: Literal["console", "smtp"] = "console"
+    email_delivery_mode: Literal["console", "smtp"] = "smtp"
     email_verification_secret: SecretStr = SecretStr(
         "local-email-verification-secret-change-me",
     )
@@ -55,9 +58,9 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
-    smtp_from_address: str = "no-reply@pigfive.local"
+    smtp_from_address: str | None = None
     smtp_starttls: bool = True
-    smtp_use_ssl: bool = False
+    smtp_use_ssl: bool | None = None
 
     model_adapter: Literal["auto", "deterministic_fixture", "ollama", "deepseek", "longcat"] = (
         "deterministic_fixture"
@@ -66,14 +69,18 @@ class Settings(BaseSettings):
         str, Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
     ] = Field(default_factory=dict)
     enable_remote_model_calls: bool | None = None
+    _remote_model_calls_blocked: bool = PrivateAttr(default=False)
     model_timeout_seconds: int = 20
     model_max_tokens_per_workflow: int = Field(default=120_000, ge=1)
     model_estimated_cost_usd: Decimal = Decimal("0.02")
     model_max_tokens: int = 900
     annotation_analysis_timeout_seconds: int = Field(default=90, ge=1, le=285)
-    annotation_analysis_max_tokens: int = 2400
+    annotation_analysis_max_tokens: int = 2600
     annotation_analysis_module_parallelism: int | None = Field(default=None, ge=1, le=2)
     annotation_analysis_defer_intensive_details: bool = False
+    markmap_mcp_entrypoint: Path = (
+        PROJECT_ROOT / "node_modules" / "@jinzcdev" / "markmap-mcp-server" / "build" / "index.js"
+    )
     annotation_analysis_max_calls_per_slice: int = 20
     annotation_analysis_max_cost_usd_per_slice: Decimal = Decimal("1.00")
     content_generation_timeout_seconds: int = 180
@@ -98,7 +105,7 @@ class Settings(BaseSettings):
     ollama_context_tokens: int = Field(default=12288, ge=2048)
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_api_key: SecretStr | None = None
-    deepseek_chat_model: str = "deepseek-chat"
+    deepseek_chat_model: str = "deepseek-flash"
     deepseek_off_peak_automatic_reviews: bool = False
     longcat_base_url: str = "https://api.longcat.chat/openai"
     longcat_api_key: SecretStr | None = None
@@ -158,6 +165,10 @@ class Settings(BaseSettings):
             return None
         return f"{base.rstrip('/')}/project/{self.langfuse_project_id}/traces"
 
+    @property
+    def remote_model_calls_blocked(self) -> bool:
+        return self._remote_model_calls_blocked
+
     @model_validator(mode="after")
     def resolve_remote_default_and_prevent_unsafe_production(self) -> Self:
         if self.model_adapter == "auto":
@@ -167,6 +178,7 @@ class Settings(BaseSettings):
                 self.model_adapter = "longcat"
             else:
                 self.model_adapter = "ollama"
+        self._remote_model_calls_blocked = self.enable_remote_model_calls is False
         if self.enable_remote_model_calls is None:
             self.enable_remote_model_calls = self.model_adapter != "deterministic_fixture"
         if self.env != "production":
@@ -177,6 +189,8 @@ class Settings(BaseSettings):
             not self.enable_remote_model_calls,
             self.min_content_rights_status != "eligible_release",
             self.email_delivery_mode != "smtp",
+            not (self.smtp_host and self.smtp_host.strip()),
+            not (self.smtp_from_address and self.smtp_from_address.strip()),
             self.email_verification_secret.get_secret_value()
             == "local-email-verification-secret-change-me",
             self.experience_code_secret.get_secret_value()
@@ -191,6 +205,28 @@ class Settings(BaseSettings):
         return self
 
 
-@lru_cache(maxsize=1)
-def get_settings() -> Settings:
-    return Settings()
+_settings_context: ContextVar[Settings | None] = ContextVar("settings_context", default=None)
+
+
+class _SettingsProvider:
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def environment() -> Settings:
+        return Settings()
+
+    def __call__(self) -> Settings:
+        return _settings_context.get() or self.environment()
+
+    def cache_clear(self) -> None:
+        self.environment.cache_clear()
+
+    @contextmanager
+    def scoped(self, settings: Settings) -> Iterator[None]:
+        token = _settings_context.set(settings)
+        try:
+            yield
+        finally:
+            _settings_context.reset(token)
+
+
+get_settings = _SettingsProvider()

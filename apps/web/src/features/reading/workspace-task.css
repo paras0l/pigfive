@@ -127,6 +127,27 @@
   flex-direction: column;
 }
 
+.imported-exercise-list,
+.imported-exercise-list ol {
+  padding-inline-start: 1.8em;
+  overflow-wrap: anywhere;
+}
+
+.imported-exercise-list {
+  display: grid;
+  gap: 1rem;
+  list-style-type: decimal;
+}
+
+.imported-exercise-list p {
+  margin: 0 0 0.3em;
+  font-weight: 600;
+}
+
+.imported-exercise-list ol {
+  list-style-type: upper-alpha;
+}
+
 .workspace-panel-intro {
   margin-bottom: 18px;
   padding-bottom: 15px;
@@ -1020,6 +1041,27 @@
   height: 16px;
   margin: 3px 0 0;
   accent-color: var(--theme-accent-strong);
+}
+
+.imported-exercise-options {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.imported-exercise-options legend {
+  max-inline-size: 100%;
+  margin-block-end: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.imported-exercise-options label:has(input:not(:disabled)) {
+  cursor: pointer;
+}
+
+.imported-exercise-options label:has(input:focus-visible) {
+  outline: 2px solid var(--theme-accent-strong);
+  outline-offset: 2px;
 }
 
 .response-editor {

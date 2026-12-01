@@ -1,0 +1,106 @@
+{
+  "commit": "b9e7492af358e1f0439ff7aefd9beaea7d804baf",
+  "passed": 12,
+  "semantic_model": "scripted",
+  "postgres_major": 18,
+  "cases": [
+    {
+      "slot": 1,
+      "case": "valid",
+      "status": "ready",
+      "repair_evidence": [],
+      "events": [
+        "article_imported",
+        "generation_started",
+        "semantic_review_approved"
+      ],
+      "publication_seconds": 0.108673,
+      "served_suffix": "01",
+      "served_key": "B",
+      "served_type": "detail_comprehension",
+      "served_tier": "standard",
+      "served_quote": "The editor circled the word \"although\" because it had been misspelled.",
+      "submitted_correct": true
+    },
+    {
+      "slot": 1,
+      "case": "bad",
+      "status": "ready",
+      "repair_evidence": [
+        "Volunteers collected the corrected pages on Tuesday."
+      ],
+      "events": [
+        "article_imported",
+        "generation_started",
+        "semantic_repair_requested",
+        "semantic_repair_completed",
+        "semantic_review_approved"
+      ],
+      "publication_seconds": 0.142041,
+      "served_suffix": "01",
+      "served_key": "C",
+      "served_type": "detail_comprehension",
+      "served_tier": "standard",
+      "served_quote": "Volunteers collected the corrected pages on Tuesday.",
+      "submitted_correct": true
+    },
+    {
+      "slot": 2,
+      "case": "valid",
+      "status": "ready",
+      "repair_evidence": [],
+      "events": [
+        "article_imported",
+        "generation_started",
+        "semantic_review_approved"
+      ],
+      "publication_seconds": 0.08812,
+      "served_suffix": "01",
+      "served_key": "B",
+      "served_type": "detail_comprehension",
+      "served_tier": "foundation",
+      "served_quote": "The museum decided to print a new guide before the summer exhibition",
+      "submitted_correct": true
+    },
+    {
+      "slot": 2,
+      "case": "bad",
+      "status": "ready",
+      "repair_evidence": [
+        "Volunteers collected the corrected pages on Tuesday."
+      ],
+      "events": [
+        "article_imported",
+        "generation_started",
+        "semantic_repair_requested",
+        "semantic_repair_completed",
+        "semantic_review_approved"
+      ],
+      "publication_seconds": 0.146139,
+      "served_suffix": "01",
+      "served_key": "B",
+      "served_type": "detail_comprehension",
+      "served_tier": "foundation",
+      "served_quote": "The museum decided to print a new guide before the summer exhibition",
+      "submitted_correct": true
+    },
+    {
+      "slot": 2,
+      "case": "disputed",
+      "status": "rejected",
+      "repair_evidence": [
+        "Volunteers collected the corrected pages on Tuesday.",
+        "Although the paper was costly, the museum kept the longer guide."
+      ],
+      "events": [
+        "article_imported",
+        "generation_started",
+        "semantic_repair_requested",
+        "semantic_repair_completed",
+        "semantic_repair_requested",
+        "semantic_repair_completed",
+        "semantic_review_rejected"
+      ]
+    }
+  ]
+}

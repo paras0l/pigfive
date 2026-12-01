@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AnnotationAnalysisView, LearnerTaskView } from "../../shared/api/contracts";
-import { runAnnotationAnalysis } from "../../shared/api/task-api";
+import { createSentenceMindMap, runAnnotationAnalysis } from "../../shared/api/task-api";
 import {
   DEFAULT_COMPONENT_STYLES,
   invalidateIntensiveReadingProgress,
@@ -11,7 +11,10 @@ import {
 import { IntensiveReadingPane, IntensiveTemporaryTaskBody } from "./intensive-reading-pane";
 import { useIntensiveReadingAgentActions } from "./intensive-reading-agent-actions";
 
-vi.mock("../../shared/api/task-api", () => ({ runAnnotationAnalysis: vi.fn() }));
+vi.mock("../../shared/api/task-api", () => ({
+  createSentenceMindMap: vi.fn(),
+  runAnnotationAnalysis: vi.fn(),
+}));
 
 afterEach(cleanup);
 
@@ -66,6 +69,95 @@ function analysis(): AnnotationAnalysisView {
 }
 
 describe("intensive reading teaching gates", () => {
+  it("starts the mind map automatically and preserves the sentence notes on retry", async () => {
+    const html = '<html><svg id="mindmap"></svg></html>';
+    const convert = vi.mocked(createSentenceMindMap);
+    const result = analysis();
+    const notes = {
+      original: "Readers examine evidence carefully.",
+      reference_translation: result.translation,
+      structure: [{
+        label: "主句",
+        text_quote: "Readers examine evidence",
+        explanation: "读者是动作的发出者。",
+        children: [{ label: "宾语", text_quote: "evidence", explanation: "证据是审查对象。", children: [] }],
+      }],
+      grammar_points: [],
+    };
+    // Older completed analyses get their notes from the conversion endpoint.
+    const tool = "markdown_to_mindmap";
+    convert.mockResolvedValueOnce({ notes, tool, status: "failed", html: null, elapsed_ms: 32, reason: "unavailable" })
+      .mockResolvedValueOnce({ notes, tool, status: "ready", html, elapsed_ms: 38, reason: null });
+    const completed = session({ phase: "review", analysis: result });
+    render(
+      <IntensiveReadingPane
+        taskId="task_reading"
+        session={completed}
+        reducedMotion={false}
+        onExit={vi.fn()}
+        onMarksChange={vi.fn()}
+        onStylesChange={vi.fn()}
+        onFollowUp={vi.fn()}
+      />,
+    );
+    expect(convert).toHaveBeenCalledWith("task_reading", "analysis_1", completed.sentence, expect.any(AbortSignal));
+    expect(screen.getByText("正在转换…")).toBeVisible();
+    const study = screen.getByRole("region", { name: "句子知识笔记和思维导图" });
+    expect(study.parentElement).toHaveClass("intensive-left-analysis");
+    const disclosure = (await within(study).findByText("句子知识笔记")).closest("details")!;
+    const map = within(study).getByText("思维导图").closest("details")!;
+    const conversion = within(study).getByRole("status");
+    expect(within(conversion).getByText(tool)).toBeVisible();
+    expect(within(conversion).getByText("转换失败")).toBeVisible();
+    await act(async () => {
+      disclosure.open = true;
+      map.open = true;
+      fireEvent(map, new Event("toggle"));
+    });
+    expect(within(disclosure).getByText("证据是审查对象。")).toBeVisible();
+    const retry = await screen.findByRole("button", { name: "重试生成思维导图" });
+    await act(async () => fireEvent.click(retry));
+    const preview = await screen.findByTitle("句子知识笔记思维导图");
+    expect(preview).toHaveAttribute("sandbox", "allow-scripts allow-downloads");
+    expect(preview).toHaveAttribute("srcdoc", html);
+    const fullscreenButton = within(study).getByRole("button", { name: "全屏查看" });
+    expect(fullscreenButton).toBeVisible();
+    expect(within(disclosure).getByText("证据是审查对象。")).toBeVisible();
+    expect(within(conversion).getByText("转换完成")).toBeVisible();
+    expect(convert).toHaveBeenCalledTimes(2);
+
+    const viewer = preview.parentElement!;
+    let fullscreenElement: HTMLElement | null = null;
+    const changeFullscreen = (element: HTMLElement | null) => {
+      fullscreenElement = element;
+      viewer.dispatchEvent(new Event("fullscreenchange"));
+    };
+    const enterFullscreen = vi.fn(async () => changeFullscreen(viewer));
+    const exitFullscreen = vi.fn(async () => changeFullscreen(null));
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: true },
+      fullscreenElement: { configurable: true, get: () => fullscreenElement },
+      exitFullscreen: { configurable: true, value: exitFullscreen },
+    });
+    Object.defineProperty(viewer, "requestFullscreen", { value: enterFullscreen });
+
+    try {
+      await act(async () => fireEvent.click(fullscreenButton));
+      expect(enterFullscreen).toHaveBeenCalledOnce();
+      expect(screen.getByTitle("句子知识笔记思维导图")).toBe(preview);
+
+      const exitButton = within(study).getByRole("button", { name: "退出全屏" });
+      await act(async () => fireEvent.click(exitButton));
+      expect(exitFullscreen).toHaveBeenCalledOnce();
+      expect(fullscreenButton).toHaveAccessibleName("全屏查看");
+      expect(fullscreenButton).toHaveFocus();
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenEnabled");
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document, "exitFullscreen");
+    }
+  });
+
   it("fetches only the expanded detail and reuses the result after closing it", async () => {
     const result = analysis();
     let rejectFirst: (reason: Error) => void = () => { throw new Error("detail did not start"); };
@@ -679,14 +771,14 @@ describe("intensive reading teaching gates", () => {
       analysis: {
         ...analysis(),
         translation_review: {
-          summary: "主干基本准确，但要保留 carefully 的方式含义。",
+          summary: "学习者的译文已经抓住了主干，可以再补上 carefully 的意思。",
           strengths: ["已经找到了动作发出者。"],
           issues: [
             {
               kind: "omission",
               source_quote: "carefully",
-              learner_excerpt: null,
-              explanation: "译文遗漏了动作方式。",
+              learner_excerpt: "审查",
+              explanation: "学习者将 examine 译成了「审查」，可以再补出动作的方式。",
               suggestion: "补出“仔细地”。",
             },
           ],
@@ -748,6 +840,10 @@ describe("intensive reading teaching gates", () => {
     expect(right.getByRole("heading", { name: "翻译诊断" })).toBeVisible();
     expect(right.queryByText("你的翻译")).toBeNull();
     expect(right.getByText("参考译文")).toBeVisible();
+    expect(right.getByText("你的译文已经抓住了主干，可以再补上 carefully 的意思。")).toBeVisible();
+    expect(right.getByText("你把 examine 译成了「审查」，可以再补出动作的方式。")).toBeVisible();
+    expect(right.getByText("“carefully”")).toBeVisible();
+    expect(right.getByText("你的表达：审查")).toBeVisible();
     expect(right.queryByRole("heading", { name: "知识卡片" })).toBeNull();
     expect(right.queryByRole("group", { name: "句子成分参考划分" })).toBeNull();
     expect(left.getByRole("heading", { name: "知识卡片" })).toBeVisible();

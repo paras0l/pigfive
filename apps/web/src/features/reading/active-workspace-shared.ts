@@ -74,6 +74,7 @@ export type ActiveWorkspace = Omit<LearnerWorkspaceView, "task" | "material"> & 
 
 export interface ActiveTaskWorkspaceProps extends Omit<LearningWorkspaceProps, "workspace"> {
   workspace: ActiveWorkspace;
+  onSaveLearningAsset: (input: LearningAssetInput) => Promise<unknown>;
 }
 
 export function deriveWorkspaceTaskContext({

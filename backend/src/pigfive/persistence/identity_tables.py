@@ -180,6 +180,15 @@ email_verification_challenges = sa.Table(
     sa.Index("ix_email_verification_email_sent", "email", "sent_at"),
 )
 
+learner_email_passwords = sa.Table(
+    "learner_email_passwords",
+    metadata,
+    sa.Column("email", sa.String(255), primary_key=True),
+    sa.Column("password_hash", sa.Text(), nullable=False),
+    sa.Column("failed_attempts", sa.SmallInteger(), nullable=False, server_default=sa.text("0")),
+    sa.Column("blocked_until", sa.DateTime(timezone=True), nullable=True),
+)
+
 learner_sessions = sa.Table(
     "learner_sessions",
     metadata,
@@ -212,6 +221,7 @@ __all__ = [
     "email_verification_challenges",
     "experience_code_redemptions",
     "experience_codes",
+    "learner_email_passwords",
     "learner_model_usage_events",
     "learner_preferences",
     "learner_sessions",

@@ -1,7 +1,7 @@
 {
   "id": "pigfive-learning-sync",
   "name": "PigFive Wiki",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "1.6.0",
   "description": "Sync PigFive learning sources and build an evidence-linked learning Wiki.",
   "author": "PigFive",

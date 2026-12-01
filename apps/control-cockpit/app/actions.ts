@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ControlApiError, controlRequest } from "./control-api";
 import { endControlSession, hasControlSession, startControlSession } from "./control-auth";
 import { href, isLearnerId, maxTokenLimit, offsetParam, userFilters } from "./dashboard/format";
+import type { McpTestResult, ModelConnectionTest } from "./dashboard/types";
 
 export async function login(formData: FormData): Promise<void> {
   if (!(await startControlSession(formData.get("token")))) {
@@ -113,7 +114,8 @@ export async function updateToolPolicy(formData: FormData): Promise<void> {
   const name = formData.get("tool_name");
   const enabled = formData.get("enabled");
   const version = formData.get("expected_version");
-  const destination = "/?view=agent&section=tools";
+  const destination = formData.get("return_view") === "mcp"
+    ? href({ view: "mcp" }) : href({ view: "agent", section: "tools" });
   if (
     typeof name !== "string" || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(name) ||
     (enabled !== "true" && enabled !== "false") ||
@@ -133,4 +135,78 @@ export async function updateToolPolicy(formData: FormData): Promise<void> {
     redirect(`${destination}&notice=${notice}`);
   }
   redirect(`${destination}&notice=policy-updated`);
+}
+
+export async function testMcpConnection(formData: FormData): Promise<void> {
+  if (!(await hasControlSession())) redirect("/");
+
+  const view = "mcp";
+  const serverId = formData.get("server_id");
+  if (serverId !== "markmap") redirect(href({ view, notice: "mcp-test-error" }));
+
+  let result: McpTestResult;
+  try {
+    result = await controlRequest<McpTestResult>(`/mcp/${serverId}/test`, { method: "POST" }, 12000);
+  } catch {
+    redirect(href({ view, notice: "mcp-test-error" }));
+  }
+  redirect(href({
+    view,
+    notice: result.ok ? "mcp-test-success" : "mcp-test-failed",
+    elapsed: result.elapsed_ms,
+    ...(result.reason ? { reason: result.reason } : {}),
+  }));
+}
+
+const modelSettingsView = { view: "agent", section: "models" };
+
+function modelConfigVersion(formData: FormData) {
+  const value = formData.get("expected_version");
+  if (typeof value !== "string" || !/^\d{1,10}$/.test(value) || Number(value) >= 2_147_483_647) {
+    redirect(href({ ...modelSettingsView, notice: "model-config-error" }));
+  }
+  return Number(value);
+}
+
+export async function updateModelConfig(formData: FormData): Promise<void> {
+  if (!(await hasControlSession())) redirect("/");
+  const provider = formData.get("provider");
+  const model = formData.get("model");
+  const version = modelConfigVersion(formData);
+  if (typeof provider !== "string" || (model !== null && typeof model !== "string")) {
+    redirect(href({ ...modelSettingsView, notice: "model-config-error" }));
+  }
+  try {
+    await controlRequest("/agent/model", {
+      method: "PUT",
+      body: JSON.stringify({ provider, model: model?.trim() || null, expected_version: version }),
+    });
+  } catch (error) {
+    const notice = error instanceof ControlApiError && error.status === 409
+      ? "model-config-conflict" : "model-config-error";
+    redirect(href({ ...modelSettingsView, notice }));
+  }
+  redirect(href({ ...modelSettingsView, notice: "model-config-saved" }));
+}
+
+export async function testModelConfig(formData: FormData): Promise<void> {
+  if (!(await hasControlSession())) redirect("/");
+  const version = modelConfigVersion(formData);
+  let result: ModelConnectionTest;
+  try {
+    result = await controlRequest<ModelConnectionTest>("/agent/model/test", {
+      method: "POST",
+      body: JSON.stringify({ expected_version: version }),
+    }, 20000);
+  } catch (error) {
+    const notice = error instanceof ControlApiError && error.status === 409
+      ? "model-config-conflict" : "model-test-error";
+    redirect(href({ ...modelSettingsView, notice }));
+  }
+  redirect(href({
+    ...modelSettingsView,
+    notice: result.ok ? "model-test-success" : "model-test-failed",
+    elapsed: result.elapsed_ms,
+    ...(result.reason ? { reason: result.reason } : {}),
+  }));
 }

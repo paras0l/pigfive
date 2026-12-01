@@ -727,6 +727,42 @@
   content: "";
 }
 
+:root[data-theme="seal-summer"]
+  :is(.study-page-heading, .progress-masthead, .preferences-shell > .insight-heading) {
+  /* Size from the viewport so the illustration matches across page widths. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(4rem, 20.25vi, 9.75rem);
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+:root[data-theme="seal-summer"] .study-page-heading > h1::after {
+  content: none;
+}
+
+:root[data-theme="seal-summer"]
+  :is(.study-page-heading, .progress-masthead, .preferences-shell > .insight-heading)::after {
+  aspect-ratio: 640 / 515;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--theme-accent) 16%, transparent));
+  pointer-events: none;
+  content: "";
+}
+
+:root[data-theme="seal-summer"] .study-page-heading::after {
+  background-image: var(--theme-asset-workspace-companion);
+}
+
+:root[data-theme="seal-summer"] .progress-masthead::after {
+  background-image: var(--theme-asset-milestone-companion);
+}
+
+:root[data-theme="seal-summer"] .preferences-shell > .insight-heading::after {
+  background-image: var(--theme-asset-preferences-companion);
+}
+
 :root[data-theme="seal-summer"] .profile-dimension-card:first-child {
   overflow: hidden;
 }
@@ -740,23 +776,6 @@
   background: var(--theme-asset-card-corner-decor) center / contain no-repeat;
   opacity: 0.12;
   transform: rotate(8deg);
-  pointer-events: none;
-  content: "";
-}
-
-:root[data-theme="seal-summer"] .preferences-shell > .insight-heading {
-  min-height: 186px;
-  padding-right: 250px;
-}
-
-:root[data-theme="seal-summer"] .preferences-shell > .insight-heading::after {
-  position: absolute;
-  right: 72px;
-  bottom: -18px;
-  width: 178px;
-  height: 184px;
-  background: var(--theme-asset-preferences-companion) center bottom / contain no-repeat;
-  filter: drop-shadow(0 12px 13px rgb(45 136 187 / 12%));
   pointer-events: none;
   content: "";
 }
@@ -1931,16 +1950,11 @@
 }
 
 @media (max-width: 1100px) {
-  :root[data-theme="seal-summer"]
-    :is(
-      .insight-shell:not(.preferences-shell) > .insight-heading,
-      .preferences-shell > .insight-heading
-    ) {
+  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading {
     padding-right: 210px;
   }
 
-  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading::after,
-  :root[data-theme="seal-summer"] .preferences-shell > .insight-heading::after {
+  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading::after {
     right: 58px;
     width: 165px;
   }
@@ -1990,16 +2004,11 @@
   }
 
   :root[data-theme="seal-summer"] .login-intro::after,
-  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading::after,
-  :root[data-theme="seal-summer"] .preferences-shell > .insight-heading::after {
+  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading::after {
     display: none;
   }
 
-  :root[data-theme="seal-summer"]
-    :is(
-      .insight-shell:not(.preferences-shell) > .insight-heading,
-      .preferences-shell > .insight-heading
-    ) {
+  :root[data-theme="seal-summer"] .insight-shell:not(.preferences-shell) > .insight-heading {
     min-height: 0;
     padding-right: 0;
   }

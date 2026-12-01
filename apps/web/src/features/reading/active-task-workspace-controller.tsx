@@ -5,6 +5,7 @@ import { ActiveTaskWorkspaceView } from "./active-task-workspace-view";
 import {
   deriveWorkspaceTaskContext,
   type ActiveTaskWorkspaceProps,
+  type WorkspaceTab,
 } from "./active-workspace-shared";
 import { useActiveWorkspaceStore } from "./active-workspace-store";
 import { useAnnotationActions } from "./annotation-actions";
@@ -30,6 +31,7 @@ export function useActiveTaskWorkspaceController({
   preferences,
   onTemporaryTaskComplete,
   onLearningAssetCapture,
+  onSaveLearningAsset,
 }: ActiveTaskWorkspaceProps) {
   const {
     material,
@@ -96,8 +98,7 @@ export function useActiveTaskWorkspaceController({
     activeWorkspaceNote,
     workspaceNote,
     noteSaveState,
-    noteCaptured,
-    setNoteCaptured,
+    noteAssetState,
     showEarlyEndConfirm,
     setShowEarlyEndConfirm,
     showRevisionEditor,
@@ -122,10 +123,11 @@ export function useActiveTaskWorkspaceController({
     activeIntensiveSession,
     persistNow,
     persistWorkspaceNoteNow,
+    saveActiveWorkspaceNote,
     updateWorkspaceNote,
     openMarginNoteDraft,
     saveMarginNoteDraft,
-  } = useActiveWorkspaceStore({ workspace, preferences });
+  } = useActiveWorkspaceStore({ workspace, preferences, onSaveLearningAsset });
   const annotationRequestRef = useRef<AbortController | null>(null);
   const [annotationOperationError, setAnnotationOperationError] = useState<string | null>(null);
   const [undoneAnnotationParagraph, setUndoneAnnotationParagraph] = useState<string | null>(null);
@@ -165,11 +167,15 @@ export function useActiveTaskWorkspaceController({
     interventionLabel,
   } = deriveWorkspaceTaskContext({ workspace, task });
   const allowedAnnotations = material.allowed_annotations;
-  const { switchWorkspaceTab } = createWorkspaceNavigationActions({
+  const { switchWorkspaceTab: navigateWorkspaceTab } = createWorkspaceNavigationActions({
     responsePaneRef,
     setActiveWorkspaceTab,
     setShowEarlyEndConfirm,
   });
+  const switchWorkspaceTab = (tab: WorkspaceTab) => {
+    if (activeWorkspaceTab === "notes" && tab !== "notes") saveActiveWorkspaceNote();
+    navigateWorkspaceTab(tab);
+  };
   const markSelectionUncertain = () => {
     setAnnotationKind("uncertain");
     setProgressMessage("选中原文后，点击选区旁的“标记为不确定”。");
@@ -481,8 +487,8 @@ export function useActiveTaskWorkspaceController({
     activeWorkspaceNote,
     workspaceNote,
     noteSaveState,
-    noteCaptured,
-    setNoteCaptured,
+    noteAssetState,
+    saveActiveWorkspaceNote,
     showEarlyEndConfirm,
     setShowEarlyEndConfirm,
     setShowRevisionEditor,
@@ -569,7 +575,6 @@ export function useActiveTaskWorkspaceController({
     workspace,
     onError,
     preferences,
-    onLearningAssetCapture,
   };
 }
 

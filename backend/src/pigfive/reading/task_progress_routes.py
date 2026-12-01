@@ -50,7 +50,9 @@ from pigfive.reading.route_support import (
 )
 from pigfive.reading.schemas import (
     AttemptRequest,
+    CompleteTaskRequest,
     HintRequest,
+    ImportedExercise,
     LearnerTaskView,
     RevisionRequest,
     VersionedCommandRequest,
@@ -342,7 +344,7 @@ async def resume_task(
 
 @learner_router.post("/tasks/{task_id}/complete", response_model=LearnerTaskView)
 async def complete_task(
-    task_id: str, body: VersionedCommandRequest, idempotency_key: IdempotencyKey
+    task_id: str, body: CompleteTaskRequest, idempotency_key: IdempotencyKey
 ) -> LearnerTaskView:
     idempotency_key = _task_idempotency_key(task_id, idempotency_key)
     async with get_engine().begin() as connection:
@@ -350,7 +352,28 @@ async def complete_task(
         if replay is not None:
             return learner_task_view(replay, True)
         previous = await repository.load(connection, task_id)
-        if previous.task_type in {TaskType.CALIBRATION_READING, TaskType.MATCHED_READING}:
+        if body.imported_answers and previous.is_imported_reading:
+            row = await material_row_for_task(connection, previous)
+            exercises = (
+                [ImportedExercise.model_validate(item) for item in row["question_bank"]]
+                if row is not None
+                else []
+            )
+            valid_answers = {
+                (str(exercise.number), option.option_id)
+                for exercise in exercises
+                for option in exercise.options
+            }
+            if not valid_answers.issuperset(body.imported_answers.items()):
+                raise DomainError(
+                    PublicErrorCode.SAVE_NOT_CONFIRMED,
+                    "invalid_imported_exercise_answer",
+                    previous.version,
+                )
+        if not previous.is_imported_reading and previous.task_type in {
+            TaskType.CALIBRATION_READING,
+            TaskType.MATCHED_READING,
+        }:
             challenge = await _reading_grammar_challenge(connection, previous)
             challenge_state = await load_grammar_challenge_state(
                 connection,
@@ -364,7 +387,9 @@ async def complete_task(
                     "grammar_challenge_not_resolved",
                     previous.version,
                 )
-        transition = previous.complete(CompleteTask(body.expected_version, datetime.now(UTC)))
+        transition = previous.complete(
+            CompleteTask(body.expected_version, datetime.now(UTC), body.imported_answers)
+        )
         task, replayed = await _save(
             connection, previous, transition, idempotency_key, body, "complete_task"
         )

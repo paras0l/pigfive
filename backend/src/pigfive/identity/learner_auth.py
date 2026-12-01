@@ -9,9 +9,13 @@ import secrets
 import smtplib
 import ssl
 import unicodedata
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from email.errors import MessageError
+from email.headerregistry import Address
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -25,6 +29,7 @@ from pigfive.settings import get_settings
 
 logger = logging.getLogger(__name__)
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+INVITE_CODE_PREFIX = "PIG"
 INVITE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 EXPERIENCE_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 SYNTHETIC_LEARNER_ID = "learner_synthetic_local"
@@ -76,28 +81,49 @@ def verification_code_matches(*, email: str, code: str, salt: str, expected_hash
 
 
 def create_email_verification_token(*, email: str, now: datetime) -> str:
+    return _create_email_token(email, now, _email_verification_key())
+
+
+def email_verification_token_is_valid(*, email: str, token: str, now: datetime) -> bool:
+    return _email_token_is_valid(email, token, now, _email_verification_key())
+
+
+def create_password_login_token(*, email: str, password_hash: str, now: datetime) -> str:
+    return _create_email_token(email, now, _password_login_key(password_hash))
+
+
+def password_login_token_is_valid(
+    *, email: str, token: str, password_hash: str, now: datetime
+) -> bool:
+    return _email_token_is_valid(email, token, now, _password_login_key(password_hash))
+
+
+def _email_verification_key() -> bytes:
+    return get_settings().email_verification_secret.get_secret_value().encode()
+
+
+def _password_login_key(password_hash: str) -> bytes:
+    # A password login token cannot verify an email or survive a password change.
+    return hmac.digest(
+        _email_verification_key(), f"password-login:{password_hash}".encode(), "sha256"
+    )
+
+
+def _create_email_token(email: str, now: datetime, key: bytes) -> str:
     payload = {
         "email": email,
         "exp": int(now.timestamp()) + get_settings().email_verification_token_ttl_seconds,
         "nonce": secrets.token_urlsafe(12),
     }
     encoded = _base64url_encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
-    signature = hmac.new(
-        get_settings().email_verification_secret.get_secret_value().encode(),
-        encoded.encode(),
-        hashlib.sha256,
-    ).digest()
+    signature = hmac.digest(key, encoded.encode(), "sha256")
     return f"{encoded}.{_base64url_encode(signature)}"
 
 
-def email_verification_token_is_valid(*, email: str, token: str, now: datetime) -> bool:
+def _email_token_is_valid(email: str, token: str, now: datetime, key: bytes) -> bool:
     try:
         encoded, provided = token.split(".", maxsplit=1)
-        expected = hmac.new(
-            get_settings().email_verification_secret.get_secret_value().encode(),
-            encoded.encode(),
-            hashlib.sha256,
-        ).digest()
+        expected = hmac.digest(key, encoded.encode(), "sha256")
         if not hmac.compare_digest(expected, _base64url_decode(provided)):
             return False
         payload = json.loads(_base64url_decode(encoded))
@@ -106,9 +132,9 @@ def email_verification_token_is_valid(*, email: str, token: str, now: datetime) 
         return False
 
 
-def generate_invite_code() -> str:
+def generate_invite_code(*, prefix: str = INVITE_CODE_PREFIX) -> str:
     suffix = "".join(secrets.choice(INVITE_ALPHABET) for _ in range(10))
-    return f"BINN-{suffix}"
+    return f"{prefix}-{suffix}"
 
 
 def generate_experience_code() -> str:
@@ -137,6 +163,8 @@ def normalize_invite_code(value: str) -> str:
     normalized = value.strip().upper()
     if not normalized:
         raise ValueError("invite_code_required")
+    if normalized.startswith("BINN-"):
+        return f"{INVITE_CODE_PREFIX}-{normalized.removeprefix('BINN-')}"
     return normalized
 
 
@@ -167,7 +195,7 @@ async def resolve_request_identity(request: Request) -> LearnerIdentity | None:
             learner_id=SYNTHETIC_LEARNER_ID,
             nickname="本地学习者",
             email="local@pigfive.invalid",
-            invite_code="BINN-LOCAL",
+            invite_code=f"{INVITE_CODE_PREFIX}-LOCAL",
             account_type="registered",
             invited_count=0,
         )
@@ -288,28 +316,38 @@ async def deliver_verification_code(*, email: str, code: str) -> None:
     if settings.email_delivery_mode == "console":
         logger.warning("pigfive email verification code for %s: %s", email, code)
         return
-    if not settings.smtp_host or not settings.smtp_from_address:
+    host = (settings.smtp_host or "").strip()
+    sender = (settings.smtp_from_address or "").strip()
+    if not host or not sender:
+        logger.warning("Verification email unavailable: SMTP host or sender is missing")
         raise EmailDeliveryError("smtp_not_configured")
     try:
-        await asyncio.to_thread(_deliver_via_smtp, email, code)
-    except (OSError, smtplib.SMTPException) as exc:
+        await asyncio.to_thread(_deliver_via_smtp, host, sender, email, code)
+    except (OSError, ValueError, MessageError) as exc:
+        logger.warning(
+            "Verification email delivery failed (%s, SMTP status %s)",
+            type(exc).__name__,
+            getattr(exc, "smtp_code", None),
+        )
         raise EmailDeliveryError("verification_email_delivery_failed") from exc
 
 
-def _deliver_via_smtp(email: str, code: str) -> None:
+def _deliver_via_smtp(host: str, sender: str, email: str, code: str) -> None:
     settings = get_settings()
-    host = settings.smtp_host
-    if not host:
-        raise EmailDeliveryError("smtp_not_configured")
     message = EmailMessage()
     message["Subject"] = "pigfive 英语阅读邮箱验证码"
-    message["From"] = settings.smtp_from_address
-    message["To"] = email
+    message["From"] = sender
+    message["To"] = Address(addr_spec=email)
+    message["Date"] = formatdate(usegmt=True)
+    message["Message-ID"] = make_msgid()
     message.set_content(
         f"你正在登录 pigfive 英语阅读。\n\n验证码: {code}\n"
         f"验证码将在 {settings.email_verification_code_ttl_seconds // 60} 分钟后失效。"
     )
-    if settings.smtp_use_ssl:
+    use_ssl = settings.smtp_use_ssl
+    if use_ssl is None:
+        use_ssl = settings.smtp_port == 465
+    if use_ssl:
         smtp: smtplib.SMTP = smtplib.SMTP_SSL(
             host,
             settings.smtp_port,
@@ -318,13 +356,18 @@ def _deliver_via_smtp(email: str, code: str) -> None:
         )
     else:
         smtp = smtplib.SMTP(host, settings.smtp_port, timeout=10)
-    with smtp:
-        if settings.smtp_starttls and not settings.smtp_use_ssl:
+    try:
+        if settings.smtp_starttls and not use_ssl:
             smtp.starttls(context=ssl.create_default_context())
         if settings.smtp_username:
             password = settings.smtp_password.get_secret_value() if settings.smtp_password else ""
             smtp.login(settings.smtp_username, password)
-        smtp.send_message(message)
+        smtp.send_message(message, to_addrs=[email])
+        # DATA has been accepted. A failed QUIT cannot undo that delivery.
+        with suppress(OSError):
+            smtp.quit()
+    finally:
+        smtp.close()
 
 
 def new_id(prefix: str) -> str:

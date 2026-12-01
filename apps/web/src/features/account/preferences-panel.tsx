@@ -204,9 +204,12 @@ export function PreferencesPanel({
           />
           <PreferenceSelect
             label="反馈语气"
+            detail="保存后，新的翻译诊断和相关追问会使用这个语气。"
             value={draft.correctionTone}
             options={[
               { value: "gentle", label: "温和提示" },
+              { value: "encouraging", label: "鼓励优先" },
+              { value: "guided", label: "提问引导" },
               { value: "direct", label: "直接指出" },
             ]}
             onChange={(correctionTone) => update({ correctionTone })}

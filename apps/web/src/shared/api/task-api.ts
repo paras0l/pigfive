@@ -2,11 +2,13 @@ import type {
   AnnotationAnalysisView,
   AnnotationKind,
   GrammarChallengeUpdateView,
+  ImportedExerciseAnswers,
   IntensiveDetailKind,
   LearnerResumeWorkspaceView,
   LearnerRunView,
   LearnerTaskView,
   LearnerWorkspaceView,
+  SentenceMindMapResult,
   TextSelection,
 } from "./contracts";
 import type {
@@ -178,6 +180,19 @@ export async function openIntensiveDetail(
   });
 }
 
+export async function createSentenceMindMap(
+  taskId: string,
+  analysisId: string,
+  selection: TextSelection,
+  signal: AbortSignal,
+) {
+  return request<SentenceMindMapResult>(`/v1/tasks/${taskId}/annotations/${analysisId}/mind-map`, {
+    method: "POST",
+    signal,
+    body: JSON.stringify(await encodeSelection(selection)),
+  });
+}
+
 async function encodeSelection(selection: TextSelection) {
   return {
     paragraph_id: selection.paragraphId,
@@ -236,9 +251,13 @@ export function saveRevision(
   });
 }
 
-export function completeTask(task: LearnerTaskView): Promise<LearnerTaskView> {
+export function completeTask(
+  task: LearnerTaskView,
+  importedAnswers?: ImportedExerciseAnswers,
+): Promise<LearnerTaskView> {
   return command(`/v1/tasks/${task.task_id}/complete`, "complete_task", {
     expected_version: task.version,
+    imported_answers: importedAnswers,
   });
 }
 

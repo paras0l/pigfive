@@ -17,7 +17,8 @@
         "matched_reading"
       ],
       "allowed-tools": [
-        "reading.analyze_selection.v1"
+        "reading.analyze_selection.v1",
+        "reading.lookup_dictionary.v1"
       ],
       "evidence-status": "human_effect_unverified"
     }

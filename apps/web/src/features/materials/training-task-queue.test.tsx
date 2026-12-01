@@ -179,6 +179,60 @@ describe("TrainingTaskQueue", () => {
     );
   });
 
+  it("previews and submits pasted exercises in their original order", async () => {
+    const onImport = vi.fn().mockResolvedValue(true);
+    render(
+      <TrainingQueueHarness
+        {...baseProps}
+        actions={{ generate: vi.fn(), importArticle: onImport, retry: vi.fn(), feedback: {} }}
+      />,
+    );
+    fireEvent.click(screen.getByText("导入已有文章"));
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "A Shared Garden" } });
+    fireEvent.change(screen.getByLabelText("文章正文"), { target: { value: "First.\n\nSecond.\n\nThird." } });
+    const exercises = screen.getByLabelText("习题（可选）");
+    fireEvent.change(exercises, {
+      target: { value: "Choose [A] or [B].\n２１．Who worked there?\n（Ａ）The local volunteers [B] Tourists in 2023. 22. When? A. In 2024. B. In winter" },
+    });
+    expect(screen.getByText("已识别 2 道习题。")).toHaveAttribute("role", "status");
+    fireEvent.click(screen.getByText("预览排版"));
+    expect(screen.getByText("Who worked there?").closest("li")).toHaveAttribute("value", "21");
+    expect(screen.getByText("In 2024.")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入并加入训练队列" }));
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
+      exercises: [
+        { number: 21, prompt: "Who worked there?", options: [
+          { option_id: "A", text: "The local volunteers" }, { option_id: "B", text: "Tourists in 2023." },
+        ] },
+        { number: 22, prompt: "When?", options: [
+          { option_id: "A", text: "In 2024." }, { option_id: "B", text: "In winter" },
+        ] },
+      ],
+    }));
+    await waitFor(() => expect(exercises).toHaveValue(""));
+  });
+
+  it("keeps an incomplete exercise in the draft and focuses it on submit", () => {
+    const onImport = vi.fn();
+    render(
+      <TrainingQueueHarness
+        {...baseProps}
+        actions={{ generate: vi.fn(), importArticle: onImport, retry: vi.fn(), feedback: {} }}
+      />,
+    );
+    fireEvent.click(screen.getByText("导入已有文章"));
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "Reading" } });
+    fireEvent.change(screen.getByLabelText("文章正文"), { target: { value: "First.\n\nSecond.\n\nThird." } });
+    const exercises = screen.getByLabelText("习题（可选）");
+    fireEvent.change(exercises, { target: { value: "1. When? A. In winter" } });
+    fireEvent.click(screen.getByRole("button", { name: "导入并加入训练队列" }));
+    expect(exercises).toHaveFocus();
+    expect(exercises).toHaveValue("1. When? A. In winter");
+    expect(exercises).toHaveAccessibleDescription(/请检查第 1 题/);
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
   it("shows a quality rejection with the same reason on the card and in progress", async () => {
     const onRetryMaterial = vi.fn();
     const reason = "这份材料未通过质量审核。材料未进入训练。你可以重新准备。";

@@ -50,6 +50,7 @@ export function GrammarChallengePanel({ model }: { model: ActiveTaskWorkspaceMod
     submitGrammarCorrection,
   } = model;
 
+  if (material.content_type === "imported_reading") return null;
   const challenge = material.grammar_challenge;
   const isRelationChoice = challenge.task_kind === "relation_choice";
   const taskLabel = {

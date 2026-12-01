@@ -7,6 +7,7 @@ import type {
   InterventionView,
   LearnerTaskView,
   ReadingMaterialView,
+  ReviewedReadingMaterialView,
   RevisionView,
   TextSelection,
 } from "../../shared/api/contracts";
@@ -215,7 +216,7 @@ export function AttemptTimeline({
 }
 
 export function readingQuestionTypeLabel(
-  questionType: NonNullable<ReadingMaterialView["question"]["question_type"]>,
+  questionType: NonNullable<ReviewedReadingMaterialView["question"]["question_type"]>,
 ) {
   return {
     vocabulary_in_context: "语境词义",
@@ -231,7 +232,7 @@ export function readingQuestionTypeLabel(
 }
 
 export function readingDifficultyLabel(
-  tier: NonNullable<ReadingMaterialView["question"]["difficulty_tier"]>,
+  tier: NonNullable<ReviewedReadingMaterialView["question"]["difficulty_tier"]>,
 ) {
   return {
     foundation: "基础层",

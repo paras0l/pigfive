@@ -52,7 +52,7 @@ async def observe_source_revision(
     connection: AsyncConnection,
     *,
     learner_id: str,
-    connection_id: str,
+    connection_id: str | None,
     stable_document_id: str,
     base_content_hash: str | None,
     content_hash: str,

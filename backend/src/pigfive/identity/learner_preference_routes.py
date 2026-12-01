@@ -9,7 +9,9 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.agent.contracts.teaching import DEFAULT_CORRECTION_TONE, CorrectionTone
 from pigfive.identity.learner_auth import LearnerIdentity
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
@@ -20,7 +22,7 @@ learner_preference_router = APIRouter(prefix="/v1/preferences", tags=["learner-p
 class LearnerPreferences(BaseModel):
     assistance_mode: Literal["ask_first", "proactive", "quiet"] = "ask_first"
     feedback_detail: Literal["concise", "balanced", "detailed"] = "balanced"
-    correction_tone: Literal["gentle", "direct"] = "gentle"
+    correction_tone: CorrectionTone = DEFAULT_CORRECTION_TONE
     show_decision_trace: bool = True
     temporary_tasks_enabled: bool = True
     reading_comfort: Literal["compact", "comfortable", "spacious"] = "comfortable"
@@ -37,21 +39,15 @@ class LearnerPreferencesView(BaseModel):
     updated_at: datetime | None
 
 
-@learner_preference_router.get("", response_model=LearnerPreferencesView)
-async def get_preferences(request: Request) -> LearnerPreferencesView:
-    identity: LearnerIdentity = request.state.learner_identity
-    async with get_engine().connect() as connection:
-        row = (
-            (
-                await connection.execute(
-                    sa.select(tables.learner_preferences).where(
-                        tables.learner_preferences.c.learner_id == identity.learner_id
-                    )
-                )
-            )
-            .mappings()
-            .one_or_none()
+async def load_learner_preferences(
+    connection: AsyncConnection, learner_id: str
+) -> LearnerPreferencesView:
+    result = await connection.execute(
+        sa.select(tables.learner_preferences).where(
+            tables.learner_preferences.c.learner_id == learner_id
         )
+    )
+    row = result.mappings().one_or_none()
     if row is None:
         return LearnerPreferencesView(
             preferences=LearnerPreferences(),
@@ -65,6 +61,13 @@ async def get_preferences(request: Request) -> LearnerPreferencesView:
         persisted=True,
         updated_at=row["updated_at"],
     )
+
+
+@learner_preference_router.get("", response_model=LearnerPreferencesView)
+async def get_preferences(request: Request) -> LearnerPreferencesView:
+    identity: LearnerIdentity = request.state.learner_identity
+    async with get_engine().connect() as connection:
+        return await load_learner_preferences(connection, identity.learner_id)
 
 
 @learner_preference_router.put("", response_model=LearnerPreferencesView)

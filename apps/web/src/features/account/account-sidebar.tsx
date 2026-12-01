@@ -7,6 +7,7 @@ import {
   Books,
   EnvelopeSimple,
   House,
+  Key,
   Notebook,
   SidebarSimple,
   SlidersHorizontal,
@@ -19,12 +20,14 @@ import {
 import { dismissModalFrom, openModalFrom } from "../../shared/ui/modal";
 import {
   AuthApiError,
+  authErrorMessage,
   upgradeGuestAccount,
   type LearnerIdentity,
 } from "./auth-api";
 import { AuthDialog } from "./auth-dialog";
 import { useEmailChallenge } from "./auth-email-challenge";
-import { authErrorMessage, EmailChallengeFields, EmailChallengeStatus } from "./auth-login-flows";
+import { EmailChallengeFields, EmailChallengeStatus } from "./auth-login-flows";
+import { PasswordSettingsDialog } from "./auth-password";
 import type { LearningSurface } from "../../shared/shell/learning-experience-shell";
 
 interface AccountSidebarProps {
@@ -217,6 +220,7 @@ function AccountIdentity({
   onLogout: () => Promise<void>;
 }) {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [passwordSettingsOpen, setPasswordSettingsOpen] = useState(false);
   const [guestLogoutOpen, setGuestLogoutOpen] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [logoutPending, startLogout] = useTransition();
@@ -224,6 +228,8 @@ function AccountIdentity({
   const logoutRef = useRef<HTMLButtonElement>(null);
   const upgradeRef = useRef<HTMLButtonElement>(null);
   const isGuest = identity.account_type === "guest";
+  const canSetPassword = identity.account_type === "registered"
+    && Boolean(identity.email) && identity.learner_id !== "learner_synthetic_local";
   const accountLabel =
     identity.account_type === "guest"
       ? "游客账号"
@@ -265,6 +271,19 @@ function AccountIdentity({
             <span>绑定邮箱</span>
           </button>
         ) : null}
+        {canSetPassword ? (
+          <button
+            type="button"
+            onClick={(event) => openModalFrom(event.currentTarget, () => setPasswordSettingsOpen(true))}
+            aria-label="设置登录密码"
+            aria-haspopup="dialog"
+            title="设置登录密码"
+            disabled={logoutPending}
+          >
+            <Key size={16} aria-hidden="true" />
+            <span>设置密码</span>
+          </button>
+        ) : null}
         <button
           ref={logoutRef}
           type="button"
@@ -286,6 +305,12 @@ function AccountIdentity({
           {logoutPending ? "正在退出登录。" : bindingStatus}
         </span>
       </div>
+      {passwordSettingsOpen ? (
+        <PasswordSettingsDialog
+          email={identity.email}
+          onClose={() => setPasswordSettingsOpen(false)}
+        />
+      ) : null}
       {guestLogoutOpen ? (
         <AuthDialog
           titleId="guest-logout-title"
@@ -438,8 +463,8 @@ function GuestUpgradeDialog({
             ref={inviteRef}
             value={inviteCode}
             onChange={(event) => setInviteCode(event.target.value.toUpperCase())}
-            placeholder="BINN-…"
-            required
+            placeholder="PIG-…"
+            required={codeRequested}
             maxLength={32}
             readOnly={isPending}
           />

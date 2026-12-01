@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 type IntensiveDetailKind = Literal["knowledge_cards", "grammar_points"]
 type IntensiveDetailMode = Literal["eager", "deferred"]
+type CorrectionTone = Literal["gentle", "encouraging", "guided", "direct"]
+DEFAULT_CORRECTION_TONE: CorrectionTone = "gentle"
 
 
 class TeachingAction(StrEnum):

@@ -1,16 +1,28 @@
 import hmac
-from datetime import timedelta
+from collections.abc import Callable, Coroutine
+from datetime import datetime, timedelta
+from typing import Any
 
 import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.identity.email_passwords import (
+    check_password_attempt,
+    hash_password,
+    lock_email_password,
+    password_bytes,
+    save_email_password,
+)
 from pigfive.identity.learner_auth import (
     SYNTHETIC_LEARNER_ID,
     EmailDeliveryError,
     LearnerIdentity,
     create_email_verification_token,
+    create_password_login_token,
     deliver_verification_code,
     email_verification_token_is_valid,
     generate_code_salt,
@@ -23,6 +35,7 @@ from pigfive.identity.learner_auth import (
     normalize_experience_code,
     normalize_experience_username,
     normalize_invite_code,
+    password_login_token_is_valid,
     resolve_request_identity,
     revoke_session,
     utc_now,
@@ -37,6 +50,29 @@ from pigfive.persistence.database import get_engine
 from pigfive.settings import get_settings
 
 auth_router = APIRouter(prefix="/v1/auth", tags=["learner-auth"])
+LEARNER_ID_PATTERN = r"^learner_[a-z0-9_]{8,120}$"
+
+
+class PasswordRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def without_secret_input(request: Request) -> Response:
+            try:
+                return await handle(request)
+            except RequestValidationError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=[
+                        {key: error[key] for key in ("loc", "msg", "type")}
+                        for error in exc.errors()
+                    ],
+                ) from None
+
+        return without_secret_input
+
+
+password_router = APIRouter(route_class=PasswordRoute)
 
 
 def generate_verification_code() -> str:
@@ -62,7 +98,21 @@ class VerifiedEmailRequest(EmailRequest):
 
 
 class LoginRequest(VerifiedEmailRequest):
-    learner_id: str = Field(pattern=r"^learner_[a-z0-9_]{8,120}$")
+    learner_id: str = Field(pattern=LEARNER_ID_PATTERN)
+
+
+class PasswordLoginRequest(EmailRequest):
+    password: SecretStr
+
+
+class PasswordAccountLoginRequest(EmailRequest):
+    login_token: str = Field(min_length=20, max_length=2048)
+    learner_id: str = Field(pattern=LEARNER_ID_PATTERN)
+
+
+class PasswordUpdateRequest(PasswordLoginRequest):
+    current_password: SecretStr | None = None
+    verification_token: str | None = Field(default=None, min_length=20, max_length=2048)
 
 
 class RegisterRequest(VerifiedEmailRequest):
@@ -113,6 +163,11 @@ class LearnerAccountView(BaseModel):
     nickname: str
 
 
+class PasswordAccountSelection(BaseModel):
+    accounts: list[LearnerAccountView]
+    login_token: str
+
+
 class LearnerIdentityView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,12 +179,8 @@ class LearnerIdentityView(BaseModel):
     invited_count: int = 0
 
 
-def _require_verified_email(body: VerifiedEmailRequest) -> None:
-    if not email_verification_token_is_valid(
-        email=body.email,
-        token=body.verification_token,
-        now=utc_now(),
-    ):
+def _require_verified_email(email: str, token: str) -> None:
+    if not email_verification_token_is_valid(email=email, token=token, now=utc_now()):
         raise HTTPException(status_code=401, detail="email_verification_required")
 
 
@@ -187,10 +238,11 @@ async def _resolve_registration_inviter(
 @auth_router.post("/email-verifications", status_code=status.HTTP_202_ACCEPTED)
 async def request_email_verification(body: EmailRequest) -> dict[str, object]:
     settings = get_settings()
-    now = utc_now()
     code = generate_verification_code()
     salt = generate_code_salt()
     async with get_engine().begin() as connection:
+        await _lock_email_verification(connection, body.email)
+        now = utc_now()
         latest = (
             (
                 await connection.execute(
@@ -212,6 +264,11 @@ async def request_email_verification(body: EmailRequest) -> dict[str, object]:
                     detail="verification_resend_too_soon",
                     headers={"Retry-After": str(retry_after)},
                 )
+        try:
+            await deliver_verification_code(email=body.email, code=code)
+        except EmailDeliveryError as exc:
+            raise HTTPException(status_code=503, detail="verification_email_unavailable") from exc
+        sent_at = utc_now()
         await connection.execute(
             tables.email_verification_challenges.insert().values(
                 challenge_id=new_id("email_challenge"),
@@ -219,45 +276,51 @@ async def request_email_verification(body: EmailRequest) -> dict[str, object]:
                 code_hash=hash_verification_code(email=body.email, code=code, salt=salt),
                 code_salt=salt,
                 attempt_count=0,
-                sent_at=now,
-                expires_at=now + timedelta(seconds=settings.email_verification_code_ttl_seconds),
+                sent_at=sent_at,
+                expires_at=sent_at
+                + timedelta(seconds=settings.email_verification_code_ttl_seconds),
                 verified_at=None,
             )
         )
-        try:
-            await deliver_verification_code(email=body.email, code=code)
-        except EmailDeliveryError as exc:
-            raise HTTPException(status_code=503, detail="verification_email_unavailable") from exc
     return {
         "email": body.email,
         "expires_in_seconds": settings.email_verification_code_ttl_seconds,
         "resend_after_seconds": settings.email_verification_resend_seconds,
+        "delivery_mode": settings.email_delivery_mode,
     }
+
+
+async def _lock_email_verification(connection: AsyncConnection, email: str) -> None:
+    await connection.execute(
+        sa.text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"email-verification:{email}"},
+    )
 
 
 @auth_router.post("/email-verifications/confirm")
 async def confirm_email_verification(body: ConfirmEmailRequest) -> dict[str, object]:
     settings = get_settings()
-    now = utc_now()
     invalid = False
     async with get_engine().begin() as connection:
+        await _lock_email_verification(connection, body.email)
+        now = utc_now()
         challenge = (
             (
                 await connection.execute(
                     sa.select(tables.email_verification_challenges)
-                    .where(
-                        tables.email_verification_challenges.c.email == body.email,
-                        tables.email_verification_challenges.c.verified_at.is_(None),
-                    )
+                    .where(tables.email_verification_challenges.c.email == body.email)
                     .order_by(tables.email_verification_challenges.c.sent_at.desc())
                     .limit(1)
-                    .with_for_update()
                 )
             )
             .mappings()
             .one_or_none()
         )
-        if challenge is None or challenge["expires_at"] < now:
+        if (
+            challenge is None
+            or challenge["verified_at"] is not None
+            or challenge["expires_at"] <= now
+        ):
             invalid = True
         elif challenge["attempt_count"] >= settings.email_verification_max_attempts:
             raise HTTPException(status_code=429, detail="verification_attempts_exhausted")
@@ -290,77 +353,168 @@ async def confirm_email_verification(body: ConfirmEmailRequest) -> dict[str, obj
 
 @auth_router.post("/lookup")
 async def lookup_accounts(body: VerifiedEmailRequest) -> dict[str, object]:
-    _require_verified_email(body)
+    _require_verified_email(body.email, body.verification_token)
     async with get_engine().connect() as connection:
-        rows = (
-            (
-                await connection.execute(
-                    sa.select(tables.learners.c.learner_id, tables.learners.c.nickname)
-                    .where(
-                        tables.learners.c.email == body.email,
-                        tables.learners.c.account_type == "registered",
-                    )
-                    .order_by(tables.learners.c.created_at, tables.learners.c.learner_id)
-                )
-            )
-            .mappings()
-            .all()
+        accounts = await _registered_accounts(connection, body.email)
+    return {"email": body.email, "accounts": [account.model_dump() for account in accounts]}
+
+
+async def _registered_accounts(connection: AsyncConnection, email: str) -> list[LearnerAccountView]:
+    result = await connection.execute(
+        sa.select(tables.learners.c.learner_id, tables.learners.c.nickname)
+        .where(
+            tables.learners.c.email == email,
+            tables.learners.c.account_type == "registered",
         )
-    return {
-        "email": body.email,
-        "accounts": [LearnerAccountView(**row).model_dump() for row in rows],
-    }
+        .order_by(tables.learners.c.created_at, tables.learners.c.learner_id)
+    )
+    return [LearnerAccountView(**row) for row in result.mappings()]
 
 
 @auth_router.post("/login", response_model=LearnerIdentityView)
 async def login(body: LoginRequest, response: Response) -> LearnerIdentity:
-    _require_verified_email(body)
-    now = utc_now()
+    _require_verified_email(body.email, body.verification_token)
     async with get_engine().begin() as connection:
-        row = (
-            (
-                await connection.execute(
-                    sa.select(tables.learners).where(
-                        tables.learners.c.learner_id == body.learner_id,
-                        tables.learners.c.email == body.email,
-                        tables.learners.c.account_type == "registered",
-                    )
-                )
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if row is None:
-            raise HTTPException(status_code=404, detail="learner_not_found_for_email")
-        invited_count = int(
-            await connection.scalar(
-                sa.select(sa.func.count())
-                .select_from(tables.learners)
-                .where(
-                    tables.learners.c.invited_by_learner_id == row["learner_id"],
-                    tables.learners.c.account_type == "registered",
-                )
-            )
-            or 0
-        )
-        token = await issue_session(connection, row["learner_id"], now)
-        await enqueue_login_organization(
-            connection, learner_id=str(row["learner_id"]), session_token=token
+        identity, token = await _open_registered_session(
+            connection, email=body.email, learner_id=body.learner_id, now=utc_now()
         )
     _set_session_cookie(response, token)
-    return LearnerIdentity(
-        learner_id=row["learner_id"],
+    return identity
+
+
+async def _open_registered_session(
+    connection: AsyncConnection, *, email: str, learner_id: str, now: datetime
+) -> tuple[LearnerIdentity, str]:
+    result = await connection.execute(
+        sa.select(tables.learners).where(
+            tables.learners.c.learner_id == learner_id,
+            tables.learners.c.email == email,
+            tables.learners.c.account_type == "registered",
+        )
+    )
+    row = result.mappings().one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="learner_not_found_for_email")
+    invited_count = int(
+        await connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(tables.learners)
+            .where(
+                tables.learners.c.invited_by_learner_id == learner_id,
+                tables.learners.c.account_type == "registered",
+            )
+        )
+        or 0
+    )
+    token = await issue_session(connection, learner_id, now)
+    await enqueue_login_organization(connection, learner_id=learner_id, session_token=token)
+    identity = LearnerIdentity(
+        learner_id=learner_id,
         nickname=row["nickname"],
-        email=row["email"],
+        email=email,
         invite_code=row["invite_code"],
         account_type=row["account_type"],
         invited_count=invited_count,
     )
+    return identity, token
+
+
+@password_router.put("/password", status_code=204)
+async def update_password(body: PasswordUpdateRequest, request: Request) -> None:
+    email_verified = body.verification_token is not None
+    if body.verification_token is not None:
+        _require_verified_email(body.email, body.verification_token)
+    else:
+        identity = await resolve_request_identity(request)
+        if (
+            identity is None
+            or identity.account_type != "registered"
+            or identity.learner_id == SYNTHETIC_LEARNER_ID
+            or identity.email != body.email
+        ):
+            raise HTTPException(status_code=401, detail="authentication_required")
+
+    password = password_bytes(body.password.get_secret_value())
+    if password is None:
+        raise HTTPException(status_code=422, detail="invalid_password_length")
+    new_hash = await hash_password(password)
+    authorized = True
+    async with get_engine().begin() as connection:
+        credential = await lock_email_password(connection, body.email)
+        if email_verified and not await _registered_accounts(connection, body.email):
+            raise HTTPException(status_code=404, detail="learner_not_found_for_email")
+        if not email_verified and credential is not None:
+            if body.current_password is None:
+                raise HTTPException(status_code=409, detail="current_password_required")
+            current = password_bytes(body.current_password.get_secret_value())
+            authorized = current is not None and await check_password_attempt(
+                connection, credential=credential, password=current, now=utc_now()
+            )
+        if authorized:
+            await save_email_password(connection, email=body.email, password_hash=new_hash)
+    if not authorized:
+        raise HTTPException(status_code=401, detail="current_password_invalid")
+
+
+@password_router.post(
+    "/password-login", response_model=LearnerIdentityView | PasswordAccountSelection
+)
+async def password_login(
+    body: PasswordLoginRequest, response: Response
+) -> LearnerIdentity | PasswordAccountSelection:
+    password = password_bytes(body.password.get_secret_value())
+    session: tuple[LearnerIdentity, str] | None = None
+    if password is not None:
+        async with get_engine().begin() as connection:
+            credential = await lock_email_password(connection, body.email)
+            now = utc_now()
+            matched = await check_password_attempt(
+                connection, credential=credential, password=password, now=now
+            )
+            if matched and credential is not None:
+                accounts = await _registered_accounts(connection, body.email)
+                if len(accounts) > 1:
+                    return PasswordAccountSelection(
+                        accounts=accounts,
+                        login_token=create_password_login_token(
+                            email=body.email, password_hash=credential["password_hash"], now=now
+                        ),
+                    )
+                if accounts:
+                    session = await _open_registered_session(
+                        connection, email=body.email, learner_id=accounts[0].learner_id, now=now
+                    )
+    if session is None:
+        raise HTTPException(status_code=401, detail="invalid_email_or_password")
+    identity, token = session
+    _set_session_cookie(response, token)
+    return identity
+
+
+@password_router.post("/password-login/complete", response_model=LearnerIdentityView)
+async def complete_password_login(
+    body: PasswordAccountLoginRequest, response: Response
+) -> LearnerIdentity:
+    async with get_engine().begin() as connection:
+        credential = await lock_email_password(connection, body.email)
+        now = utc_now()
+        if credential is None or not password_login_token_is_valid(
+            email=body.email,
+            token=body.login_token,
+            password_hash=credential["password_hash"],
+            now=now,
+        ):
+            raise HTTPException(status_code=401, detail="password_login_expired")
+        identity, token = await _open_registered_session(
+            connection, email=body.email, learner_id=body.learner_id, now=now
+        )
+    _set_session_cookie(response, token)
+    return identity
 
 
 @auth_router.post("/register", response_model=LearnerIdentityView, status_code=201)
 async def register(body: RegisterRequest, response: Response) -> LearnerIdentity:
-    _require_verified_email(body)
+    _require_verified_email(body.email, body.verification_token)
     now = utc_now()
     async with get_engine().begin() as connection:
         inviter = await _resolve_registration_inviter(connection, body.invite_code)
@@ -402,7 +556,7 @@ async def guest_login(response: Response) -> LearnerIdentity:
                 learner_id=learner_id,
                 nickname=nickname,
                 email=f"guest+{learner_id}@pigfive.invalid",
-                invite_code=generate_invite_code().replace("BINN-", "GST-", 1),
+                invite_code=generate_invite_code(prefix="GST"),
                 invited_by_learner_id=None,
                 account_type="guest",
                 created_at=now,
@@ -426,7 +580,7 @@ async def upgrade_guest(
     body: GuestUpgradeRequest,
     request: Request,
 ) -> LearnerIdentity:
-    _require_verified_email(body)
+    _require_verified_email(body.email, body.verification_token)
     identity = await resolve_request_identity(request)
     if identity is None:
         raise HTTPException(status_code=401, detail="authentication_required")
@@ -515,7 +669,7 @@ async def experience_login(body: ExperienceLoginRequest, response: Response) -> 
                     learner_id=learner_id,
                     nickname=username,
                     email=f"experience+{learner_id}@pigfive.invalid",
-                    invite_code=generate_invite_code().replace("BINN-", "EXP-", 1),
+                    invite_code=generate_invite_code(prefix="EXP"),
                     invited_by_learner_id=None,
                     account_type="experience",
                     created_at=now,
@@ -600,3 +754,6 @@ async def logout(request: Request, response: Response) -> None:
         async with get_engine().begin() as connection:
             await revoke_session(connection, token, utc_now())
     response.delete_cookie(settings.session_cookie_name, path="/")
+
+
+auth_router.include_router(password_router)

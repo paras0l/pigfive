@@ -1,15 +1,13 @@
 "use client";
 
-import { ControlHint, HintButton } from "../../shared/ui/control-hint";
+import { ControlHint } from "../../shared/ui/control-hint";
 import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
 
 import {
   useDeferredValue,
-  useEffect,
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
 import {
   ArrowsClockwise,
@@ -28,13 +26,16 @@ import {
   X,
 } from "@phosphor-icons/react";
 
+import obsidianPlugin from "../../../../../integrations/obsidian/manifest.json";
 import type {
   EvidenceStatus,
   LearningAsset,
   LearningAssetInput,
   LearningAssetKind,
   LearningAssetsState,
+  VocabularyImportResult,
 } from "./learning-assets-storage";
+import { VOCABULARY_IMPORT_SOURCE } from "./learning-assets-storage";
 import {
   type AssetDenoiseComparison,
   createObsidianPluginConnection,
@@ -44,9 +45,9 @@ import {
   type ObsidianPluginConnection,
   type ObsidianPluginSyncStatus,
 } from "../../shared/api/api";
-import { Select } from "../../shared/ui/select";
 import { copyTextToClipboard } from "../../shared/ui/clipboard";
 import { ListPagination } from "../../shared/ui/list-pagination";
+import { LearningAssetCreateDialog } from "./learning-asset-create-dialog";
 import type { useLearningAssetDraft } from "./use-material-drafts";
 import type { useAssetStarActions } from "./use-asset-star-actions";
 import "./learning-assets.css";
@@ -114,6 +115,7 @@ interface LearningAssetsPanelProps {
   state: LearningAssetsState;
   assetDraft: ReturnType<typeof useLearningAssetDraft>;
   onAdd: (input: LearningAssetInput) => Promise<LearningAsset>;
+  onImportVocabulary: (words: string[]) => Promise<VocabularyImportResult>;
   starActions: ReturnType<typeof useAssetStarActions>;
   onOpen: (asset: LearningAsset) => void;
   vaultStatus: KnowledgeVaultStatus | null;
@@ -279,13 +281,13 @@ function ObsidianSetupDialog({
           <span aria-hidden="true">1</span>
           <div>
             <strong>安装并连接同步插件（可选）</strong>
-            <p>适用于 Obsidian 桌面版 1.6.0 及以上。</p>
+            <p>适用于 Obsidian 桌面版 {obsidianPlugin.minAppVersion} 及以上。</p>
             <a
               className="primary-button strong-action vault-plugin-download"
-              href="/downloads/pigfive-learning-sync.zip"
+              href={`/downloads/${obsidianPlugin.id}-v${obsidianPlugin.version}.zip`}
               download
             >
-              <DownloadSimple size={16} aria-hidden="true" /> 下载 Obsidian 插件（ZIP）
+              <DownloadSimple size={16} aria-hidden="true" /> 下载 Obsidian 插件 v{obsidianPlugin.version}（ZIP）
             </a>
             <ol className="vault-plugin-install-steps">
               <li>在目标 Vault 的「设置 → 第三方插件」中，按提示关闭受限模式。</li>
@@ -373,6 +375,7 @@ export function LearningAssetsPanel({
   state,
   assetDraft,
   onAdd,
+  onImportVocabulary,
   starActions,
   onOpen,
   vaultStatus,
@@ -393,17 +396,10 @@ export function LearningAssetsPanel({
   const [starredOnly, setStarredOnly] = useState(false);
   const {
     disclosure: [showAddForm, setShowAddForm],
-    tags: [tagInput, setTagInput],
-    pending: [isAdding, setIsAdding],
-    error: [addError, setAddError],
-    createdTitle: [createdAssetTitle, setCreatedAssetTitle],
-    fields: [draft, setDraft],
-    submittingRef,
+    pending: [isAdding],
+    notice: [createdNotice, setCreatedNotice],
   } = assetDraft;
   const [hasRetriedList, setHasRetriedList] = useState(false);
-  const addTriggerRef = useRef<HTMLButtonElement>(null);
-  const addTitleRef = useRef<HTMLInputElement>(null);
-  const focusAddTitle = useRef(false);
   const libraryTitleRef = useRef<HTMLHeadingElement>(null);
   const [showVaultSetup, setShowVaultSetup] = useState(openVaultSetupInitially);
   const vaultSetupTriggerRef = useRef<HTMLButtonElement>(null);
@@ -417,13 +413,6 @@ export function LearningAssetsPanel({
   const hasFilters = group !== "all" || kind !== "all" || Boolean(query.trim()) || starredOnly;
   const showInitialAssetsState = state.items.length === 0 && (assetsPending || assetsLoadFailed);
   const showSyncReadIssue = syncLoadFailed && !pluginSyncStatus;
-
-  useEffect(() => {
-    if (showAddForm && focusAddTitle.current) {
-      focusAddTitle.current = false;
-      addTitleRef.current?.focus();
-    }
-  }, [showAddForm]);
 
   const filteredItems = useMemo(
     () =>
@@ -470,38 +459,15 @@ export function LearningAssetsPanel({
   };
 
   const openAddForm = () => {
-    if (!showAddForm) focusAddTitle.current = true;
     setShowAddForm(true);
-    setCreatedAssetTitle("");
-    if (showAddForm) addTitleRef.current?.focus();
+    setCreatedNotice("");
   };
 
-  const addAsset = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submittingRef.current || assetsPending) return;
-    const title = draft.title.trim();
-    const tags = tagInput.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean);
-    if (!title || tags.length > 12) {
-      setAddError(!title ? "请输入资产标题。" : "最多可添加 12 个标签，请删除多余的标签。");
-      return;
-    }
-    submittingRef.current = true;
-    setIsAdding(true);
-    setAddError("");
-    try {
-      const asset = await onAdd({ ...draft, title, tags });
-      setDraft((current) => ({ ...current, title: "", sourceTitle: "" }));
-      setTagInput("");
-      clearFilters();
-      setShowAddForm(false);
-      setCreatedAssetTitle(asset.title);
-      libraryTitleRef.current?.focus();
-    } catch (reason) {
-      setAddError(reason instanceof LearnerApiError ? reason.message : "暂时无法创建索引。已保留你填写的内容，可以重试。");
-    } finally {
-      submittingRef.current = false;
-      setIsAdding(false);
-    }
+  const assetCreated = (notice: string) => {
+    clearFilters();
+    setShowAddForm(false);
+    setCreatedNotice(notice);
+    requestAnimationFrame(() => libraryTitleRef.current?.focus());
   };
 
   const saveObsidianVaultName = (value: string) => {
@@ -543,12 +509,10 @@ export function LearningAssetsPanel({
         </div>
         <div className="assets-heading-actions">
           <button
-            ref={addTriggerRef}
             type="button"
             className="primary-button strong-action"
-            aria-expanded={showAddForm}
-            aria-controls={showAddForm ? "asset-add-form" : undefined}
-            onClick={openAddForm}
+            aria-haspopup="dialog"
+            onClick={(event) => openModalFrom(event.currentTarget, openAddForm)}
           >
             <Plus size={16} weight="bold" /> 新增资产
           </button>
@@ -772,100 +736,7 @@ export function LearningAssetsPanel({
               <Star size={16} weight={starredOnly ? "fill" : "regular"} /> 只看重点
             </button>
           </div>
-          <p className="asset-created-notice" role="status">{createdAssetTitle ? `已创建「${createdAssetTitle}」。` : ""}</p>
-
-          {showAddForm ? (
-            <form
-              id="asset-add-form"
-              className="asset-add-form"
-              data-ui-anchor="composer"
-              aria-labelledby="asset-add-title"
-              aria-busy={isAdding}
-              onSubmit={(event) => void addAsset(event)}
-            >
-              <header>
-                <div>
-                  <h3 id="asset-add-title">新增学习资产</h3>
-                </div>
-                <button
-                  type="button"
-                  aria-label="关闭新增资产"
-                  disabled={isAdding}
-                  onClick={() => {
-                    setShowAddForm(false);
-                    addTriggerRef.current?.focus();
-                  }}
-                >
-                  <X size={17} />
-                </button>
-              </header>
-              <fieldset className="asset-form-grid" disabled={isAdding}>
-                <div className="asset-form-field">
-                  <span>分类</span>
-                  <Select
-                    aria-label="资产分类"
-                    value={draft.kind}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        kind: event.target.value as LearningAssetKind,
-                      }))
-                    }
-                  >
-                    {KINDS.map((value) => (
-                      <option value={value} key={value}>
-                        {KIND_META[value].label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <label className="pigfive-floating-field">
-                  <span className="floating-label">标题</span>
-                  <input
-                    ref={addTitleRef}
-                    required
-                    maxLength={240}
-                    value={draft.title}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        title: event.target.value,
-                      }))
-                    }
-                    placeholder="例如：转折后优先找作者判断"
-                  />
-                </label>
-                <label className="pigfive-floating-field">
-                  <span className="floating-label">索引标签</span>
-                  <input
-                    value={tagInput}
-                    onChange={(event) => setTagInput(event.target.value)}
-                    placeholder="可选，用逗号分隔"
-                  />
-                </label>
-                <label className="pigfive-floating-field">
-                  <span className="floating-label">来源</span>
-                  <input
-                    value={draft.sourceTitle ?? ""}
-                    maxLength={240}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        sourceTitle: event.target.value,
-                      }))
-                    }
-                    placeholder="可选：文章或训练名称"
-                  />
-                </label>
-              </fieldset>
-              {addError ? <p className="asset-add-error" role="alert">{addError}</p> : null}
-              <footer>
-                <HintButton hint="创建后可以在 Obsidian 中补充笔记正文。" type="submit" className="primary-button" disabled={isAdding || assetsPending}>
-                  {isAdding ? "正在创建…" : assetsPending ? "等待列表读取…" : "创建索引"}
-                </HintButton>
-              </footer>
-            </form>
-          ) : null}
+          <p className="asset-created-notice" role="status">{createdNotice}</p>
 
           {assetsLoadFailed || hasRetriedList ? (
             <div className="asset-read-notice">
@@ -911,7 +782,9 @@ export function LearningAssetsPanel({
                   <div className="asset-mastery">
                     <span>证据状态：{STATUS_COPY[item.evidenceStatus]}</span>
                     <small>
-                      {item.sourceTitle ? `来自《${item.sourceTitle}》 · ` : ""}
+                      {item.sourceType === VOCABULARY_IMPORT_SOURCE
+                        ? "批量导入 · "
+                        : item.sourceTitle ? `来自《${item.sourceTitle}》 · ` : ""}
                       证据 {item.evidenceCount} 条 · 最近验证{" "}
                       {dateLabel(item.lastVerifiedAt, "暂无")}
                     </small>
@@ -967,7 +840,7 @@ export function LearningAssetsPanel({
                   libraryTitleRef.current?.focus();
                 }}>清除筛选</button>
               ) : (
-                <button type="button" className="quiet-button" onClick={openAddForm}>创建第一条索引</button>
+                <button type="button" className="quiet-button" aria-haspopup="dialog" onClick={(event) => openModalFrom(event.currentTarget, openAddForm)}>创建第一条索引</button>
               )}
             </div>
           )}
@@ -982,6 +855,17 @@ export function LearningAssetsPanel({
           />
         </section>
       </div>
+      {showAddForm ? (
+        <LearningAssetCreateDialog
+          assetDraft={assetDraft}
+          kindMeta={KIND_META}
+          assetsPending={assetsPending}
+          onAdd={onAdd}
+          onImportVocabulary={onImportVocabulary}
+          onCreated={assetCreated}
+          onDismiss={() => setShowAddForm(false)}
+        />
+      ) : null}
       {showVaultSetup ? (
         <ObsidianSetupDialog
           status={vaultStatus}

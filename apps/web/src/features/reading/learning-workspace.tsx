@@ -33,6 +33,7 @@ export function LearningWorkspace({ onSaveReflection, ...props }: LearningWorksp
   return (
     <ActiveTaskWorkspace
       {...props}
+      onSaveLearningAsset={onSaveReflection}
       workspace={{
         ...workspace,
         task: workspace.task,
@@ -53,6 +54,14 @@ function CompletedStageRest({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const task = workspace.task;
   const endedEarly = task?.state === "ended_early";
+  const importedExercises = workspace.material?.content_type === "imported_reading"
+    ? workspace.material.exercises
+    : undefined;
+  const submittedChoices = (importedExercises ?? []).flatMap((exercise) => {
+    const answer = task?.imported_answers?.[exercise.number];
+    const option = exercise.options.find(({ option_id }) => option_id === answer);
+    return option ? [{ number: exercise.number, ...option }] : [];
+  });
   useLayoutEffect(() => {
     const heading = headingRef.current;
     heading?.scrollIntoView?.({ block: "nearest" });
@@ -118,19 +127,38 @@ function CompletedStageRest({
           <section>
             <h2>本步记录</h2>
             <dl className="stage-rest-record">
-              <div>
-                <dt>答案版本</dt>
-                <dd>{task?.attempts.length ?? 0} 个</dd>
-              </div>
+              {importedExercises === undefined ? (
+                <div>
+                  <dt>答案版本</dt>
+                  <dd>{task?.attempts.length ?? 0} 个</dd>
+                </div>
+              ) : importedExercises.length > 0 && (
+                <div>
+                  <dt>已作答</dt>
+                  <dd>{submittedChoices.length} / {importedExercises.length} 道</dd>
+                </div>
+              )}
               <div>
                 <dt>标注</dt>
                 <dd>{task?.annotation_count ?? 0} 条</dd>
               </div>
-              <div>
-                <dt>提示</dt>
-                <dd>{(task?.highest_hint_level ?? 0) > 0 ? "已使用" : "未使用"}</dd>
-              </div>
+              {importedExercises === undefined && (
+                <div>
+                  <dt>提示</dt>
+                  <dd>{(task?.highest_hint_level ?? 0) > 0 ? "已使用" : "未使用"}</dd>
+                </div>
+              )}
             </dl>
+            {submittedChoices.length > 0 && (
+              <details className="stage-rest-exercise-review">
+                <summary>查看本次作答</summary>
+                <ul>
+                  {submittedChoices.map(({ number, option_id, text }) => (
+                    <li key={number}>第 {number} 题 · {option_id}. {text}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </section>
           <section>
             <h2>下一步</h2>

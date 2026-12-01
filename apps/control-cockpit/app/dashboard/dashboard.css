@@ -82,6 +82,11 @@
 .control-panel-heading a:hover, .control-table th a:hover { text-decoration: underline; }
 .control-panel-description { margin: -.5rem 1.2rem .95rem; color: var(--control-muted); font-size: .79rem; }
 .control-panel-note, .control-kpi-note { color: var(--control-muted); font-size: .79rem; }
+.control-mcp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .9rem 1.2rem; margin: 0; padding: 1rem 1.2rem; border-block: 1px solid var(--control-line); font-size: .85rem; }
+.control-mcp-facts dt { color: var(--control-muted); font-size: .8rem; font-weight: 590; }
+.control-mcp-facts dd { margin: .35rem 0 0; }
+.control-mcp-facts .control-confirm { margin-block-start: .45rem; }
+.control-panel-heading h3 { margin: 0; font-size: .94rem; }
 .control-empty, .control-loading { margin: 0; padding: 1.5rem 1.2rem; color: var(--control-muted); font-size: .86rem; }
 .control-empty { border-block-start: 1px solid var(--control-line); }
 .control-error-panel { padding: 1.2rem; border-color: #e3b5b7; }
@@ -153,6 +158,9 @@
 .control-inline-form > div { min-inline-size: min(100%, 11rem); }
 .control-inline-form label { display: block; margin-block-end: .27rem; font-size: .82rem; font-weight: 590; }
 .control-inline-form input:not([type="hidden"]), .control-inline-form select { inline-size: 100%; min-block-size: 2.18rem; padding: .35rem .6rem; border: 1px solid #9aabbd; border-radius: .36rem; color: var(--control-ink); background: white; font: inherit; }
+.control-model-form { padding: 0 1.15rem 1rem; }
+.control-model-form .control-cell-note { margin-block: .45rem 0; overflow-wrap: anywhere; }
+.control-model-test { padding: .7rem 1.15rem; border-block-start: 1px solid var(--control-line); }
 .control-user-filters { gap: .7rem; padding: .15rem 1.15rem 1.1rem; }
 .control-user-filters > div { min-inline-size: 8.3rem; }
 .control-user-filters .control-user-keyword { flex: 1 1 15rem; max-inline-size: 26rem; }

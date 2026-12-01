@@ -19,9 +19,11 @@ interface RouteContext {
 
 function upstreamTimeout(path: string[], isAgentTask: boolean): number {
   if (isAgentTask) return AGENT_TIMEOUT_MS;
+  if (path.length === 3 && path.join("/") === "v1/auth/email-verifications") return 45_000;
   if (path.length === 4 && path[0] === "v1" && path[1] === "obsidian-sync" && path[3] === "wiki") {
     return 65_000;
   }
+  if (path.join("/") === "v1/assets/vocabulary/extract") return 65_000;
   return 20_000;
 }
 
@@ -79,6 +81,9 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Res
     if (agentTask) responseHeaders.set("Vary", "Accept");
     const setCookie = response.headers.get("set-cookie");
     if (setCookie) responseHeaders.set("Set-Cookie", setCookie);
+    const retryAfter = response.headers.get("retry-after");
+    if (retryAfter) responseHeaders.set("Retry-After", retryAfter);
+    if (path[0] === "v1" && path[1] === "auth") responseHeaders.set("Cache-Control", "no-store");
     return new Response(response.body, {
       status: response.status,
       headers: responseHeaders,

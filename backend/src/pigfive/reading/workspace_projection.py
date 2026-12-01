@@ -25,6 +25,8 @@ from pigfive.reading.repository import VerticalSliceRepository
 from pigfive.reading.route_support import learner_task_view
 from pigfive.reading.run import VerticalSliceRun
 from pigfive.reading.schemas import (
+    ImportedExercise,
+    LearnerImportedReadingView,
     LearnerParagraphView,
     LearnerQuestionOptionView,
     LearnerReadingMaterialView,
@@ -114,7 +116,7 @@ async def _material_view(
     connection: AsyncConnection,
     task: LearningTask,
     content_catalog: LocalContentCatalog,
-) -> LearnerReadingMaterialView:
+) -> LearnerReadingMaterialView | LearnerImportedReadingView:
     personalized_row = await material_row_for_task(connection, task)
     item = (
         personalized_learner_item(personalized_row)
@@ -122,6 +124,30 @@ async def _material_view(
         else content_catalog.learner_item(task.current_material.content_version_id)
     )
     paragraphs = item.get("paragraphs")
+    annotations = item.get("allowed_annotations")
+    if not isinstance(paragraphs, list) or not isinstance(annotations, list):
+        raise DomainError(
+            PublicErrorCode.CONTENT_NOT_ELIGIBLE,
+            "learner_reading_projection_missing",
+        )
+    allowed_annotations = [str(value) for value in annotations]
+    material_feedback = await connection.scalar(
+        select(tables.material_feedback_events.c.sentiment).where(
+            tables.material_feedback_events.c.task_id == task.task_id
+        )
+    )
+    if item["content_type"] == "imported_reading":
+        return LearnerImportedReadingView(
+            content_type="imported_reading",
+            content_version_id=task.current_material.content_version_id,
+            title=str(item.get("title", "")),
+            paragraphs=[LearnerParagraphView.model_validate(paragraph) for paragraph in paragraphs],
+            allowed_annotations=allowed_annotations,
+            exercises=[
+                ImportedExercise.model_validate(exercise) for exercise in item["question_bank"]
+            ],
+            material_feedback=material_feedback,
+        )
     question = (
         personalized_reading_question(personalized_row)
         if personalized_row is not None
@@ -132,13 +158,7 @@ async def _material_view(
         )
     )
     options = question.get("options") if isinstance(question, dict) else None
-    annotations = item.get("allowed_annotations")
-    if (
-        not isinstance(paragraphs, list)
-        or not isinstance(question, dict)
-        or not isinstance(options, list)
-        or not isinstance(annotations, list)
-    ):
+    if not isinstance(question, dict) or not isinstance(options, list):
         raise DomainError(
             PublicErrorCode.CONTENT_NOT_ELIGIBLE,
             "learner_reading_projection_missing",
@@ -157,11 +177,6 @@ async def _material_view(
         task.current_material.content_version_id,
         challenge.challenge_id,
     )
-    material_feedback = await connection.scalar(
-        select(tables.material_feedback_events.c.sentiment).where(
-            tables.material_feedback_events.c.task_id == task.task_id
-        )
-    )
     return LearnerReadingMaterialView(
         content_type="matched_reading",
         content_version_id=task.current_material.content_version_id,
@@ -174,7 +189,7 @@ async def _material_view(
                 challenge_state,
             )
         ],
-        allowed_annotations=[str(value) for value in annotations],
+        allowed_annotations=allowed_annotations,
         question=LearnerReadingQuestionView(
             question_id=str(question.get("question_id", "")),
             question_type=str(question.get("question_type", "main_idea")),
@@ -193,5 +208,5 @@ async def _material_view(
             len(item["question_bank"]) if isinstance(item.get("question_bank"), list) else 1
         ),
         grammar_challenge=grammar_challenge_view(challenge, challenge_state),
-        material_feedback=str(material_feedback) if material_feedback is not None else None,
+        material_feedback=material_feedback,
     )

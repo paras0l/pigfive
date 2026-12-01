@@ -1,23 +1,31 @@
 import { updateToolPolicy } from "../actions";
 import { Badge, CodeList, ConfirmAction, DataTable, Empty, LangfuseLink, Subnav } from "./components";
-import { formatCount, href } from "./format";
+import { formatCount, href, modelProviderLabel } from "./format";
+import { ModelSettings } from "./model-settings";
 import type { AgentCatalog, AgentPrompt, AgentSection, AgentSkill, AgentTool } from "./types";
 
-const sections: AgentSection[] = ["tools", "prompts", "skills"];
-const sectionLabels = { tools: "Tools", prompts: "Prompts", skills: "Skills" } as const;
+const sections: AgentSection[] = ["models", "tools", "prompts", "skills"];
+const sectionLabels = { models: "语言模型", tools: "Tools", prompts: "Prompts", skills: "Skills" } as const;
 const assessmentModes = new Map([
   ["explicit_state_machine", "显式状态机"],
   ["shadow", "影子观测"],
   ["primary_write", "LangGraph 主写入"],
 ]);
 
-export function AgentView({ catalog, section, notice }: {
+export function AgentView({ catalog, section, notice, reason, elapsed }: {
   catalog: AgentCatalog;
   section: AgentSection;
   notice?: string;
+  reason?: string;
+  elapsed?: string;
 }) {
   const config = [
-    { label: "模型适配器", value: <code>{catalog.model_adapter}</code> },
+    {
+      label: "当前模型",
+      value: <>{modelProviderLabel(catalog.model_adapter)}{catalog.language_model.active_model ? (
+        <code className="control-cell-note">{catalog.language_model.active_model}</code>
+      ) : null}</>,
+    },
     { label: "远程模型调用", value: <Badge status={catalog.remote_model_calls ? "enabled" : "disabled"} /> },
     { label: "水平评估模式", value: assessmentModes.get(catalog.assessment_execution_mode) ?? catalog.assessment_execution_mode },
     {
@@ -44,15 +52,20 @@ export function AgentView({ catalog, section, notice }: {
         href: href({ view: "agent", section: key }),
         current: section === key,
       }))} />
-      <section className="control-panel" aria-labelledby="control-agent-title">
-        <div className="control-panel-heading">
-          <h2 id="control-agent-title">{sectionLabels[section]}</h2>
-          <span className="control-panel-note">{formatCount(catalog[section].length)} 项</span>
-        </div>
-        {section === "tools" ? <Tools tools={catalog.tools} notice={notice} /> : null}
-        {section === "prompts" ? <Prompts prompts={catalog.prompts} /> : null}
-        {section === "skills" ? <Skills skills={catalog.skills} /> : null}
-      </section>
+      {section === "models" ? (
+        <ModelSettings key={catalog.language_model.version} config={catalog.language_model} activeProvider={catalog.model_adapter}
+          remoteCalls={catalog.remote_model_calls} notice={notice} reason={reason} elapsed={elapsed} />
+      ) : (
+        <section className="control-panel" aria-labelledby="control-agent-title">
+          <div className="control-panel-heading">
+            <h2 id="control-agent-title">{sectionLabels[section]}</h2>
+            <span className="control-panel-note">{formatCount(catalog[section].length)} 项</span>
+          </div>
+          {section === "tools" ? <Tools tools={catalog.tools} notice={notice} /> : null}
+          {section === "prompts" ? <Prompts prompts={catalog.prompts} /> : null}
+          {section === "skills" ? <Skills skills={catalog.skills} /> : null}
+        </section>
+      )}
     </>
   );
 }

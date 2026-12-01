@@ -39,6 +39,7 @@ from pigfive.reading.schemas import (
     AnnotationView,
     AttemptRequest,
     AttemptView,
+    CompleteTaskRequest,
     GrammarChallengeUpdateView,
     InterventionView,
     LearnerParagraphView,
@@ -307,15 +308,14 @@ def learner_task_view(task: LearningTask, replayed: bool = False) -> LearnerTask
         intervention_count=len(task.interventions),
         revision_count=len(task.revisions),
         completion_gaps=list(task.completion_gaps()),
+        imported_answers=task.imported_answers,
         replayed=replayed,
     )
 
 
 def _request_hash(body: Any) -> str:
-    # Excluding the newly optional field preserves hashes written by legacy
-    # clients before the structured option contract existed.  A supplied option
-    # remains part of the hash and therefore of idempotency conflict detection.
-    if isinstance(body, AttemptRequest):
+    # Preserve existing hashes when clients omit optional answer fields.
+    if isinstance(body, (AttemptRequest, CompleteTaskRequest)):
         payload = body.model_dump(mode="json", exclude_none=True)
     elif isinstance(body, AnnotationAnalysisRequest) and body.intensive_detail is None:
         payload = body.model_dump(mode="json", exclude={"intensive_detail"})

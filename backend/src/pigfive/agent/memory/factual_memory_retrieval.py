@@ -21,6 +21,7 @@ from pigfive.agent.memory.study_retrieval import evidence_rows
 from pigfive.integrations.obsidian.source_revision_service import security_generation
 from pigfive.persistence import tables
 from pigfive.reading.grammar_ontology import resolve_construction_from_text
+from pigfive.reading.vocabulary_import import VOCABULARY_IMPORT_SOURCE
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,16 +146,17 @@ async def retrieve_factual_memories(
     for candidate in relevance_candidates:
         unique.setdefault(candidate.assertion_version_id, candidate)
     top_n = tuple(list(unique.values())[:20])
-    # Give different notes a chance to contribute before filling unused places.
+    # Give different sources a chance to contribute before filling unused places.
     per_stream: dict[str, int] = {}
     first_pass, overflow = [], []
     for candidate in top_n:
         count = per_stream.get(candidate.source_stream_id, 0)
-        if candidate.evidence_kind == "learner_note" and count >= 2:
+        is_study_source = candidate.evidence_kind in {"learner_note", VOCABULARY_IMPORT_SOURCE}
+        if is_study_source and count >= 2:
             overflow.append(candidate)
         else:
             first_pass.append(candidate)
-        if candidate.evidence_kind == "learner_note":
+        if is_study_source:
             per_stream[candidate.source_stream_id] = count + 1
     selected = tuple((first_pass + overflow)[:limit])
     retrieval_run_id = UUID(sha256(f"memory-retrieval:{invocation_key}".encode()).hexdigest()[:32])

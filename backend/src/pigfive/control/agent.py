@@ -15,6 +15,9 @@ from pigfive.agent.skills.catalog import build_learning_skill_registry
 from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY
 from pigfive.agent.tools import runtime_registry
 from pigfive.agent.tools.level_assessment_tools import measurement_registry
+from pigfive.control.model_config import ModelConfigView, model_config_view
+from pigfive.integrations.markmap_mcp import MARKMAP_POLICY_KEY
+from pigfive.integrations.models.runtime_settings import read_model_config, resolve_model_settings
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.settings import get_settings
@@ -67,6 +70,7 @@ class LangfuseLinks(BaseModel):
 
 class AgentView(LangfuseLinks):
     model_adapter: str
+    language_model: ModelConfigView
     remote_model_calls: bool
     langfuse_enabled: bool
     assessment_execution_mode: str
@@ -105,10 +109,11 @@ class InvocationPage(LangfuseLinks):
 
 @router.get("/v1/agent")
 async def agent() -> AgentView:
-    settings = get_settings()
+    environment = get_settings()
     policies = tables.control_tool_policies.c
     prompts = tables.control_prompts.c
     async with get_engine().connect() as connection:
+        model_config = await read_model_config(connection)
         tool_rows = (
             await connection.execute(
                 sa.select(policies.tool_name, policies.enabled, policies.version).where(
@@ -161,8 +166,10 @@ async def agent() -> AgentView:
         else:
             prompt_views.append(PromptView.model_validate({**active, "source": "database"}))
 
+    settings = resolve_model_settings(environment, model_config)
     return AgentView(
         model_adapter=settings.model_adapter,
+        language_model=model_config_view(environment, model_config, settings),
         remote_model_calls=bool(settings.enable_remote_model_calls),
         langfuse_enabled=settings.langfuse_configured,
         langfuse_dashboard_url=settings.langfuse_dashboard_url,
@@ -176,7 +183,7 @@ async def agent() -> AgentView:
 
 @router.put("/v1/tools/{tool_name}/policy")
 async def update_tool_policy(tool_name: str, update: ToolPolicyUpdate) -> ToolPolicyView:
-    if tool_name not in _TOOL_SPECS:
+    if tool_name not in _TOOL_SPECS and tool_name != MARKMAP_POLICY_KEY:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tool_not_registered")
     table = tables.control_tool_policies
     now = datetime.now(UTC)

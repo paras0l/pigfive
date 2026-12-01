@@ -2,7 +2,7 @@
 
 import { ControlHint } from "../../shared/ui/control-hint";
 
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { BookOpenText, CaretRight, CheckCircle, Clock, MagnifyingGlass, Plus, Sparkle } from "@phosphor-icons/react";
 
@@ -14,7 +14,9 @@ import { AiElapsed } from "../../shared/ui/ai-elapsed";
 import { AiSkeleton } from "../../shared/ui/ai-skeleton";
 import { ListPagination } from "../../shared/ui/list-pagination";
 import { dismissModalFrom, Modal, openModalFrom } from "../../shared/ui/modal";
+import { ImportedExerciseList } from "./imported-exercise-list";
 import { MaterialProgressButton, MaterialProgressDrawer } from "./material-generation-progress";
+import { parseImportedExercises } from "./parse-imported-exercises";
 import type { useTrainingMaterialCatalog } from "./use-training-material-catalog";
 import {
   PREPARING_MATERIAL_STATUSES,
@@ -37,6 +39,7 @@ interface TrainingTaskQueueProps {
   materials: PersonalizedTrainingMaterial[];
   catalog: ReturnType<typeof useTrainingMaterialCatalog>;
   syncedContextCount: number;
+  hasImportedVocabulary?: boolean;
   obsidianConnection: MaterialGenerationConnection;
   onRetryObsidianStatus: () => void;
   actions: MaterialQueueActions;
@@ -172,6 +175,7 @@ export function TrainingTaskQueue({
   materials,
   catalog,
   syncedContextCount,
+  hasImportedVocabulary = false,
   obsidianConnection,
   onRetryObsidianStatus,
   actions,
@@ -202,6 +206,7 @@ export function TrainingTaskQueue({
     disclosure: [importOpen, setImportOpen],
     title: [importTitle, setImportTitle],
     content: [importContent, setImportContent],
+    exercises: [importExercises, setImportExercises],
     goal: [importGoal, setImportGoal],
     fileFeedback: [fileFeedback, setFileFeedback],
     filePending: [isFilePending, setIsFilePending],
@@ -216,17 +221,21 @@ export function TrainingTaskQueue({
   const pendingFocus = useRef(requestedMaterialId ?? null);
   const importTitleRef = useRef<HTMLInputElement>(null);
   const importBodyRef = useRef<HTMLTextAreaElement>(null);
+  const importExercisesRef = useRef<HTMLTextAreaElement>(null);
+  const parsedExercises = useMemo(() => parseImportedExercises(importExercises), [importExercises]);
   const [highlightedMaterial, setHighlightedMaterial] = useState<string | null>(null);
   const highlightTimeout = useRef<number | undefined>(undefined);
   const hasSearchInput = searchInput.trim().length > 0;
   const generationPending =
     actions.feedback.generate?.status === "submitting" ||
     actions.feedback.import?.status === "submitting";
-  const generationDisabled = generationPending || obsidianConnection === "checking";
-  const needsSetup = obsidianConnection === "needs-setup";
-  const connectionActionLabel = obsidianConnection === "checking"
+  const checkingConnection = !hasImportedVocabulary && obsidianConnection === "checking";
+  const retryConnection = !hasImportedVocabulary && obsidianConnection === "unavailable";
+  const generationDisabled = generationPending || checkingConnection;
+  const needsSetup = !hasImportedVocabulary && obsidianConnection === "needs-setup";
+  const connectionActionLabel = checkingConnection
     ? "正在检查 Obsidian 连接…"
-    : obsidianConnection === "unavailable" ? "重试检查 Obsidian 连接" : null;
+    : retryConnection ? "重试检查 Obsidian 连接" : null;
   const materialTitles = new Map(
     [...materials, ...(catalog.result?.items ?? [])].map((material) => [material.material_id, materialTitle(material)]),
   );
@@ -239,7 +248,7 @@ export function TrainingTaskQueue({
 
   function openGenerationDialog() {
     if (generationDisabled) return;
-    if (obsidianConnection === "unavailable") onRetryObsidianStatus();
+    if (retryConnection) onRetryObsidianStatus();
     else setGenerationDialogOpen(true);
   }
 
@@ -263,7 +272,7 @@ export function TrainingTaskQueue({
   function submitGeneration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (generationDisabled) return;
-    if (obsidianConnection === "unavailable") {
+    if (retryConnection) {
       onRetryObsidianStatus();
       return;
     }
@@ -305,7 +314,7 @@ export function TrainingTaskQueue({
       }
       setImportContent(content);
       if (!titleWasEnteredRef.current) setImportTitle(file.name.replace(/\.(txt|md)$/i, "").slice(0, 160));
-      setImportErrors({});
+      setImportErrors((current) => ({ exercises: current.exercises }));
       setFileFeedback(`已读取 ${file.name}，提交前可以编辑标题与正文。`);
     } catch {
       if (request === fileReadSequenceRef.current) {
@@ -316,22 +325,30 @@ export function TrainingTaskQueue({
     }
   }
 
-  async function submitImportedArticle() {
+  async function submitImportedArticle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (generationPending || isFilePending) return;
     const title = importTitle.trim();
     const titleError = title ? undefined : "请填写文章标题。";
     const contentError = importBodyError(importContent) ?? undefined;
-    setImportErrors({ title: titleError, content: contentError });
-    if (titleError || contentError) {
-      (titleError ? importTitleRef.current : importBodyRef.current)?.focus();
+    const { exercises, error: exercisesError } = parsedExercises;
+    setImportErrors({ title: titleError, content: contentError, exercises: exercisesError });
+    if (titleError || contentError || exercisesError) {
+      (titleError ? importTitleRef : contentError ? importBodyRef : importExercisesRef).current?.focus();
       return;
     }
     const revision = draftRevisionRef.current;
-    const imported = await actions.importArticle({ title, content: importContent, goal: importGoal.trim() || DEFAULT_IMPORT_GOAL });
+    const imported = await actions.importArticle({
+      title,
+      content: importContent,
+      goal: importGoal.trim() || DEFAULT_IMPORT_GOAL,
+      ...(exercises.length ? { exercises } : {}),
+    });
     if (!imported || draftRevisionRef.current !== revision) return;
     titleWasEnteredRef.current = false;
     setImportTitle("");
     setImportContent("");
+    setImportExercises("");
     setImportGoal("");
     setFileFeedback("");
   }
@@ -428,7 +445,7 @@ export function TrainingTaskQueue({
             </div>
             {syncedContextCount > 0 ? (
               <fieldset aria-describedby="material-notes-help">
-                <legend>参考的 Obsidian 笔记类型（可多选）</legend>
+                <legend>{hasImportedVocabulary ? "参考的学习资产类型（可多选）" : "参考的 Obsidian 笔记类型（可多选）"}</legend>
                 <div className="material-note-types">
                   {([
                     ["vocabulary", "词汇"], ["grammar", "语法"],
@@ -440,9 +457,10 @@ export function TrainingTaskQueue({
                     </label>
                   ))}
                 </div>
-                <p id="material-notes-help">默认从所有类型中查找相关笔记，勾选后只参考所选类型。</p>
+                <p id="material-notes-help">默认从所有类型中选材，勾选后只参考所选类型。</p>
               </fieldset>
-            ) : !needsSetup ? <p>同步 Obsidian 笔记后，可在这里选择要参考的笔记类型。</p> : null}
+            ) : hasImportedVocabulary ? <p>最近导入的单词可作为这次选材的候选。</p>
+              : !needsSetup ? <p>同步 Obsidian 笔记后，可在这里选择要参考的笔记类型。</p> : null}
             {needsSetup ? <p id="material-connection-help">请先连接 Obsidian 同步插件。返回后可继续使用已填的练习目标。</p> : null}
             <div className="training-queue-dialog-actions">
               <button
@@ -469,88 +487,122 @@ export function TrainingTaskQueue({
           <CaretRight size="1em" weight="bold" aria-hidden="true" />
           <span>导入已有文章</span>
         </summary>
-        <label className="pigfive-floating-field">
-          <span className="floating-label">选择文本文件（可选）</span>
-          <input
-            type="file"
-            accept=".txt,.md,text/plain,text/markdown"
-            onChange={(event) => void readArticleFile(event)}
+        <form aria-labelledby="article-import-trigger" method="post" noValidate onSubmit={submitImportedArticle}>
+          <label className="pigfive-floating-field">
+            <span className="floating-label">选择文本文件（可选）</span>
+            <input
+              type="file"
+              name="file"
+              accept=".txt,.md,text/plain,text/markdown"
+              onChange={(event) => void readArticleFile(event)}
+            />
+          </label>
+          <p className="action-feedback-status" role="status">{fileFeedback}</p>
+          <label className="pigfive-floating-field">
+            <span className="floating-label">文章标题</span>
+            <input
+              ref={importTitleRef}
+              name="title"
+              value={importTitle}
+              maxLength={160}
+              required
+              aria-invalid={Boolean(importErrors.title)}
+              aria-describedby={importErrors.title ? "article-title-error" : undefined}
+              onChange={(event) => {
+                draftRevisionRef.current += 1;
+                titleWasEnteredRef.current = Boolean(event.target.value.trim());
+                setImportTitle(event.target.value);
+                setImportErrors((current) => ({ ...current, title: undefined }));
+              }}
+              placeholder="输入文章标题"
+            />
+          </label>
+          {importErrors.title ? <p id="article-title-error" className="import-field-error" role="alert">{importErrors.title}</p> : null}
+          <label className="pigfive-floating-field">
+            <span className="floating-label">文章正文</span>
+            <textarea
+              ref={importBodyRef}
+              name="content"
+              value={importContent}
+              maxLength={IMPORT_BODY_LIMIT}
+              rows={8}
+              required
+              aria-invalid={Boolean(importErrors.content)}
+              aria-describedby={importErrors.content ? "article-body-help article-body-error" : "article-body-help"}
+              onChange={(event) => {
+                draftRevisionRef.current += 1;
+                setImportContent(event.target.value);
+                setImportErrors((current) => ({ ...current, content: undefined }));
+                if (isFilePending) {
+                  fileReadSequenceRef.current += 1;
+                  setIsFilePending(false);
+                  setFileFeedback("已保留你手动编辑的正文。");
+                }
+              }}
+              placeholder="粘贴英文文章"
+            />
+          </label>
+          <p id="article-body-help">用空行分成 3–6 段，每段最多 5,000 字符。</p>
+          {importErrors.content ? <p id="article-body-error" className="import-field-error" role="alert">{importErrors.content}</p> : null}
+          <label className="pigfive-floating-field" htmlFor="article-exercises">
+            <span className="floating-label">习题（可选）</span>
+            <textarea
+              ref={importExercisesRef}
+              id="article-exercises"
+              name="exercises"
+              value={importExercises}
+              rows={6}
+              aria-invalid={Boolean(importErrors.exercises)}
+              aria-describedby={importErrors.exercises ? "article-exercises-help article-exercises-error" : "article-exercises-help"}
+              onChange={(event) => {
+                draftRevisionRef.current += 1;
+                setImportExercises(event.target.value);
+                setImportErrors((current) => ({ ...current, exercises: undefined }));
+              }}
+              placeholder="1. What is the main idea? A. … B. … C. … D. …"
+            />
+          </label>
+          <p id="article-exercises-help">可一次粘贴多道选择题。支持同行或分行的数字题号及 A.、[A] 等选项标记。</p>
+          <p className="action-feedback-status" role="status">
+            {parsedExercises.exercises.length ? `已识别 ${parsedExercises.exercises.length} 道习题。` : ""}
+          </p>
+          {parsedExercises.exercises.length ? (
+            <details className="article-exercises-preview">
+              <summary>预览排版</summary>
+              <ImportedExerciseList exercises={parsedExercises.exercises} />
+            </details>
+          ) : null}
+          {importErrors.exercises ? <p id="article-exercises-error" className="import-field-error" role="alert">{importErrors.exercises}</p> : null}
+          <label className="pigfive-floating-field">
+            <span className="floating-label">想练习的内容（可选）</span>
+            <input
+              name="goal"
+              value={importGoal}
+              maxLength={240}
+              placeholder="例如：练习找出段落之间的联系"
+              onChange={(event) => {
+                draftRevisionRef.current += 1;
+                setImportGoal(event.target.value);
+              }}
+            />
+          </label>
+          <button
+            type="submit"
+            className="quiet-button training-queue-icon-action"
+            aria-disabled={generationPending || isFilePending}
+          >
+            <Plus size={16} weight="bold" aria-hidden="true" />
+            <span>导入并加入训练队列</span>
+          </button>
+          <MaterialActionResult
+            feedback={actions.feedback.import}
+            queuedMessage="文章已加入训练队列。"
+            materialTitles={materialTitles}
+            onView={viewMaterial}
           />
-        </label>
-        <p className="action-feedback-status" role="status">{fileFeedback}</p>
-        <label className="pigfive-floating-field">
-          <span className="floating-label">文章标题</span>
-          <input
-            ref={importTitleRef}
-            value={importTitle}
-            maxLength={160}
-            aria-required="true"
-            aria-invalid={Boolean(importErrors.title)}
-            aria-describedby={importErrors.title ? "article-title-error" : undefined}
-            onChange={(event) => {
-              draftRevisionRef.current += 1;
-              titleWasEnteredRef.current = Boolean(event.target.value.trim());
-              setImportTitle(event.target.value);
-              setImportErrors((current) => ({ ...current, title: undefined }));
-            }}
-            placeholder="输入文章标题"
-          />
-        </label>
-        {importErrors.title ? <p id="article-title-error" className="import-field-error" role="alert">{importErrors.title}</p> : null}
-        <label className="pigfive-floating-field">
-          <span className="floating-label">文章正文</span>
-          <textarea
-            ref={importBodyRef}
-            value={importContent}
-            maxLength={IMPORT_BODY_LIMIT}
-            rows={8}
-            aria-required="true"
-            aria-invalid={Boolean(importErrors.content)}
-            aria-describedby={importErrors.content ? "article-body-help article-body-error" : "article-body-help"}
-            onChange={(event) => {
-              draftRevisionRef.current += 1;
-              setImportContent(event.target.value);
-              setImportErrors((current) => ({ ...current, content: undefined }));
-              if (isFilePending) {
-                fileReadSequenceRef.current += 1;
-                setIsFilePending(false);
-                setFileFeedback("已保留你手动编辑的正文。");
-              }
-            }}
-            placeholder="粘贴英文文章"
-          />
-        </label>
-        <p id="article-body-help">用空行分成 3–6 段，每段最多 5,000 字符。</p>
-        {importErrors.content ? <p id="article-body-error" className="import-field-error" role="alert">{importErrors.content}</p> : null}
-        <label className="pigfive-floating-field">
-          <span className="floating-label">想练习的内容（可选）</span>
-          <input
-            value={importGoal}
-            maxLength={240}
-            placeholder="例如：练习找出段落之间的联系"
-            onChange={(event) => {
-              draftRevisionRef.current += 1;
-              setImportGoal(event.target.value);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="quiet-button training-queue-icon-action"
-          aria-disabled={generationPending || isFilePending}
-          onClick={() => void submitImportedArticle()}
-        >
-          <Plus size={16} weight="bold" aria-hidden="true" />
-          <span>导入并加入训练队列</span>
-        </button>
-        <MaterialActionResult
-          feedback={actions.feedback.import}
-          queuedMessage="文章已加入训练队列。"
-          materialTitles={materialTitles}
-          onView={viewMaterial}
-        />
+        </form>
       </details>
-      <ControlHint id="article-import-hint" htmlFor="article-import-trigger">用你的英文原文生成练习题和标注。材料通过质量审核后即可训练。</ControlHint>
+      <ControlHint id="article-import-hint" htmlFor="article-import-trigger">导入英文原文，可同时粘贴习题。</ControlHint>
 
       <div className="training-queue-list">
         <article className="training-queue-item system-task">
@@ -632,6 +684,8 @@ export function TrainingTaskQueue({
                     material.status,
                   ) ? (
                   <Clock size={22} weight="duotone" />
+                ) : imported ? (
+                  <BookOpenText size={22} weight="duotone" />
                 ) : (
                   <Sparkle size={22} weight="duotone" />
                 )}
@@ -647,10 +701,9 @@ export function TrainingTaskQueue({
                 </span>
                 <h3 id={`${cardId}-title`}>{title}</h3>
                 <p>
-                  {imported
-                    ? "导入原文 · AI 生成训练内容"
-                    : "AI 生成原文与训练内容"}{" "}
+                  {imported ? "导入原文" : "AI 生成原文与训练内容"}
                   {material.paragraphs.length ? ` · ${material.paragraphs.length} 段` : ""}
+                  {material.imported_exercise_count ? ` · ${material.imported_exercise_count} 道习题` : ""}
                   {material.source_context_count > 0
                     ? ` · 选取 ${material.source_context_count} 条笔记内容`
                     : ""}{" "}

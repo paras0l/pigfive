@@ -115,7 +115,11 @@ def _collocation_sense(
 
 
 def analyze_word(
-    selected_text: str, paragraph: str = "", *, selection_start: int | None = None
+    selected_text: str,
+    paragraph: str = "",
+    *,
+    selection_start: int | None = None,
+    require_in_context: bool = False,
 ) -> WordAnalysis | None:
     word = dictionary_word(selected_text)
     if word is None:
@@ -124,6 +128,8 @@ def analyze_word(
     if selection_start is None:
         occurrences = pattern.finditer(paragraph)
         anchor = next(occurrences, None)
+        if anchor is None and require_in_context:
+            return None
         if next(occurrences, None) is not None:
             anchor = None
     else:

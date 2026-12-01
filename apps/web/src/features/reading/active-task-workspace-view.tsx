@@ -60,6 +60,7 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
     onError,
     preferences,
   } = model;
+  const imported = material.content_type === "imported_reading";
   const showAnnotationComposer = annotationMode && selection && !showSelectionToolbar && activeWorkspaceTab === "annotations";
   const isPaused = task.state === "paused";
   const pausedTitleRef = useRef<HTMLHeadingElement>(null);
@@ -108,7 +109,7 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
       <header className="workspace-header" data-ui-anchor="workspace-header">
         <div className="stage-heading">
           <p className="eyebrow">{TRAINING_STAGE_LABELS[workspace.run.stage]}</p>
-          <h1>先留下你的判断，再请求帮助</h1>
+          <h1>{imported ? "阅读导入文章" : "先留下你的判断，再请求帮助"}</h1>
         </div>
         <div className="workspace-status">
           {preferences.temporaryTasksEnabled ? (
@@ -264,7 +265,7 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
                 tabIndex={activeWorkspaceTab === "task" ? 0 : -1}
                 onClick={() => switchWorkspaceTab("task")}
               >
-                本步任务
+                {imported ? (material.exercises.length ? "习题" : "阅读进度") : "本步任务"}
               </button>
               <button
                 id="workspace-tab-annotations"
@@ -314,9 +315,11 @@ export function ActiveTaskWorkspaceView({ model }: { model: ActiveTaskWorkspaceM
               </button>
             </div>
 
-            <div hidden={annotationMode || activeWorkspaceTab !== "task"}>
-              <LearningSkillGuide key={task.task_id} taskId={task.task_id} />
-            </div>
+            {imported ? null : (
+              <div hidden={annotationMode || activeWorkspaceTab !== "task"}>
+                <LearningSkillGuide key={task.task_id} taskId={task.task_id} />
+              </div>
+            )}
             <div className="reading-tab-content">
               <ActiveWorkspaceTaskPanel model={model} />
 

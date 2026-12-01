@@ -7,10 +7,15 @@ import { LearningAssetsPanel } from "./learning-assets-panel";
 import { useLearningAssetDraft } from "./use-material-drafts";
 import { useAssetStarActions } from "./use-asset-star-actions";
 
-function AssetsHarness({ visible = true, ...props }: Omit<ComponentProps<typeof LearningAssetsPanel>, "assetDraft" | "starActions"> & { visible?: boolean }) {
+type PanelProps = ComponentProps<typeof LearningAssetsPanel>;
+
+function AssetsHarness({ visible = true, onImportVocabulary = vi.fn(), ...props }: Omit<PanelProps, "assetDraft" | "starActions" | "onImportVocabulary"> & {
+  visible?: boolean;
+  onImportVocabulary?: PanelProps["onImportVocabulary"];
+}) {
   const assetDraft = useLearningAssetDraft();
   const starActions = useAssetStarActions(vi.fn());
-  return visible ? <LearningAssetsPanel {...props} assetDraft={assetDraft} starActions={starActions} /> : null;
+  return visible ? <LearningAssetsPanel {...props} onImportVocabulary={onImportVocabulary} assetDraft={assetDraft} starActions={starActions} /> : null;
 }
 
 afterEach(() => {
@@ -136,6 +141,7 @@ it("retains the add draft and comma-separated tags after a failed save", async (
   const { rerender } = render(<AssetsHarness {...props} />);
 
   fireEvent.click(screen.getByRole("button", { name: "新增资产" }));
+  expect(screen.getByRole("dialog", { name: "新增学习资产" })).toBeVisible();
   const title = screen.getByLabelText("标题");
   const tags = screen.getByLabelText("索引标签");
   expect(title).toHaveFocus();

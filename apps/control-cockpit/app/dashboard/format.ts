@@ -172,3 +172,14 @@ export function href(query: Record<string, string | number>) {
   for (const [key, value] of Object.entries(query)) params.set(key, String(value));
   return `/?${params}`;
 }
+const modelProviderLabels = new Map([
+  ["environment", "跟随环境配置"],
+  ["deterministic_fixture", "离线测试模型"],
+  ["ollama", "Ollama"],
+  ["deepseek", "DeepSeek"],
+  ["longcat", "LongCat"],
+]);
+
+export function modelProviderLabel(provider: string): string {
+  return modelProviderLabels.get(provider) ?? provider;
+}

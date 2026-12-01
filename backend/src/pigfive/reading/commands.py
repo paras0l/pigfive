@@ -23,6 +23,7 @@ class CreateTask:
     material: MaterialRef
     assignment_id: str
     now: datetime
+    imported_reading: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +105,7 @@ class ResumeTask:
 class CompleteTask:
     expected_version: int
     now: datetime
+    imported_answers: dict[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)

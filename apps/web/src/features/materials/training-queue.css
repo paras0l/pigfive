@@ -146,16 +146,17 @@
   background: var(--theme-surface-muted);
 }
 
-.personalized-generation-options summary {
+.personalized-generation-options > summary,
+.article-exercises-preview > summary {
   cursor: pointer;
   font-weight: 700;
 }
 
-.personalized-generation-options summary > svg {
+.personalized-generation-options > summary > svg {
   display: none;
 }
 
-.personalized-generation-options > label {
+.imported-article-options > form > label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
@@ -163,8 +164,7 @@
 }
 
 .material-generation-goal input,
-.personalized-generation-options > label input,
-.personalized-generation-options > label textarea {
+.imported-article-options > form > label > :is(input, textarea) {
   width: 100%;
   min-width: 0;
   padding: 0.55rem 0.7rem;
@@ -174,16 +174,17 @@
   background: var(--theme-surface-raised);
 }
 
-.personalized-generation-options > label textarea {
+.imported-article-options > form > label > textarea {
   resize: vertical;
   font: inherit;
 }
 
-.imported-article-options[open] > :not(summary) {
+.imported-article-options[open] > form {
   margin-inline-start: var(--ui-space-4);
 }
 
-.imported-article-options > button {
+.imported-article-options > form > button,
+.article-exercises-preview {
   margin-top: 0.8rem;
 }
 
@@ -199,7 +200,7 @@
   border-color: var(--theme-danger, #a54242);
 }
 
-.personalized-generation-options p {
+.imported-article-options > form > p {
   margin: 0.65rem 0 0;
   color: var(--theme-ink-muted);
 }
@@ -428,7 +429,7 @@
     padding: 0;
   }
 
-  .training-queue .personalized-generation-options summary {
+  .training-queue .personalized-generation-options > summary {
     display: flex;
     min-block-size: var(--ui-control-default);
     padding-inline: var(--ui-space-2);
@@ -439,23 +440,23 @@
     list-style: none;
   }
 
-  .training-queue .personalized-generation-options summary::-webkit-details-marker {
+  .training-queue .personalized-generation-options > summary::-webkit-details-marker {
     display: none;
   }
 
-  .training-queue .personalized-generation-options summary > svg {
+  .training-queue .personalized-generation-options > summary > svg {
     display: block;
   }
 
-  .training-queue .personalized-generation-options[open] summary > svg {
+  .training-queue .personalized-generation-options[open] > summary > svg {
     rotate: 90deg;
   }
 
-  .training-queue .personalized-generation-options:is([open], :hover) summary {
+  .training-queue .personalized-generation-options:is([open], :hover) > summary {
     color: var(--theme-accent-strong);
   }
 
-  .training-queue .personalized-generation-options summary:focus-visible {
+  .training-queue .personalized-generation-options > summary:focus-visible {
     outline: 2px solid var(--theme-accent-strong);
     outline-offset: 2px;
   }
@@ -464,28 +465,28 @@
     padding-block-end: var(--ui-space-4);
   }
 
-  .training-queue .imported-article-options[open] > :not(summary) {
+  .training-queue .imported-article-options[open] > form {
     max-inline-size: 42rem;
     /* Align the form with the text after the disclosure caret. */
     margin-inline: calc(var(--ui-space-2) + var(--ui-font-control) + var(--ui-space-2)) var(--ui-space-2);
   }
 
-  .training-queue .personalized-generation-options > label {
+  .training-queue .imported-article-options > form > label {
     gap: var(--ui-space-1);
     margin-block-start: var(--ui-space-3);
     font-size: var(--ui-font-control);
   }
 
-  .training-queue .personalized-generation-options > label > :is(input, textarea) {
+  .training-queue .imported-article-options > form > label > :is(input, textarea) {
     min-block-size: var(--ui-control-default);
     padding-block: 0.375rem;
   }
 
-  .training-queue .personalized-generation-options > label > input[type="file"] {
+  .training-queue .imported-article-options > form > label > input[type="file"] {
     padding-block: 0.1875rem;
   }
 
-  .training-queue .personalized-generation-options > label > input[type="file"]::file-selector-button {
+  .training-queue .imported-article-options > form > label > input[type="file"]::file-selector-button {
     min-block-size: var(--ui-control-compact);
     margin-inline-end: var(--ui-space-2);
     padding-inline: var(--ui-space-2);
@@ -497,7 +498,7 @@
     cursor: pointer;
   }
 
-  .training-queue .personalized-generation-options p {
+  .training-queue .imported-article-options > form > p {
     font-size: var(--ui-font-control);
   }
 

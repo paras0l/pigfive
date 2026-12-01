@@ -14,9 +14,10 @@ from pigfive.agent import (
     ModelAdapterResponse,
     ModelBudget,
 )
-from pigfive.agent.contracts.teaching import IntensiveDetailKind
+from pigfive.agent.contracts.teaching import CorrectionTone, IntensiveDetailKind
 from pigfive.agent.runtime.model_errors import ModelProviderRequestError
 from pigfive.agent.skills.runtime import ActiveLearningSkill, learning_skill_scope
+from pigfive.agent.tools.contracts import ModelTool, ToolPayload, ToolResult, ToolStatus
 from pigfive.integrations.models.model_adapters import (
     RemoteAnnotationAnalysisAdapter,
     _annotation_schema,
@@ -117,6 +118,7 @@ def test_intensive_model_wire_schema_requires_the_requested_scope_and_translatio
     validator = Draft202012Validator(_annotation_schema(intensive))
     payload = {
         **valid_payload(),
+        "sentence_outline": [],
         "translation_review": {
             "summary": "核对译文中后置修饰语的逻辑关系。",
             "strengths": [],
@@ -192,6 +194,7 @@ async def test_intensive_component_module_validates_the_map_independently() -> N
     payload = {
         "evidence_quote": "Birds fly",
         "next_check": "What action does the subject perform?",
+        "sentence_outline": [],
         "sentence_components": components,
         "grammar_points": [],
         "knowledge_cards": [],
@@ -217,11 +220,54 @@ async def test_intensive_component_module_validates_the_map_independently() -> N
     assert [(start, end) for _, start, end, _, _ in result.sentence_components] == [(0, 5), (6, 9)]
     assert result.translation is None
 
-    adapter.payload = {**payload, "sentence_components": components[:1]}
+    adapter.payload = {
+        **payload,
+        "sentence_outline": [
+            {
+                "label": "谓语",
+                "text_quote": "fly",
+                "end_quote": None,
+                "explanation": "说明鸟的动作是飞。",
+            },
+            {
+                "label": "主句",
+                "text_quote": "Birds",
+                "end_quote": "fly",
+                "explanation": "主干由主语和谓语构成。",
+            },
+            {
+                "label": "不在原句中",
+                "text_quote": "Birds swim",
+                "end_quote": None,
+                "explanation": "这个说法缺少原句证据。",
+            },
+        ],
+    }
+    with_outline = await gateway.generate(module_request, budget())
+    notes = annotation_analysis_view(
+        with_outline, analysis_id="analysis_outlined", sentence_text=module_request.selected_text
+    ).sentence_notes
+    assert notes is not None
+    labels = [
+        (branch.label, [child.label for child in branch.children]) for branch in notes.structure
+    ]
+    assert labels == [("主句", ["谓语"])]
+
+    adapter.payload = {**adapter.payload, "sentence_components": components[:1]}
     invalid = await gateway.generate(module_request, budget())
     assert invalid.used_fallback
     assert invalid.sentence_components == ()
     assert invalid.component_map_reason_codes == ("clause_predicate_missing:0",)
+    assert invalid.sentence_outline == with_outline.sentence_outline
+
+    adapter.payload = {
+        **adapter.payload,
+        "sentence_components": [*components[:1], {**components[1], "text_quote": "fly " * 80}],
+    }
+    invalid_candidate = await gateway.generate(module_request, budget())
+    assert invalid_candidate.sentence_components == ()
+    assert invalid_candidate.component_map_reason_codes == ("component_map_missing",)
+    assert invalid_candidate.sentence_outline == with_outline.sentence_outline
 
     adapter.payload = {
         **payload,
@@ -460,6 +506,31 @@ async def test_intensive_translation_module_requires_anchored_evidence_without_a
 
 
 @pytest.mark.asyncio
+async def test_intensive_reference_can_quote_a_long_sentence_verbatim() -> None:
+    sentence = "Research suggests that " + "automation changes work, " * 12 + "costs vary."
+    reference = "越来越多的研究表明自动化会改变工作。"
+    module_request = replace(
+        request(),
+        selected_text=sentence,
+        paragraph_context=sentence,
+        analysis_mode="intensive_reading",
+        intensive_module="reference",
+    )
+    adapter = StubRemoteAnalysisAdapter(
+        {"reference_translation": reference, "evidence_quote": sentence}
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(module_request, budget())
+    assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+    assert result.evidence_start == 0 and result.evidence_end == 240
+    assert result.translation == reference
+
+    adapter.payload = {"reference_translation": reference, "evidence_quote": sentence + " Extra."}
+    invalid = await gateway.generate(module_request, budget())
+    assert invalid.used_fallback and invalid.translation != reference
+
+
+@pytest.mark.asyncio
 async def test_unrelated_submission_cannot_supply_its_own_reference_or_syntax_errors() -> None:
     sentence = "For that reason, a student team created a checklist for every group presentation."
     learner = "非常复古"
@@ -529,6 +600,65 @@ async def test_intensive_module_fixture_does_not_fabricate_a_translation_or_map(
     assert translation.translation_review is not None
     assert components.outcome is GatewayOutcome.VALIDATED_FIXTURE
     assert components.component_map_status == "omitted"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "tone", "instruction"),
+    [
+        ("module", "gentle", "这里可以补上"),
+        ("module", "encouraging", "确实传达好的一点"),
+        ("module", "guided", "先问一个能从原句核对的具体问题"),
+        ("module", "direct", "对句意的影响和具体改法"),
+        ("combined", "encouraging", "确实传达好的一点"),
+        ("follow_up", "guided", "先问一个能从原句核对的具体问题"),
+    ],
+)
+async def test_intensive_translation_feedback_uses_the_requested_tone(
+    path: str, tone: CorrectionTone, instruction: str
+) -> None:
+    review = {"summary": "你的译文表达了这里的主要意思。", "strengths": [], "issues": []}
+    analysis_request = replace(request(), analysis_mode="intensive_reading", correction_tone=tone)
+    output: dict[str, object]
+    if path == "module":
+        analysis_request = replace(analysis_request, intensive_module="translation")
+        output = {
+            "evidence_quote": analysis_request.selected_text,
+            "meaning_match": "accurate",
+            "translation_review": review,
+        }
+    elif path == "follow_up":
+        analysis_request = replace(
+            analysis_request,
+            follow_up_target_kind="translation_issue",
+            follow_up_question="这里还有什么译法?",
+        )
+        output = {
+            "answer": "可以试着用中文直接表达努力的目的。",
+            "evidence_quotes": ["needed to understand"],
+        }
+    else:
+        output = {**valid_payload(), "translation_review": review}
+
+    def handle(incoming: httpx2.Request) -> httpx2.Response:
+        system = json.loads(incoming.content)["messages"][0]
+        assert system["role"] == "system"
+        assert instruction in system["content"]
+        assert "避免用「学习者」称呼对方" in system["content"]
+        return httpx2.Response(200, json={"message": {"content": json.dumps(output)}})
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="ollama",
+        model="test-model",
+        base_url="http://provider.invalid",
+        api_key=None,
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=2400,
+        timeout_seconds=1,
+        transport=httpx2.MockTransport(handle),
+    )
+
+    await adapter.generate(analysis_request)
 
 
 @pytest.mark.asyncio
@@ -738,6 +868,69 @@ async def test_intensive_follow_up_uses_a_short_contract_and_requires_local_evid
         assert result.used_fallback
         assert result.follow_up_answer is not None
         assert quote not in result.follow_up_answer.evidence_quotes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool_budget_available", [False, True])
+async def test_follow_up_checks_tool_turn_budget_and_refuses_additional_tool_rounds(
+    tool_budget_available: bool,
+) -> None:
+    requests = 0
+    lookups: list[ToolPayload] = []
+    tool_call = {
+        "type": "function",
+        "id": "call_effort",
+        "function": {"name": "lookup_dictionary", "arguments": '{"word":"effort"}'},
+    }
+
+    async def lookup(arguments: ToolPayload) -> ToolResult[ToolPayload]:
+        lookups.append(arguments)
+        return ToolResult(status=ToolStatus.SUCCEEDED, data={"word": "effort"})
+
+    def provider(incoming: httpx2.Request) -> httpx2.Response:
+        nonlocal requests
+        requests += 1
+        payload = json.loads(incoming.content)
+        if tool_budget_available:
+            assert payload["tool_choice"] == ("auto" if requests == 1 else "none")
+            message = {"content": None, "tool_calls": [tool_call]}
+        else:
+            assert "tools" not in payload
+            content = {"answer": "请结合修饰语理解。", "evidence_quotes": ["effort"]}
+            message = {"content": json.dumps(content)}
+        return httpx2.Response(200, json={"choices": [{"message": message}]})
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="deepseek",
+        model="deepseek-flash",
+        base_url="https://provider.invalid",
+        api_key="test-key",
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=1200,
+        timeout_seconds=1,
+        transport=httpx2.MockTransport(provider),
+    )
+    follow_up = replace(
+        request(),
+        analysis_mode="intensive_reading",
+        follow_up_target_kind="sentence",
+        follow_up_question="effort 在这里是什么意思?",
+        model_tools=(ModelTool("lookup_dictionary", "Look up a word", {"type": "object"}, lookup),),
+    )
+    gateway = AnnotationAnalysisGateway(adapter, timeout_seconds=1, allow_remote=True)
+    result = await gateway.generate(
+        follow_up,
+        budget() if tool_budget_available else replace(budget(), max_cost_usd=Decimal("0.075")),
+    )
+
+    if tool_budget_available:
+        assert requests == 2
+        assert lookups == [{"word": "effort"}]
+        assert result.rejection_code == "model_tool_calls_unexpected"
+    else:
+        assert requests == 1
+        assert not lookups
+        assert result.outcome is GatewayOutcome.VALIDATED_MODEL
 
 
 @pytest.mark.asyncio

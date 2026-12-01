@@ -23,7 +23,8 @@ from pigfive.agent.tools.tool_policy import SqlAlchemyToolPolicyPort
 from pigfive.agent.tools.tool_usage import SqlAlchemyToolUsagePort
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
 from pigfive.materials.personalized_reading_content import (
-    has_reviewed_reading_package,
+    is_direct_article_import,
+    is_reading_material_validated,
     owned_material_row,
 )
 from pigfive.materials.personalized_reading_content import (
@@ -230,12 +231,13 @@ async def start_personalized_reading_run(
                 PublicErrorCode.CONTENT_NOT_ELIGIBLE,
                 "personalized_training_material_not_ready",
             )
-        if row["quality_status"] != "semantic_reviewed":
+        direct_import = is_direct_article_import(row)
+        if not direct_import and row["quality_status"] != "semantic_reviewed":
             raise DomainError(
                 PublicErrorCode.CONTENT_NOT_ELIGIBLE,
                 "personalized_training_material_quality_review_required",
             )
-        if not has_reviewed_reading_package(row):
+        if not is_reading_material_validated(row):
             raise DomainError(
                 PublicErrorCode.CONTENT_NOT_ELIGIBLE,
                 "personalized_training_material_package_incomplete",
@@ -288,6 +290,7 @@ async def start_personalized_reading_run(
             idempotency_key=scoped_key,
             request_hash=request_hash,
             command_name="start_personalized_reading",
+            imported_reading=direct_import,
         )
         await connection.execute(
             tables.personalized_training_materials.update()
@@ -613,6 +616,7 @@ async def _create_reading_run(
     command_name: str,
     predecessor_id: str | None = None,
     decision: MatchDecision,
+    imported_reading: bool = False,
 ) -> tuple[VerticalSliceRun, bool]:
     run_id = _id("workflow_run")
     task_id = _id("task")
@@ -625,6 +629,7 @@ async def _create_reading_run(
             material=material,
             assignment_id=_id("assignment"),
             now=now,
+            imported_reading=imported_reading,
         )
     )
     run_transition = VerticalSliceRun.create(

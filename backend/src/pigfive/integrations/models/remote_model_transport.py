@@ -2,12 +2,17 @@
 """Shared remote model transport, structured payload policy, and safe diagnostics."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Mapping
+from contextlib import nullcontext
+from dataclasses import dataclass
 from decimal import Decimal
+from hashlib import sha256
 from typing import Any, Literal
 
 import httpx2
+from pydantic import BaseModel, Field
 
 from pigfive.agent import ModelAdapterResponse
 from pigfive.agent.agents.structured_output import load_model_json, ollama_grammar_schema
@@ -23,9 +28,14 @@ from pigfive.agent.runtime.provider_admission import (
     ProviderAdmissionUnavailable,
 )
 from pigfive.agent.runtime.provider_usage import ProviderAttempt, measure_provider_attempt
-from pigfive.agent.runtime.usage_context import check_model_input
+from pigfive.agent.runtime.usage_context import (
+    check_model_input,
+    current_model_usage_context,
+    model_usage_scope,
+)
 from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY, PromptRuntimePort, RenderedPrompt
 from pigfive.agent.skills.runtime import current_learning_skill
+from pigfive.agent.tools.contracts import ModelTool, ToolStatus
 from pigfive.identity.learner_usage import (
     ensure_model_usage_available,
     provider_token_usage,
@@ -37,6 +47,41 @@ ProviderName = Literal["ollama", "deepseek", "longcat"]
 ThinkingMode = Literal["enabled", "disabled"]
 
 logger = logging.getLogger(__name__)
+
+_MAX_TOOL_CALLS_PER_TURN = 2
+
+
+class _FunctionCall(BaseModel):
+    name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+    arguments: str = Field(max_length=4096)
+
+
+class _ToolCall(BaseModel):
+    id: str = Field(min_length=1, max_length=128)
+    type: Literal["function"]
+    function: _FunctionCall
+
+
+@dataclass(frozen=True, slots=True)
+class _Completion:
+    content: str
+    tool_calls: tuple[_ToolCall, ...] = ()
+
+
+async def _execute_function(call: _FunctionCall, tools: Mapping[str, ModelTool]) -> object:
+    tool = tools.get(call.name)
+    if tool is None:
+        return {"error": "tool_not_allowed"}
+    try:
+        arguments = json.loads(call.arguments)
+    except (ValueError, RecursionError):
+        return {"error": "tool_input_invalid"}
+    if not isinstance(arguments, dict):
+        return {"error": "tool_input_invalid"}
+    result = await tool.invoke(arguments)
+    if result.status is ToolStatus.SUCCEEDED:
+        return result.data
+    return {"error": result.reason_codes[0]}
 
 
 class RemoteModelAdapterBase:
@@ -88,6 +133,8 @@ class RemoteModelAdapterBase:
         attempts: int = 2,
         reserve_module_tokens: bool = False,
         model_route: str | None = None,
+        record_trace_content: bool = True,
+        tools: tuple[ModelTool, ...] = (),
     ) -> ModelAdapterResponse:
         operation = str(
             (trace_metadata or {}).get("operation") or trace_name or "model_provider_request"
@@ -96,6 +143,96 @@ class RemoteModelAdapterBase:
         if model_route is not None:
             model = self._model_operation_overrides.get(model_route, model)
         payload = {**payload, "model": model}
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
+                    },
+                }
+                for tool in tools
+            ]
+            payload["tool_choice"] = "auto"
+        completion, attempt = await self._request_completion(
+            payload,
+            model=model,
+            operation=operation,
+            trace_name=trace_name,
+            trace_metadata=trace_metadata,
+            attempts=attempts,
+            reserve_module_tokens=reserve_module_tokens,
+            record_trace_content=record_trace_content,
+            allow_tool_calls=bool(tools),
+        )
+        cost = self.estimated_cost_usd
+        if completion.tool_calls:
+            registered = {tool.name: tool for tool in tools}
+            messages = [
+                *payload["messages"],
+                {
+                    "role": "assistant",
+                    "content": completion.content or None,
+                    "tool_calls": [call.model_dump() for call in completion.tool_calls],
+                },
+            ]
+            for call in completion.tool_calls:
+                result = await _execute_function(call.function, registered)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(result, ensure_ascii=False),
+                    }
+                )
+            usage = current_model_usage_context()
+            # Learner usage is deduplicated by invocation key. Bill the continuation separately.
+            scope = (
+                model_usage_scope(
+                    usage.workflow_run_id,
+                    invocation_key=sha256(
+                        f"{usage.invocation_key}:tool_results".encode()
+                    ).hexdigest(),
+                )
+                if usage is not None and usage.invocation_key is not None
+                else nullcontext()
+            )
+            with scope:
+                completion, attempt = await self._request_completion(
+                    {**payload, "messages": messages, "tool_choice": "none"},
+                    model=model,
+                    operation=operation,
+                    trace_name=trace_name,
+                    trace_metadata={**(trace_metadata or {}), "tool_round": 2},
+                    attempts=attempts,
+                    reserve_module_tokens=reserve_module_tokens,
+                    record_trace_content=record_trace_content,
+                    allow_tool_calls=False,
+                )
+            cost += self.estimated_cost_usd
+        try:
+            parsed = load_model_json(completion.content)
+        except (TypeError, ValueError) as exc:
+            raise self._provider_error(
+                "model_output_json_invalid", attempts=attempt, model=model
+            ) from exc
+        return ModelAdapterResponse(payload=parsed, actual_cost_usd=cost)
+
+    async def _request_completion(
+        self,
+        payload: dict[str, Any],
+        *,
+        model: str,
+        operation: str,
+        trace_name: str | None,
+        trace_metadata: dict[str, Any] | None,
+        attempts: int,
+        reserve_module_tokens: bool,
+        record_trace_content: bool,
+        allow_tool_calls: bool,
+    ) -> tuple[_Completion, int]:
         active_skill = current_learning_skill()
         skill_metadata = (
             {
@@ -117,8 +254,11 @@ class RemoteModelAdapterBase:
         if not isinstance(requested_output_tokens, int):
             options = payload.get("options")
             requested_output_tokens = options.get("num_predict") if isinstance(options, dict) else 0
+        request_input = payload.get("messages", payload)
+        if "tools" in payload:
+            request_input = {"messages": request_input, "tools": payload["tools"]}
         await ensure_model_usage_available(
-            request_payload=payload.get("messages", payload),
+            request_payload=request_input,
             max_output_tokens=(
                 requested_output_tokens if isinstance(requested_output_tokens, int) else 0
             ),
@@ -141,13 +281,12 @@ class RemoteModelAdapterBase:
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
-        content = ""
         for attempt in range(attempts):
             try:
                 with observe(
                     trace_name or "model.provider.request",
                     as_type="generation",
-                    input=payload.get("messages"),
+                    input=payload.get("messages") if record_trace_content else None,
                     metadata={
                         "project_key": "pigfive",
                         "provider": self._provider,
@@ -161,6 +300,7 @@ class RemoteModelAdapterBase:
                         "temperature": payload.get("temperature"),
                         "max_tokens": payload.get("max_tokens"),
                         "thinking": payload.get("thinking"),
+                        "reasoning_effort": payload.get("reasoning_effort"),
                     },
                 ) as observation:
                     async with httpx2.AsyncClient(
@@ -186,14 +326,20 @@ class RemoteModelAdapterBase:
                                         model=model,
                                     ) from exc
                                 measurement.read_response(response_payload)
-                                content = self._content(
-                                    response_payload, attempts=attempt + 1, model=model
+                                completion = self._completion(
+                                    response_payload,
+                                    attempts=attempt + 1,
+                                    model=model,
+                                    allow_tool_calls=allow_tool_calls,
                                 )
                         finally:
                             await record_provider_attempt(measurement)
+                    content = completion.content
+                    if completion.tool_calls:
+                        content += json.dumps([call.model_dump() for call in completion.tool_calls])
                     input_tokens, output_tokens, counting_method = provider_token_usage(
                         measurement.usage,
-                        request_payload=payload.get("messages", payload),
+                        request_payload=request_input,
                         output=content,
                     )
                     await record_model_usage(
@@ -208,7 +354,7 @@ class RemoteModelAdapterBase:
                     )
                     if observation is not None:
                         observation.update(
-                            output=content,
+                            output=content if record_trace_content else None,
                             metadata={
                                 "project_key": "pigfive",
                                 "provider": self._provider,
@@ -221,7 +367,7 @@ class RemoteModelAdapterBase:
                                 "token_counting_method": counting_method,
                             },
                         )
-                break
+                return completion, attempt + 1
             except ModelProviderRequestError:
                 raise
             except (httpx2.TransportError, httpx2.HTTPStatusError) as exc:
@@ -244,18 +390,7 @@ class RemoteModelAdapterBase:
                     await asyncio.sleep(0.25)
                     continue
                 raise request_error from exc
-        try:
-            parsed = load_model_json(content)
-        except (TypeError, ValueError) as exc:
-            raise self._provider_error(
-                "model_output_json_invalid",
-                attempts=attempt + 1,
-                model=model,
-            ) from exc
-        return ModelAdapterResponse(
-            payload=parsed,
-            actual_cost_usd=self.estimated_cost_usd,
-        )
+        raise ValueError("provider_attempts_must_be_positive")
 
     def _path(self) -> str:
         if self._provider == "ollama":
@@ -264,7 +399,9 @@ class RemoteModelAdapterBase:
             return "/v1/chat/completions"
         return "/chat/completions"
 
-    def _content(self, payload: object, *, attempts: int, model: str) -> str:
+    def _completion(
+        self, payload: object, *, attempts: int, model: str, allow_tool_calls: bool
+    ) -> _Completion:
         if not isinstance(payload, dict):
             raise self._provider_error(
                 "model_response_must_be_an_object", attempts=attempts, model=model
@@ -282,6 +419,28 @@ class RemoteModelAdapterBase:
             message = first.get("message") if isinstance(first, dict) else None
             finish_reason = first.get("finish_reason") if isinstance(first, dict) else None
         content = message.get("content") if isinstance(message, dict) else None
+        raw_calls = message.get("tool_calls") if isinstance(message, dict) else None
+        if raw_calls or finish_reason == "tool_calls":
+            if not allow_tool_calls:
+                raise self._provider_error(
+                    "model_tool_calls_unexpected", attempts=attempts, model=model
+                )
+            if (
+                not isinstance(raw_calls, list)
+                or not 1 <= len(raw_calls) <= _MAX_TOOL_CALLS_PER_TURN
+            ):
+                raise self._provider_error(
+                    "model_tool_calls_invalid", attempts=attempts, model=model
+                )
+            try:
+                calls = tuple(_ToolCall.model_validate(call) for call in raw_calls)
+                if len({call.id for call in calls}) != len(calls):
+                    raise ValueError("model_tool_call_ids_not_unique")
+            except ValueError as exc:
+                raise self._provider_error(
+                    "model_tool_calls_invalid", attempts=attempts, model=model
+                ) from exc
+            return _Completion(content if isinstance(content, str) else "", calls)
         if not isinstance(content, str) or not content.strip():
             raise self._provider_error(
                 "model_response_content_missing",
@@ -289,7 +448,7 @@ class RemoteModelAdapterBase:
                 model=model,
                 finish_reason=(str(finish_reason)[:40] if finish_reason is not None else None),
             )
-        return content
+        return _Completion(content=content)
 
     def _structured_payload(
         self,

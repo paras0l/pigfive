@@ -198,7 +198,7 @@ async def material_context_rows(
             "kind": item.kind,
             "title": item.title,
             "excerpt": item.claim,
-            **({"evidence_kind": "learner_note"} if item.evidence_kind == "learner_note" else {}),
+            **({"evidence_kind": item.evidence_kind} if item.evidence_kind != "reviewed" else {}),
         }
         for item in candidates
     ]

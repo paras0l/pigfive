@@ -1,11 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import obsidianPlugin from "../../../integrations/obsidian/manifest.json";
 import LearnerHomePage from "./page";
 import { completedStageProgress } from "../src/shared/shell/learning-experience";
 import { CompletionPanel, LearnerUsageDrawer } from "../src/shared/shell/learning-experience-overlays";
 import type { LearnerWorkspaceView } from "../src/shared/api/contracts";
-import { loadDraft, loadResumeRunId, saveResumeRunId } from "../src/features/reading/draft-storage";
+import {
+  loadDraft,
+  loadResumeRunId,
+  loadWorkspaceNote,
+  saveResumeRunId,
+} from "../src/features/reading/draft-storage";
 import type { LearnerIdentity } from "../src/features/account/auth-api";
 
 const resumableWorkspace = {
@@ -403,6 +409,73 @@ describe("learner home", () => {
     expect(loadDraft(resumableWorkspace)?.text).toBe("My cached explanation.");
   });
 
+  it("archives a nonblank anytime note when leaving its editor and retries the same note", async () => {
+    const { task, material, run } = resumableWorkspace;
+    saveResumeRunId("learner_synthetic_local", run.workflow_run_id);
+    const timestamp = "2026-11-30T12:00:00Z";
+    const savedAsset = {
+      asset_id: "asset_anytime_note",
+      kind: "reading_skill",
+      title: `随时记 · ${material.title}`,
+      tags: ["随时记"],
+      source_type: "task",
+      source_title: material.title,
+      source_task_id: task.task_id,
+      evidence_status: "pending_validation",
+      evidence_count: 0,
+      starred: false,
+      sync_status: "pending_export",
+      created_at: timestamp,
+      updated_at: timestamp,
+      version: 1,
+    };
+    const saveNote = vi.fn()
+      .mockImplementationOnce(() => Response.json({}, { status: 503 }))
+      .mockImplementationOnce(() => Response.json(savedAsset, { status: 201 }));
+    const fetchMock = vi.mocked(fetch);
+    const defaultFetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, options) => {
+      const url = String(input);
+      if (url.endsWith("/resume-workspace")) return Response.json({
+        available: true,
+        workspace: resumableWorkspace,
+      });
+      if (url.endsWith("/v1/assets")) {
+        return options?.method === "POST"
+          ? saveNote(JSON.parse(String(options.body)))
+          : Response.json([]);
+      }
+      return defaultFetch(input, options);
+    });
+
+    render(<LearnerHomePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "继续阅读" }));
+    Object.assign(document.getElementById("reading-task")!, { scrollTo: vi.fn() });
+    fireEvent.click(screen.getByRole("tab", { name: /随时记/ }));
+    const editor = screen.getByRole("textbox", { name: "我的本篇随想" });
+    fireEvent.change(editor, { target: { value: " \n " } });
+    fireEvent.blur(editor);
+    expect(saveNote).not.toHaveBeenCalled();
+
+    const note = "这一句的主干\n\n- 主句\n  - 插入语";
+    fireEvent.change(editor, { target: { value: note } });
+    fireEvent.blur(editor);
+    const retry = await screen.findByRole("button", { name: "重试加入学习资产" });
+    expect(loadWorkspaceNote(task.task_id, task.current_content_version_id)?.text).toBe(note);
+    expect(saveNote).toHaveBeenCalledWith(expect.objectContaining({
+      source_task_id: task.task_id,
+      task_note_id: expect.stringContaining(task.current_content_version_id),
+      initial_content: `## 随时记\n\n${note}`,
+    }));
+
+    fireEvent.click(retry);
+    expect(await screen.findByText("已加入学习资产，可同步到 Obsidian")).toBeVisible();
+    expect(saveNote.mock.calls[1]).toEqual(saveNote.mock.calls[0]);
+    fireEvent.blur(editor);
+    fireEvent.click(screen.getByRole("tab", { name: "本步任务" }));
+    expect(saveNote).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the cached run pointer when the resume service is temporarily unavailable", async () => {
     saveResumeRunId("learner_synthetic_local", resumableWorkspace.run.workflow_run_id);
     vi.stubGlobal(
@@ -588,10 +661,19 @@ describe("learner home", () => {
     expect(writes).toHaveLength(0);
     fireEvent.click(retry);
     expect(await screen.findByRole("combobox", { name: "选中原文时的提示" })).toHaveTextContent("只保留标记");
+    const tone = screen.getByRole("combobox", { name: "反馈语气" });
+    expect(tone).toHaveTextContent("直接指出");
+    fireEvent.keyDown(tone, { key: "ArrowDown" });
+    expect(within(screen.getByRole("listbox", { name: "反馈语气" })).getAllByRole("option")
+      .map((option) => option.textContent)).toEqual(["温和提示", "鼓励优先", "提问引导", "直接指出"]);
+    fireEvent.keyDown(tone, { key: "ArrowUp" });
+    fireEvent.keyDown(tone, { key: "Enter" });
+    expect(tone).toHaveTextContent("提问引导");
     fireEvent.click(screen.getByRole("combobox", { name: "页面留白" }));
     fireEvent.click(screen.getByRole("option", { name: "宽松" }));
     fireEvent.click(screen.getByRole("button", { name: "保存偏好" }));
-    await waitFor(() => expect(writes).toEqual([{ ...serverState, reading_comfort: "spacious" }]));
+    const updatedPreferences = { ...serverState, reading_comfort: "spacious", correction_tone: "guided" };
+    await waitFor(() => expect(writes).toEqual([updatedPreferences]));
     fireEvent.click(screen.getByRole("button", { name: "收起左侧导航" }));
     expect(screen.getByRole("button", { name: "展开左侧导航" })).toBeVisible();
     expect(writes).toHaveLength(1);
@@ -599,9 +681,10 @@ describe("learner home", () => {
 
     expect(await screen.findByText("偏好已保存到当前账号。")).toBeVisible();
     await waitFor(() => expect(writes).toEqual([
-      { ...serverState, reading_comfort: "spacious" },
-      { ...serverState, reading_comfort: "spacious", navigation_collapsed: true },
+      updatedPreferences,
+      { ...updatedPreferences, navigation_collapsed: true },
     ]));
+    expect(tone).toHaveTextContent("提问引导");
     expect(screen.getByRole("button", { name: "展开左侧导航" })).toBeVisible();
   });
 
@@ -715,6 +798,83 @@ describe("learner home", () => {
     expect(screen.queryByLabelText("内容")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "创建索引" })).toBeEnabled());
     expect(screen.queryByRole("heading", { name: "阅读材料" })).not.toBeInTheDocument();
+  });
+
+  it("previews a pasted note in the asset dialog and uses confirmed vocabulary without a Vault", async () => {
+    const pastedNote = "今天记了 resilient（有韧性的）和 adapt（适应）。例句：Plants adapt to dry conditions.";
+    const wordAsset = {
+      asset_id: "asset_word_resilient", kind: "vocabulary", title: "resilient", tags: [],
+      source_type: "vocabulary_import", source_title: "批量导入单词", source_task_id: null,
+      evidence_status: "pending_validation", evidence_count: 0, last_verified_at: null,
+      next_review_at: "2026-11-30T18:00:00Z", starred: false, sync_status: "pending_export",
+      sync_error_code: null, document_uri: null, document_updated_at: null,
+      created_at: "2026-11-30T18:00:00Z", updated_at: "2026-11-30T18:00:00Z", version: 1,
+    };
+    const imported: (typeof wordAsset)[] = [];
+    const save = vi.fn()
+      .mockImplementationOnce(() => Response.json({}, { status: 503 }))
+      .mockImplementationOnce(() => {
+        imported.push(wordAsset);
+        return Response.json({ items: imported, skipped_count: 1 });
+      });
+    const extract = vi.fn(() => Response.json({ words: ["resilient", "adapt"] }));
+    const generate = vi.fn(() => Response.json({ material_id: "from_vocabulary", status: "requested" }, { status: 202 }));
+    const fetchMock = vi.mocked(fetch);
+    const defaultFetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, options) => {
+      const url = String(input);
+      if (url.endsWith("/v1/assets")) return Response.json(imported);
+      if (url.endsWith("/v1/assets/obsidian-plugin-status")) {
+        return Response.json({ paired: false, connection_state: "unpaired", synced_context_count: 0 });
+      }
+      if (url.endsWith("/v1/assets/vocabulary/extract")) {
+        expect(JSON.parse(String(options?.body))).toEqual({ text: pastedNote });
+        return extract();
+      }
+      if (url.endsWith("/v1/assets/vocabulary/import")) return save(JSON.parse(String(options?.body)));
+      if (url.endsWith("/v1/training-materials/personalized")) return generate();
+      return defaultFetch(input, options);
+    });
+
+    render(<LearnerHomePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "学习资产" }));
+    const trigger = screen.getByRole("button", { name: "新增资产" });
+    fireEvent.click(trigger);
+    const dialogName = { name: "新增学习资产" };
+    const first = screen.getByRole("dialog", dialogName);
+    fireEvent.click(within(first).getByRole("button", { name: "批量导入单词" }));
+    const input = within(first).getByRole("textbox", { name: "词表或背词笔记" });
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: pastedNote } });
+    fireEvent(first, new Event("cancel", { cancelable: true }));
+    expect(first).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    const dialog = within(screen.getByRole("dialog", dialogName));
+    expect(dialog.getByRole("textbox", { name: "词表或背词笔记" })).toHaveValue(pastedNote);
+    fireEvent.click(dialog.getByRole("button", { name: "提取单词" }));
+    const preview = await dialog.findByRole("textbox", { name: "待导入单词" });
+    expect(extract).toHaveBeenCalledOnce();
+    expect(preview).toHaveValue("resilient\nadapt");
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(preview, { target: { value: "resilient\nResilient" } });
+    const submit = dialog.getByRole("button", { name: "确认导入" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("已保留词表");
+    expect(preview).toHaveValue("resilient\nResilient");
+    expect(save).toHaveBeenCalledWith({ words: ["resilient", "Resilient"] });
+    fireEvent.click(submit);
+    expect(await screen.findByText("已导入 1 个单词，跳过 1 个重复词。")).toBeVisible();
+    expect(screen.queryByRole("dialog", dialogName)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "resilient" })).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "阅读首页" }));
+    fireEvent.click(screen.getByRole("button", { name: "由 AI 生成阅读材料" }));
+    const generationDialog = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
+    fireEvent.click(generationDialog.getByRole("button", { name: "开始生成" }));
+    expect(generate).toHaveBeenCalledOnce();
   });
 
   it("opens note review only with an active Obsidian connection and returns to assets when it is lost", async () => {
@@ -1073,9 +1233,11 @@ describe("learner home", () => {
     expect(submitted).not.toHaveBeenCalled();
     fireEvent.click(within(prompt).getByRole("button", { name: "去配置 Obsidian" }));
     const setup = screen.getByRole("dialog", { name: "连接你的知识库" });
-    const download = within(setup).getByRole("link", { name: "下载 Obsidian 插件（ZIP）" });
+    const download = within(setup).getByRole("link", {
+      name: `下载 Obsidian 插件 v${obsidianPlugin.version}（ZIP）`,
+    });
     expect(download).toBeVisible();
-    expect(download).toHaveAttribute("href", "/downloads/pigfive-learning-sync.zip");
+    expect(download).toHaveAttribute("href", `/downloads/${obsidianPlugin.id}-v${obsidianPlugin.version}.zip`);
     expect(download).toHaveAttribute("download");
     fireEvent.click(screen.getByRole("button", { name: "生成插件连接凭据" }));
     expect(

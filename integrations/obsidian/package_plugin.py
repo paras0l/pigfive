@@ -8,7 +8,7 @@ manifest_path = plugin_directory / "manifest.json"
 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 plugin_id = manifest["id"]
 download_directory = plugin_directory.parents[1] / "apps/web/public/downloads"
-archive_name = f"{plugin_id}.zip"
+archive_name = f"{plugin_id}-v{manifest['version']}.zip"
 
 download_directory.mkdir(parents=True, exist_ok=True)
 with TemporaryDirectory(dir=download_directory) as temporary_directory:

@@ -2,7 +2,7 @@ export type SearchParams = Record<string, string | string[] | undefined>;
 
 export type JobKind = "material" | "assessment" | "obsidian" | "outbox";
 export type InvocationKind = "model" | "tool" | "audit";
-export type AgentSection = "tools" | "prompts" | "skills";
+export type AgentSection = "models" | "tools" | "prompts" | "skills";
 
 export type Overview = {
   status: "ready";
@@ -125,6 +125,20 @@ export type AgentTool = {
   required_permission_scopes: string[];
 };
 
+export type McpServer = {
+  server_id: string;
+  name: string;
+  transport: string;
+  tool: string;
+  policy_key: string;
+  enabled: boolean;
+  policy_version: number;
+  installation_issue: string | null;
+  recent_invocations: { invocation_id: string; occurred_at: string; reason: string }[];
+};
+
+export type McpTestResult = { ok: boolean; reason: string | null; elapsed_ms: number };
+
 export type AgentPrompt = {
   prompt_id: string;
   prompt_version: string;
@@ -144,8 +158,29 @@ export type AgentSkill = {
   evidence_status: string;
 };
 
+export type ModelProvider = "environment" | "deterministic_fixture" | "ollama" | "deepseek" | "longcat";
+
+export type ModelConfigIssue = "api_key_required" | "remote_model_calls_disabled" | "fixture_disabled";
+
+export type ModelConfig = {
+  provider: ModelProvider;
+  model: string | null;
+  version: number;
+  active_model: string | null;
+  issue: ModelConfigIssue | null;
+  providers: {
+    provider: ModelProvider;
+    default_model: string | null;
+    api_key_configured: boolean | null;
+    issue: ModelConfigIssue | null;
+  }[];
+};
+
+export type ModelConnectionTest = { ok: boolean; reason: string | null; elapsed_ms: number };
+
 export type AgentCatalog = LangfuseLinks & {
   model_adapter: string;
+  language_model: ModelConfig;
   remote_model_calls: boolean;
   langfuse_enabled: boolean;
   assessment_execution_mode: string;

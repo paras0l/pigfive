@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Notice, Plugin, PluginSettingTab, Setting, TFile, requestUrl } from "obsidian";
+import { App, FuzzySuggestModal, Notice, Plugin, PluginSettingTab, RequestUrlResponse, Setting, TFile, requestUrl } from "obsidian";
 import { migrateLegacyLibrary } from "./legacy_migration";
 import { collectEntries, createAssetNote, existingAssets, verifyAssetFile } from "./source_notes";
 import { ImportResponse, PendingAssetExport, SyncSettings, WikiEdition } from "./sync_contracts";
@@ -25,7 +25,47 @@ const DEFAULT_SETTINGS: SyncSettings = {
   studyFullHeads: {},
 };
 
-type SyncRequest = (segments: string[], body?: object, query?: string) => ReturnType<typeof requestUrl>;
+type SyncRequest = (segments: string[], body?: object, query?: string) => Promise<RequestUrlResponse>;
+
+const SYNC_FAILURE_MESSAGES = {
+  exports: "暂时无法读取待同步的学习资产。请稍后点「立即同步」重试。",
+  import: "暂时无法上传笔记。请稍后点「立即同步」重试。",
+  ack: "学习资产已保存在本地，PigFive 暂时无法确认。请稍后重新同步。",
+  wiki: "Wiki 暂时无法更新。请稍后点「立即同步」重试。",
+};
+type SyncOperation = keyof typeof SYNC_FAILURE_MESSAGES;
+
+function responseErrorDetail(response: RequestUrlResponse): unknown {
+  try {
+    return response.json?.detail ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function syncResponseError(
+  operation: SyncOperation,
+  response: RequestUrlResponse,
+  detail = responseErrorDetail(response),
+): Error {
+  const { status } = response;
+  const reason = typeof detail === "string" && /^(?:obsidian_|vault_delivery_|wiki_)[a-z_]{1,48}$/u.test(detail)
+    ? detail
+    : undefined;
+  console.warn(`[PigFive Wiki] ${operation} failed (HTTP ${status})`, { reason });
+
+  let message = SYNC_FAILURE_MESSAGES[operation];
+  if (status === 409 && detail === "obsidian_asset_owner_conflict") {
+    message = "部分笔记属于另一个 PigFive 账号。请在 PigFive Wiki 设置中填回原账号的连接 ID 和同步密钥，再点「立即同步」。";
+  } else if (status === 409 && detail === "wiki_sources_changed") {
+    message = "生成 Wiki 时同步内容有变化。请点「立即同步」刷新 Wiki。";
+  } else if (status === 401 || status === 403) {
+    message = "PigFive 无法验证当前连接。请在插件设置中核对连接 ID 和同步密钥。";
+  } else if (status === 404 && operation !== "ack") {
+    message = "找不到 PigFive 同步服务。请在插件设置中核对 PigFive 地址。";
+  }
+  return new Error(operation === "wiki" ? `学习记录已同步。${message}` : message);
+}
 
 export default class PigfiveWikiPlugin extends Plugin {
   settings: SyncSettings = { ...DEFAULT_SETTINGS };
@@ -36,6 +76,9 @@ export default class PigfiveWikiPlugin extends Plugin {
     const stored = (await this.loadData()) ?? {};
     delete stored.libraryVersion;
     this.settings = { ...DEFAULT_SETTINGS, ...stored };
+    if (/（\d{3}）。$/u.test(this.settings.lastSyncError)) {
+      this.settings.lastSyncError = "上次同步未完成。请点「立即同步」查看原因。";
+    }
     this.addSettingTab(new WikiSettingsTab(this.app, this));
     this.status = this.addStatusBarItem();
     this.status.setAttribute("role", "status");
@@ -104,7 +147,7 @@ export default class PigfiveWikiPlugin extends Plugin {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         enrich,
       });
-      if (response.status !== 200) throw new Error(`学习记录已同步。Wiki 更新失败（${response.status}）。`);
+      if (response.status !== 200) throw syncResponseError("wiki", response);
       const wiki = await publishWiki(this.app.vault, response.json as WikiEdition, this.settings, () => this.saveSettings());
       const summary = `接收 ${delivery.completed} 条资产 · 同步 ${imported} 篇笔记 · ${wiki}`;
       this.settings.lastSyncedAt = new Date().toISOString();
@@ -124,20 +167,34 @@ export default class PigfiveWikiPlugin extends Plugin {
 
   private syncRequest(): SyncRequest {
     const { apiBaseUrl, connectionId, syncSecret } = this.settings;
-    const base = new URL(apiBaseUrl.trim());
+    let base: URL;
+    try {
+      base = new URL(apiBaseUrl.trim());
+    } catch {
+      throw new Error("PigFive 地址格式有误。请在插件设置中填入配对向导提供的地址。");
+    }
     const local = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
     if ((base.protocol !== "https:" && !(local && base.protocol === "http:")) ||
         base.username || base.password || base.search || base.hash) {
       throw new Error("PigFive 地址须使用 HTTPS。本机地址支持 HTTP。");
     }
     const prefix = `${base.origin}${base.pathname.replace(/\/+$/u, "")}/v1/obsidian-sync/${encodeURIComponent(connectionId)}`;
-    return (segments, body, query = "") => requestUrl({
-      url: `${prefix}/${segments.map(encodeURIComponent).join("/")}${query}`,
-      method: body ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${syncSecret}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      throw: false,
-    });
+    return async (segments, body, query = "") => {
+      try {
+        return await requestUrl({
+          url: `${prefix}/${segments.map(encodeURIComponent).join("/")}${query}`,
+          method: body ? "POST" : "GET",
+          headers: { Authorization: `Bearer ${syncSecret}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+          throw: false,
+        });
+      } catch {
+        const operation = segments.at(-1);
+        console.warn(`[PigFive Wiki] ${operation} request failed before an HTTP response`);
+        const message = "无法连接 PigFive。请检查网络和插件设置中的 PigFive 地址，再试一次。";
+        throw new Error(operation === "wiki" ? `学习记录已同步。${message}` : message);
+      }
+    };
   }
 
   private async importNotes(request: SyncRequest): Promise<number> {
@@ -150,18 +207,22 @@ export default class PigfiveWikiPlugin extends Plugin {
         wiki_managed: true,
         entries,
       });
-      if (response.status === 409) {
-        const detail = response.json?.detail;
-        if (typeof detail?.study_body_required === "string") {
-          delete this.settings.studyFullHeads[detail.study_body_required];
-          continue;
+      if (response.status !== 200) {
+        const detail = responseErrorDetail(response);
+        if (response.status === 409 && detail && typeof detail === "object") {
+          if ("study_body_required" in detail && typeof detail.study_body_required === "string") {
+            console.info("[PigFive Wiki] import HTTP 409 (study_body_required), retrying");
+            delete this.settings.studyFullHeads[detail.study_body_required];
+            continue;
+          }
+          if ("scope_version" in detail && typeof detail.scope_version === "number") {
+            console.info("[PigFive Wiki] import HTTP 409 (scope_version), retrying");
+            this.settings.scopeVersion = detail.scope_version;
+            continue;
+          }
         }
-        if (typeof detail?.scope_version === "number") {
-          this.settings.scopeVersion = detail.scope_version;
-          continue;
-        }
+        throw syncResponseError("import", response, detail);
       }
-      if (response.status !== 200) throw new Error(`PigFive 拒绝笔记同步（${response.status}）。`);
       const result = response.json as ImportResponse;
       if (typeof result.scope_version === "number") this.settings.scopeVersion = result.scope_version;
       this.settings.sourceHeads = { ...this.settings.sourceHeads, ...result.source_heads };
@@ -177,12 +238,12 @@ export default class PigfiveWikiPlugin extends Plugin {
       }
       return result.imported;
     }
-    throw new Error("同步清单版本持续变化，请稍后重试。");
+    throw new Error("本轮未能完成同步，请稍后点「立即同步」重试。");
   }
 
   private async pullAssets(request: SyncRequest): Promise<{ completed: number; error: string }> {
     const response = await request(["exports"], undefined, "?wiki_managed=true");
-    if (response.status !== 200) throw new Error(`无法读取待同步资产（${response.status}）。`);
+    if (response.status !== 200) throw syncResponseError("exports", response);
     const deliveries = (response.json as PendingAssetExport[]).filter((item) => item.operation === "CREATE");
     if (!deliveries.length) return { completed: 0, error: "" };
     const assets = await existingAssets(this.app, this.settings);
@@ -202,7 +263,7 @@ export default class PigfiveWikiPlugin extends Plugin {
           export_id: item.export_id,
           delivery_generation: item.delivery_generation,
         });
-        if (ack.status < 200 || ack.status >= 300) throw new Error(`资产同步回执失败（${ack.status}）。`);
+        if (ack.status < 200 || ack.status >= 300) throw syncResponseError("ack", ack);
         completed++;
       } catch (reason) {
         error ||= reason instanceof Error ? reason.message : "有学习资产等待重试。";

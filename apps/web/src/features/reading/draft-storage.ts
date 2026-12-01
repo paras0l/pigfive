@@ -1,4 +1,9 @@
-import type { LearnerWorkspaceView } from "../../shared/api/contracts";
+import type {
+  ImportedExercise,
+  ImportedExerciseAnswers,
+  LearnerTaskView,
+  LearnerWorkspaceView,
+} from "../../shared/api/contracts";
 import { readIntensiveModuleUpdate } from "../../shared/api/intensive-module-update";
 import { INTENSIVE_MODULE_DELIVERY_ENABLED } from "../../shared/api/learner-agent-protocol";
 import { sameTranslation, type IntensiveAnalysisProgress, type IntensiveReadingSession } from "./intensive-reading";
@@ -158,6 +163,46 @@ export function saveDraft(draft: LocalDraft): boolean {
 export function clearDraft(taskId: string): void {
   try {
     localStorage.removeItem(`${DRAFT_PREFIX}${taskId}`);
+  } catch {
+    // Storage may be disabled.
+  }
+}
+
+function importedAnswersDraftKey(task: LearnerTaskView): string {
+  return `pigfive:imported-answers:v1:${task.task_id}:${task.current_content_version_id}`;
+}
+
+export function loadImportedAnswersDraft(
+  task: LearnerTaskView,
+  exercises: ImportedExercise[],
+): ImportedExerciseAnswers {
+  try {
+    const raw = localStorage.getItem(importedAnswersDraftKey(task));
+    if (!raw) return {};
+    const stored = JSON.parse(raw) as ImportedExerciseAnswers | null;
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+    return Object.fromEntries(
+      exercises.flatMap(({ number, options }) => {
+        const answer = stored[number];
+        return options.some((option) => option.option_id === answer) ? [[number, answer]] : [];
+      }),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function saveImportedAnswersDraft(task: LearnerTaskView, answers: ImportedExerciseAnswers): void {
+  try {
+    localStorage.setItem(importedAnswersDraftKey(task), JSON.stringify(answers));
+  } catch {
+    // The task panel retains the in-memory choices.
+  }
+}
+
+export function clearImportedAnswersDraft(task: LearnerTaskView): void {
+  try {
+    localStorage.removeItem(importedAnswersDraftKey(task));
   } catch {
     // Storage may be disabled.
   }

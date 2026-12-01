@@ -293,6 +293,10 @@ describe("learner level assessment profile", () => {
     fireEvent.click(await screen.findByRole("button", { name: "学习进度" }));
 
     expect(await screen.findByText("还需要更多表现来确认")).toBeVisible();
+    const overview = within(screen.getByRole("region", { name: "当前适配水平" }));
+    expect(overview.getByText("词汇水平").nextElementSibling).toHaveTextContent("基础建立");
+    expect(overview.getByText("语法掌握度").nextElementSibling).toHaveTextContent("发展中");
+    expect(screen.queryByText(/当前阶段/)).not.toBeInTheDocument();
     expect(screen.getAllByText("发展中")[0]).toBeVisible();
     expect(screen.getByText(/中等置信度 · 4 条可评分证据/)).toBeVisible();
     expect(await screen.findByText("本次画像参考了 2 条可用证据")).toBeVisible();

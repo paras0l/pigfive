@@ -9,7 +9,9 @@ export class ControlApiError extends Error {
   }
 }
 
-export async function controlRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function controlRequest<T>(
+  path: string, options: RequestInit = {}, timeoutMs = 5000,
+): Promise<T> {
   const token = controlToken();
   if (!token) throw new ControlApiError(503, "control_not_configured");
   const base = (process.env.PIGFIVE_CONTROL_API_URL ?? "http://127.0.0.1:8105/control")
@@ -26,7 +28,7 @@ export async function controlRequest<T>(path: string, options: RequestInit = {})
       },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new ControlApiError(503, "control_api_unreachable");

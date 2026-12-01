@@ -7,7 +7,10 @@ import { dismissModalFrom, openModalFrom } from "../../shared/ui/modal";
 
 import {
   AuthApiError,
+  authErrorMessage,
+  completePasswordLogin,
   loginAccount,
+  loginWithPassword,
   lookupAccounts,
   registerAccount,
   type LearnerAccount,
@@ -15,10 +18,12 @@ import {
 } from "./auth-api";
 import { AuthDialog } from "./auth-dialog";
 import { useEmailChallenge } from "./auth-email-challenge";
+import { PasswordLoginForm, PasswordSettingsDialog } from "./auth-password";
 
 type EmailChallenge = ReturnType<typeof useEmailChallenge>;
+type AccountSelection = { accounts: LearnerAccount[]; passwordLoginToken?: string };
 
-export function EmailAccountLogin({
+export function AccountLogin({
   serviceError,
   checkingConnection,
   onRetry,
@@ -43,7 +48,11 @@ export function EmailAccountLogin({
 }) {
   const challenge = useEmailChallenge();
   const { email, code, codeRequested, verificationToken } = challenge;
-  const [accounts, setAccounts] = useState<LearnerAccount[] | null>(null);
+  const [method, setMethod] = useState<"email" | "password">("email");
+  const [selection, setSelection] = useState<AccountSelection | null>(null);
+  const accounts = selection?.accounts ?? null;
+  const passwordLoginToken = selection?.passwordLoginToken;
+  const [passwordSettingsOpen, setPasswordSettingsOpen] = useState(false);
   const [nickname, setNickname] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [choosingId, setChoosingId] = useState<string | null>(null);
@@ -63,12 +72,18 @@ export function EmailAccountLogin({
       returnFocus.current = false;
       emailRef.current?.focus();
     }
-  }, [accounts, codeRequested]);
+  }, [accounts, codeRequested, method]);
 
   const resetEmail = () => {
     returnFocus.current = true;
-    setAccounts(null);
+    setSelection(null);
     challenge.reset();
+  };
+
+  const switchMethod = (next: "email" | "password") => {
+    setError(null);
+    resetEmail();
+    setMethod(next);
   };
 
   const run = (action: () => Promise<void>) => {
@@ -78,7 +93,10 @@ export function EmailAccountLogin({
       try {
         await action();
       } catch (reason) {
-        if (reason instanceof AuthApiError && reason.message === "email_verification_required") {
+        if (
+          reason instanceof AuthApiError
+          && (reason.message === "email_verification_required" || reason.message === "password_login_expired")
+        ) {
           resetEmail();
         } else if (codeRequested && accounts === null) {
           requestAnimationFrame(() => (codeRef.current ?? submitRef.current)?.focus());
@@ -98,13 +116,13 @@ export function EmailAccountLogin({
   return (
     <section className="login-card" aria-labelledby="login-title">
       <h2 id="login-title" ref={headingRef} tabIndex={-1}>
-        {accounts === null ? "登录或创建学习账号" : "选择学习账号"}
+        {accounts !== null ? "选择学习账号" : method === "password" ? "密码登录" : "登录或创建学习账号"}
       </h2>
-      {accounts === null ? (
+      {accounts !== null ? (
+        <p className="login-card-description">邮箱 {email.trim()}</p>
+      ) : method === "email" ? (
         <p className="login-card-description">用邮箱验证码登录。首次创建学习账号需要邀请码。</p>
-      ) : (
-        <p className="login-card-description">已验证邮箱 {email.trim()}</p>
-      )}
+      ) : null}
       {serviceError ? (
         <div className="auth-error">
           <span role="alert">{serviceError}</span>
@@ -116,46 +134,77 @@ export function EmailAccountLogin({
       {error ? <p className="auth-error" role="alert">{error}</p> : null}
       {guestError ? <p className="auth-error" role="alert">{guestError}</p> : null}
       {accounts === null ? (
-        <form
-          className="login-form"
-          aria-busy={isPending}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!codeRequested) {
-              send();
-              return;
-            }
-            run(async () => {
-              const token = await challenge.verify();
-              const found = await lookupAccounts(email.trim(), token);
-              setAccounts(found.accounts);
-            });
-          }}
-        >
-          <EmailChallengeFields
-            challenge={challenge}
-            controlsDisabled={controlsDisabled}
+        method === "password" ? (
+          <PasswordLoginForm
+            email={email}
             emailRef={emailRef}
-            codeRef={codeRef}
-          />
-          <button
-            ref={submitRef}
-            className="primary-button strong-action"
-            type="submit"
-            disabled={controlsDisabled || (codeRequested && code.length !== 6 && !verificationToken)}
-          >
-            {isPending ? "请稍候…" : codeRequested ? "验证并继续" : "获取验证码"}
-          </button>
-          <EmailChallengeStatus
-            challenge={challenge}
             controlsDisabled={controlsDisabled}
-            onSend={send}
-            onReset={() => {
-              setError(null);
-              resetEmail();
+            isPending={isPending}
+            onEmailChange={challenge.setEmail}
+            onLogin={(submittedEmail, password) => {
+              run(async () => {
+                challenge.setEmail(submittedEmail);
+                const result = await loginWithPassword(submittedEmail, password);
+                if ("accounts" in result) {
+                  setSelection({ accounts: result.accounts, passwordLoginToken: result.login_token });
+                } else {
+                  onAuthenticated(result);
+                }
+              });
             }}
+            onUseEmailCode={() => switchMethod("email")}
           />
-        </form>
+        ) : (
+          <form
+            className="login-form"
+            aria-labelledby="login-title"
+            aria-busy={isPending}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!codeRequested) {
+                send();
+                return;
+              }
+              run(async () => {
+                const token = await challenge.verify();
+                const found = await lookupAccounts(email.trim(), token);
+                setSelection({ accounts: found.accounts });
+              });
+            }}
+          >
+            <EmailChallengeFields
+              challenge={challenge}
+              controlsDisabled={controlsDisabled}
+              emailRef={emailRef}
+              codeRef={codeRef}
+            />
+            <button
+              ref={submitRef}
+              className="primary-button strong-action"
+              type="submit"
+              disabled={controlsDisabled || (codeRequested && code.length !== 6 && !verificationToken)}
+            >
+              {isPending ? "请稍候…" : codeRequested ? "验证并继续" : "获取验证码"}
+            </button>
+            <EmailChallengeStatus
+              challenge={challenge}
+              controlsDisabled={controlsDisabled}
+              onSend={send}
+              onReset={() => {
+                setError(null);
+                resetEmail();
+              }}
+            />
+            <button
+              className="text-button"
+              type="button"
+              disabled={controlsDisabled}
+              onClick={() => switchMethod("password")}
+            >
+              使用密码登录
+            </button>
+          </form>
+        )
       ) : (
         <AccountPicker
           accounts={accounts}
@@ -167,20 +216,28 @@ export function EmailAccountLogin({
           onNicknameChange={setNickname}
           onInviteCodeChange={setInviteCode}
           onChoose={(learnerId) => {
-            if (!verificationToken || controlsDisabled) return;
+            if ((!verificationToken && !passwordLoginToken) || controlsDisabled) return;
             setChoosingId(learnerId);
             run(async () => {
-              onAuthenticated(await loginAccount(email.trim(), verificationToken, learnerId));
+              if (passwordLoginToken) {
+                onAuthenticated(await completePasswordLogin(email.trim(), passwordLoginToken, learnerId));
+              } else if (verificationToken) {
+                onAuthenticated(await loginAccount(email.trim(), verificationToken, learnerId));
+              }
             });
           }}
-          onRegister={() => {
+          onRegister={method === "email" ? () => {
             if (!verificationToken) return;
             run(async () => {
               onAuthenticated(
                 await registerAccount(email.trim(), verificationToken, nickname.trim(), inviteCode.trim()),
               );
             });
-          }}
+          } : undefined}
+          onOpenPassword={verificationToken && accounts.length > 0
+            ? () => setPasswordSettingsOpen(true)
+            : undefined}
+          resetLabel={method === "password" ? "返回密码登录" : "更换邮箱"}
           onReset={() => {
             setError(null);
             resetEmail();
@@ -210,6 +267,13 @@ export function EmailAccountLogin({
             {experiencePending ? "体验码登录仍在进行。" : experienceError}
           </div>
         </div>
+      ) : null}
+      {passwordSettingsOpen && verificationToken ? (
+        <PasswordSettingsDialog
+          email={email.trim()}
+          verificationToken={verificationToken}
+          onClose={() => setPasswordSettingsOpen(false)}
+        />
       ) : null}
     </section>
   );
@@ -281,13 +345,18 @@ export function EmailChallengeStatus({
   onSend: () => void;
   onReset: () => void;
 }) {
+  const deliveryMessages = {
+    smtp: "验证码已发送。若未收到，请查看垃圾邮件或稍后重发。",
+    console: "验证码已写入本地开发服务日志。",
+    previous: "如果已收到尚未使用的验证码，可以继续输入。",
+  };
   return (
     <>
       <p className="login-assurance" role="status">
         {challenge.verificationToken
           ? "邮箱已验证，可以继续。"
-          : challenge.codeRequested
-            ? "验证码已发送。若未收到，请查看垃圾邮件或稍后重发。"
+          : challenge.delivery
+            ? deliveryMessages[challenge.delivery]
             : "验证码将发送至填写的邮箱。"}
       </p>
       {challenge.codeRequested ? (
@@ -321,9 +390,12 @@ function AccountPicker(props: {
   onNicknameChange: (value: string) => void;
   onInviteCodeChange: (value: string) => void;
   onChoose: (learnerId: string) => void;
-  onRegister: () => void;
+  onRegister?: () => void;
+  onOpenPassword?: () => void;
+  resetLabel: string;
   onReset: () => void;
 }) {
+  const { onOpenPassword, onRegister } = props;
   return (
     <div className="account-picker" aria-busy={props.isPending}>
       {props.accounts.length > 0 ? (
@@ -343,53 +415,66 @@ function AccountPicker(props: {
       ) : (
         <p className="empty-account">这个邮箱还没有学习账号，填写昵称和邀请码即可开始。</p>
       )}
-      <form
-        className="register-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          props.onRegister();
-        }}
-      >
-        <h3>{props.accounts.length > 0 ? "创建另一个学习账号" : "创建学习账号"}</h3>
-        <label className="pigfive-floating-field">
-          <span className="floating-label">昵称</span>
-          <input
-            name="nickname"
-            placeholder=" "
-            value={props.nickname}
-            onChange={(event) => props.onNicknameChange(event.target.value)}
-            autoComplete="nickname"
-            required
-            maxLength={100}
-            readOnly={props.controlsDisabled}
-          />
-        </label>
-        <label className="pigfive-floating-field">
-          <span className="floating-label">邀请码</span>
-          <input
-            value={props.inviteCode}
-            onChange={(event) => props.onInviteCodeChange(event.target.value.toUpperCase())}
-            placeholder="BINN-…"
-            required
-            maxLength={32}
-            readOnly={props.controlsDisabled}
-          />
-        </label>
+      {onOpenPassword ? (
         <button
-          className={props.accounts.length ? "quiet-button" : "primary-button strong-action"}
-          type="submit"
+          className="text-button"
+          type="button"
+          aria-haspopup="dialog"
           disabled={props.controlsDisabled}
+          onClick={(event) => openModalFrom(event.currentTarget, onOpenPassword)}
         >
-          {props.isPending && !props.choosingId ? "正在创建…" : "创建并进入"}
+          设置或重置登录密码
         </button>
-      </form>
+      ) : null}
+      {onRegister ? (
+        <form
+          className="register-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onRegister();
+          }}
+        >
+          <h3>{props.accounts.length > 0 ? "创建另一个学习账号" : "创建学习账号"}</h3>
+          <label className="pigfive-floating-field">
+            <span className="floating-label">昵称</span>
+            <input
+              name="nickname"
+              placeholder=" "
+              value={props.nickname}
+              onChange={(event) => props.onNicknameChange(event.target.value)}
+              autoComplete="nickname"
+              required
+              maxLength={100}
+              readOnly={props.controlsDisabled}
+            />
+          </label>
+          <label className="pigfive-floating-field">
+            <span className="floating-label">邀请码</span>
+            <input
+              value={props.inviteCode}
+              onChange={(event) => props.onInviteCodeChange(event.target.value.toUpperCase())}
+              placeholder="PIG-…"
+              required
+              maxLength={32}
+              readOnly={props.controlsDisabled}
+            />
+          </label>
+          <button
+            className={props.accounts.length ? "quiet-button" : "primary-button strong-action"}
+            type="submit"
+            disabled={props.controlsDisabled}
+          >
+            {props.isPending && !props.choosingId ? "正在创建…" : "创建并进入"}
+          </button>
+        </form>
+      ) : null}
       <button
         className="text-button"
         type="button"
         onClick={props.onReset}
         disabled={props.controlsDisabled}
       >
-        更换邮箱
+        {props.resetLabel}
       </button>
     </div>
   );
@@ -473,23 +558,4 @@ export function ExperienceCodeLogin({
       </form>
     </AuthDialog>
   );
-}
-
-export function authErrorMessage(reason: unknown): string {
-  if (!(reason instanceof AuthApiError)) return "连接未完成，请检查网络后重试。";
-  const messages: Record<string, string> = {
-    valid_email_required: "请输入有效邮箱地址。",
-    email_verification_required: "邮箱验证已过期，请重新获取验证码。",
-    verification_resend_too_soon: "验证码刚刚发送，请稍后再试。",
-    verification_code_invalid_or_expired: "验证码错误或已经过期，请检查或重新发送。",
-    verification_attempts_exhausted: "尝试次数过多，请重新获取验证码。",
-    invalid_invitation_code: "邀请码无效，请向邀请人确认。",
-    verification_email_unavailable: "验证码邮件暂时无法发送，请稍后重试。",
-    experience_code_invalid_or_unavailable: "体验码无效、已到期或名额已满。",
-    experience_username_required: "请输入用于保存体验进度的用户名。",
-    guest_account_required: "当前账号已完成邮箱绑定，刷新页面后可查看最新状态。",
-    authentication_required: "登录状态已过期，请重新登录。",
-  };
-  return messages[reason.message]
-    ?? (reason.status >= 500 ? "学习服务暂时无法连接，请稍后重试。" : "请求未完成，请检查填写的信息后重试。");
 }

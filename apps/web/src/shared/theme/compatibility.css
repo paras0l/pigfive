@@ -115,7 +115,7 @@
 }
 
 [data-ui-anchor="app-shell"]
-  :is(.asset-card, .asset-add-form, .temporary-task-item, .summary-next, .session-gains) {
+  :is(.asset-card, .temporary-task-item, .summary-next, .session-gains) {
   border-color: var(--theme-line);
   color: var(--theme-ink);
   background: var(--theme-surface-raised);
@@ -125,7 +125,6 @@
 [data-ui-anchor="app-shell"]
   :is(
     .asset-card h3,
-    .asset-add-form h3,
     .asset-toolbar h2,
     .temporary-task-item strong,
     .summary-next h2,
@@ -139,7 +138,6 @@
     .asset-card > p,
     .asset-mastery > span,
     .asset-mastery small,
-    .asset-add-form footer > span,
     .temporary-task-item small,
     .asset-empty,
     .summary-next p:last-child

@@ -17,12 +17,13 @@ import {
 import type {
   AnnotationKind,
   AttemptView,
+  ImportedExerciseAnswers,
   InterventionView,
   LearnerTaskView,
   LearnerWorkspaceView,
   ReadingMaterialView,
 } from "../../shared/api/contracts";
-import { clearDraft, saveDraft } from "./draft-storage";
+import { clearDraft, clearImportedAnswersDraft, saveDraft } from "./draft-storage";
 import { type LearnerPreferences } from "../account/experience-storage";
 import type { LearningAssetInput } from "../materials/learning-assets-storage";
 import { attemptDraft } from "./workspace-domain";
@@ -130,6 +131,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
     workspace,
   } = context;
   const outputIsValid = () => {
+    if (material.content_type === "imported_reading") return true;
     if (material.grammar_challenge.status !== "resolved") {
       const step = GRAMMAR_STEP_LABELS[material.grammar_challenge.task_kind];
       setProgressMessage(`请先完成这项语法练习：${step}。`);
@@ -161,6 +163,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
   const applyGrammarChallengeUpdate = (
     update: Awaited<ReturnType<typeof verifyGrammarChallenge>>,
   ) => {
+    if (material.content_type === "imported_reading") return;
     const readingMaterial = material;
     onWorkspaceChange({
       ...workspace,
@@ -227,7 +230,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
     }
   };
 
-  const submitTask = () => {
+  const submitTask = (importedAnswers?: ImportedExerciseAnswers) => {
     if (!outputIsValid()) return;
     const attemptText = `选择 ${choice}。\n${text.trim()}`;
     if (hasUnansweredIntervention && latestAttempt?.text === attemptText) {
@@ -236,9 +239,16 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
       return;
     }
     onError(null);
+    persistWorkspaceNoteNow();
     startTransition(async () => {
       let currentTask = task;
       try {
+        if (material.content_type === "imported_reading") {
+          const completedTask = await completeTask(currentTask, importedAnswers);
+          clearImportedAnswersDraft(currentTask);
+          onTaskChange(completedTask);
+          return;
+        }
         if (currentTask.attempts.length === 0) {
           currentTask = await saveAttempt(currentTask, attemptText);
           onTaskChange(currentTask);
@@ -418,6 +428,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
       persistNow();
+      persistWorkspaceNoteNow();
       return;
     }
     if (event.key === "Escape" && showShortcuts) {

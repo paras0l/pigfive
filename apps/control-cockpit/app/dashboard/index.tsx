@@ -4,6 +4,7 @@ import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import { ChartBarIcon } from "@phosphor-icons/react/dist/ssr/ChartBar";
 import { FingerprintIcon } from "@phosphor-icons/react/dist/ssr/Fingerprint";
 import { ListMagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/ListMagnifyingGlass";
+import { PlugIcon } from "@phosphor-icons/react/dist/ssr/Plug";
 import { QueueIcon } from "@phosphor-icons/react/dist/ssr/Queue";
 import { ShieldCheckIcon } from "@phosphor-icons/react/dist/ssr/ShieldCheck";
 import { SignOutIcon } from "@phosphor-icons/react/dist/ssr/SignOut";
@@ -16,12 +17,13 @@ import { controlGet, ControlApiError } from "../control-api";
 import { AgentView } from "./agent";
 import { href, isJobKind, isLearnerId, offsetParam, param, userFilters } from "./format";
 import { JobDetailView, JobsView } from "./jobs";
+import { McpView } from "./mcp";
 import { InvocationsView, UsersView } from "./operations";
 import { OverviewView } from "./overview";
 import { RefreshButton } from "./refresh-button";
 import { StatisticsView } from "./statistics";
 import { UserUsageUnavailable, UserUsageView } from "./user-usage";
-import type { AgentCatalog, AgentSection, InvocationKind, InvocationPage, Job, JobDetail, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
+import type { AgentCatalog, AgentSection, InvocationKind, InvocationPage, Job, JobDetail, McpServer, Overview, Page, SearchParams, Statistics, User, UserUsage } from "./types";
 import "./dashboard.css";
 import "./analytics.css";
 
@@ -31,6 +33,7 @@ const views = [
   { key: "users", label: "用户管理", title: "用户管理", group: "运营管理", icon: UsersIcon },
   { key: "jobs", label: "运行任务", title: "后台任务", group: "运营管理", icon: QueueIcon },
   { key: "agent", label: "Agent 配置", title: "Agent 配置", group: "开发工具", icon: SlidersHorizontalIcon },
+  { key: "mcp", label: "MCP 管理", title: "MCP 管理", group: "开发工具", icon: PlugIcon },
   { key: "invocations", label: "调用审计", title: "调用审计", group: "开发工具", icon: ListMagnifyingGlassIcon },
 ] as const;
 const groups = Array.from(new Set(views.map((view) => view.group)));
@@ -105,7 +108,10 @@ async function DashboardContent({ view, params }: { view: View; params: SearchPa
     case "job-detail":
       return <JobDetailView job={result.job} offset={result.offset} kind={result.kind} />;
     case "agent":
-      return <AgentView catalog={result.catalog} section={result.section} notice={notice} />;
+      return <AgentView catalog={result.catalog} section={result.section} notice={notice}
+        reason={param(params, "reason")} elapsed={param(params, "elapsed")} />;
+    case "mcp":
+      return <McpView servers={result.servers} notice={notice} reason={param(params, "reason")} elapsed={param(params, "elapsed")} />;
     case "invocations":
       return <InvocationsView page={result.page} kind={result.kind} />;
     case "overview":
@@ -163,9 +169,14 @@ async function readView(view: View, params: SearchParams) {
     }
     case "agent": {
       const rawSection = param(params, "section");
-      const section: AgentSection = rawSection === "prompts" || rawSection === "skills" ? rawSection : "tools";
+      const section: AgentSection = rawSection === "models" || rawSection === "prompts" || rawSection === "skills"
+        ? rawSection : "tools";
       const catalog = await controlGet<AgentCatalog>("/agent");
       return { view, catalog, section } as const;
+    }
+    case "mcp": {
+      const servers = await controlGet<McpServer[]>("/mcp");
+      return { view, servers } as const;
     }
     case "invocations": {
       const kind: InvocationKind = rawKind === "tool" || rawKind === "audit" ? rawKind : "model";

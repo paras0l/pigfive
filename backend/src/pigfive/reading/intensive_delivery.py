@@ -18,6 +18,7 @@ import structlog
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.agent.contracts.teaching import CorrectionTone
 from pigfive.agent.language.annotation_output_evidence import translation_comparison_text
 from pigfive.agent.policies.budget import BudgetDecision, ModelBudget, evaluate_model_budget
 from pigfive.agent.runtime.model import (
@@ -53,16 +54,26 @@ from pigfive.reading.annotation_analysis_usage import (
 )
 from pigfive.reading.annotation_analysis_view import annotation_analysis_view
 from pigfive.reading.intensive_answer_events import IntensiveAnswerAttempt, intensive_failure_reason
+from pigfive.reading.intensive_assets import archive_intensive_reading
 from pigfive.reading.intensive_details import offer_intensive_details
 from pigfive.reading.route_runtime import tool_executor
 from pigfive.reading.route_support import _recall_agent_memory
 from pigfive.reading.schemas import AnnotationAnalysisView, TranslationReviewView
+from pigfive.reading.sentence_notes import SentenceNotesView, build_sentence_notes
 from pigfive.settings import Settings
 
 Module = Literal["components", "translation"]
 MODULES: tuple[Module, ...] = ("translation", "components")
 MODULE_EVENT = "binnagent.intensive.module"
 STRUCTURE_ISSUES = frozenset({"structure", "scope", "logic"})
+_MATCHING_TRANSLATION_SUMMARIES: dict[CorrectionTone, str] = {
+    "gentle": "你的译文和参考译文一致。这句的意思已经表达清楚了。",
+    "encouraging": "这句的意思表达得很清楚。你的译文和参考译文一致。",
+    "guided": (
+        "你的译文和参考译文一致。你是从原句里的哪些词看出这层意思的？"  # noqa: RUF001
+    ),
+    "direct": "译意准确。你的译文与参考译文一致。",
+}
 COMPONENT_MAP_INVALID = "component_map_invalid"
 COMPONENT_REPAIR_CODES = "repair_component_map"
 COMPONENT_MAP_REVISION_KEY = "_component_map_revision"
@@ -154,6 +165,7 @@ class IntensiveDelivery:
     settings: Settings
     estimate_usd: Decimal
     tool_payload: dict[str, object]
+    source_title: str | None
 
     @property
     def run_id(self) -> str:
@@ -235,7 +247,9 @@ class IntensiveDelivery:
                                 )
                             ):
                                 review = TranslationReviewView(
-                                        summary="你的译文与根据原句生成的参考译文一致。原句的意思已准确传达。",
+                                    summary=_MATCHING_TRANSLATION_SUMMARIES[
+                                        self.request.correction_tone
+                                    ],
                                     strengths=[],
                                     issues=[],
                                 )
@@ -346,9 +360,21 @@ class IntensiveDelivery:
                         "translation": None,
                         "translation_review": None,
                         "translation_retry_available": True,
+                        "sentence_notes": (
+                            saved.sentence_notes.model_copy(update={"reference_translation": None})
+                            if saved.sentence_notes
+                            else None
+                        ),
                     }
                 )
             if not requested:
+                await archive_intensive_reading(
+                    connection,
+                    learner_id=self.context.learner_id,
+                    source_title=self.source_title,
+                    request=self.request,
+                    result=saved,
+                )
                 return saved, None
 
             recovery_deadline = active_intensive_module_since(self.settings) - timedelta(
@@ -498,8 +524,19 @@ class IntensiveDelivery:
                 not result.used_fallback
                 or result.outcome in SETTLED_FALLBACKS
                 or bool(attempt.repair_codes and result.rejection_code == COMPONENT_MAP_INVALID)
+                or attempt.repair_notes is not None
             )
-            view = annotation_analysis_view(result, analysis_id=self.run_id) if settled else None
+            view = (
+                annotation_analysis_view(
+                    result,
+                    analysis_id=self.run_id,
+                    sentence_text=self.request.selected_text if module == "components" else None,
+                )
+                if settled
+                else None
+            )
+            if view is not None and attempt.repair_notes is not None:
+                view.sentence_notes = attempt.repair_notes
             attempt.provider_result = result
             return ToolResult(
                 status=ToolStatus.SUCCEEDED if settled else ToolStatus.RETRYABLE_ERROR,
@@ -576,6 +613,8 @@ class IntensiveDelivery:
             translation_retry_available=False,
         )
         result = AnnotationAnalysisView.model_validate(payload)
+        if result.sentence_notes is not None:
+            result.sentence_notes.reference_translation = result.translation
         async with get_engine().begin() as connection:
             await lock_annotation_budget(connection, self.request.workflow_run_id)
             tasks = tables.learning_tasks
@@ -610,6 +649,13 @@ class IntensiveDelivery:
                     translation_failure = translation_failure or translation.reason_code
                 await self.answer_attempt.record(
                     connection, answer=result, failure_reason=translation_failure
+                )
+                await archive_intensive_reading(
+                    connection,
+                    learner_id=self.context.learner_id,
+                    source_title=self.source_title,
+                    request=self.request,
+                    result=result,
                 )
                 return result
             cached = await connection.scalar(
@@ -669,6 +715,7 @@ class _ModuleAttempt:
         self.cached_failure_reason: str | None = None
         self.provider_result: AnnotationAnalysisResult | None = None
         self.repair_codes: tuple[str, ...] = ()
+        self.repair_notes: SentenceNotesView | None = None
         self.admission_reason = ""
         self.claimed = False
 
@@ -703,6 +750,9 @@ class _ModuleAttempt:
                         return False
                     if not self.repair_codes:
                         self.repair_codes = tuple(repair)
+                        notes = row.response_payload.get("sentence_notes")
+                        if notes is not None:
+                            self.repair_notes = SentenceNotesView.model_validate(notes)
                 if row.status == "pending" and row.updated_at >= active_intensive_module_since(
                     delivery.settings
                 ):
@@ -765,6 +815,9 @@ class _ModuleAttempt:
             payload[MODULE_FAILURE_REASON] = result.rejection_code
         if view is None and result is not None and result.rejection_code == COMPONENT_MAP_INVALID:
             payload = {COMPONENT_REPAIR_CODES: list(result.component_map_reason_codes)}
+            notes = build_sentence_notes(self.delivery.request.selected_text, result)
+            if notes is not None:
+                payload["sentence_notes"] = notes.model_dump(mode="json")
         async with get_engine().begin() as connection:
             await lock_annotation_budget(connection, self.context.workflow_run_id)
             ledger = tables.model_invocation_ledger

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 const nextConfig: NextConfig = {
+  output: process.env.PIGFIVE_STANDALONE_BUILD === "1" ? "standalone" : undefined,
   outputFileTracingRoot: path.resolve(__dirname, "../.."),
   poweredByHeader: false,
   async headers() {

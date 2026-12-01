@@ -15,10 +15,17 @@ class SqlAlchemyToolPolicyPort:
         self._connection = connection
 
     async def is_enabled(self, *, tool_name: str) -> bool:
-        enabled = await self._connection.scalar(
-            sa.select(tables.control_tool_policies.c.enabled).where(
-                tables.control_tool_policies.c.project_key == _PROJECT_KEY,
-                tables.control_tool_policies.c.tool_name == tool_name,
+        enabled, _ = await self.state(tool_name=tool_name)
+        return enabled
+
+    async def state(self, *, tool_name: str) -> tuple[bool, int]:
+        policies = tables.control_tool_policies.c
+        row = (
+            await self._connection.execute(
+                sa.select(policies.enabled, policies.version).where(
+                    policies.project_key == _PROJECT_KEY,
+                    policies.tool_name == tool_name,
+                )
             )
-        )
-        return True if enabled is None else bool(enabled)
+        ).one_or_none()
+        return (True, 0) if row is None else (row.enabled, row.version)

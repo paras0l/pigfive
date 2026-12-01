@@ -26,6 +26,29 @@ export interface AnnotationView {
 
 export type IntensiveDetailKind = "knowledge_cards" | "grammar_points";
 
+export interface SentenceNoteBranch {
+  label: string;
+  text_quote: string | null;
+  explanation: string;
+  children: SentenceNoteBranch[];
+}
+
+export interface SentenceNotesView {
+  original: string;
+  reference_translation: string | null;
+  structure: SentenceNoteBranch[];
+  grammar_points: SentenceNoteBranch[];
+}
+
+export interface SentenceMindMapResult {
+  notes: SentenceNotesView;
+  tool: string;
+  status: "ready" | "failed" | "disabled";
+  html: string | null;
+  elapsed_ms: number | null;
+  reason: string | null;
+}
+
 export interface AnnotationAnalysisView {
   analysis_id: string;
   replayed?: boolean;
@@ -39,6 +62,7 @@ export interface AnnotationAnalysisView {
   vocabulary_note: string | null;
   learning_count: number | null;
   grammar_structure: string[];
+  sentence_notes?: SentenceNotesView | null;
   sentence_components: Array<{
     role:
       | "subject"
@@ -168,6 +192,7 @@ export interface LearnerTaskView {
   intervention_count: number;
   revision_count: number;
   completion_gaps: string[];
+  imported_answers?: ImportedExerciseAnswers;
   replayed: boolean;
 }
 
@@ -205,12 +230,16 @@ export interface LearnerRunView {
   replayed: boolean;
 }
 
-export interface ReadingMaterialView {
-  content_type: "matched_reading";
+interface ReadingArticleView {
   content_version_id: string;
   title: string;
   paragraphs: Array<{ paragraph_id: string; text: string }>;
   allowed_annotations: AnnotationKind[];
+  material_feedback?: "good" | "bad" | null;
+}
+
+export interface ReviewedReadingMaterialView extends ReadingArticleView {
+  content_type: "matched_reading";
   question: {
     question_id: string;
     question_type?:
@@ -229,8 +258,22 @@ export interface ReadingMaterialView {
   };
   question_count?: number;
   grammar_challenge: GrammarChallengeView;
-  material_feedback?: "good" | "bad" | null;
 }
+
+export interface ImportedExercise {
+  number: number;
+  prompt: string;
+  options: Array<{ option_id: string; text: string }>;
+}
+
+export type ImportedExerciseAnswers = Partial<Record<number, string>>;
+
+export interface ImportedReadingMaterialView extends ReadingArticleView {
+  content_type: "imported_reading";
+  exercises: ImportedExercise[];
+}
+
+export type ReadingMaterialView = ReviewedReadingMaterialView | ImportedReadingMaterialView;
 
 export interface GrammarChallengeView {
   challenge_id: string;

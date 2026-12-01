@@ -66,6 +66,23 @@ it.each([
 
 const annotationPath = ["v1", "tasks", "task_1", "annotations", "analyze"];
 
+it("forwards the email resend cooldown to the learner UI", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(
+    { detail: "verification_resend_too_soon" },
+    { status: 429, headers: { "Retry-After": "37" } },
+  )));
+  const request = new NextRequest("http://learner.example/api/learner/v1/auth/email-verifications", {
+    method: "POST",
+    body: JSON.stringify({ email: "learner@example.test" }),
+  });
+  const response = await POST(request, {
+    params: Promise.resolve({ path: ["v1", "auth", "email-verifications"] }),
+  });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBe("37");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
+
 function annotationRequest(accept: string, delivery?: "modules") {
   return new NextRequest("http://learner.example/api/learner/" + annotationPath.join("/"), {
     method: "POST",

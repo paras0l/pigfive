@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -238,7 +239,7 @@ class VerticalSliceRepository:
         attempts = await self._rows(connection, tables.attempt_versions, task_id, "version")
         interventions = await self._rows(connection, tables.ai_interventions, task_id, "created_at")
         revisions = await self._rows(connection, tables.revision_events, task_id, "created_at")
-        return LearningTask(
+        task = LearningTask(
             task_id=task_row["task_id"],
             workflow_run_id=task_row["workflow_run_id"],
             task_type=TaskType(task_row["task_type"]),
@@ -260,6 +261,18 @@ class VerticalSliceRepository:
             created_at=task_row["created_at"],
             updated_at=task_row["updated_at"],
         )
+        if task.state is TaskState.COMPLETED and task.is_imported_reading:
+            events = tables.domain_events
+            answers = await connection.scalar(
+                sa.select(events.c.payload["imported_answers"]).where(
+                    events.c.aggregate_id == task.task_id,
+                    events.c.aggregate_version == task.version,
+                    events.c.event_type == "task_completed",
+                )
+            )
+            if isinstance(answers, dict):
+                return replace(task, imported_answers=answers)
+        return task
 
     async def _rows(
         self,

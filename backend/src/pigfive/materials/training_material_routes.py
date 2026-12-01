@@ -37,16 +37,22 @@ from pigfive.materials.personalized_operations import (
     material_memory_invocation_key,
     new_material_job,
 )
-from pigfive.materials.personalized_reading_content import has_reviewed_reading_package
+from pigfive.materials.personalized_reading_content import (
+    ARTICLE_IMPORT_VERSION,
+    is_direct_article_import,
+    is_reading_material_validated,
+)
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.progress.learner_level_service import generation_level_context_for_learner
 from pigfive.public_errors import PublicErrorCode
 from pigfive.reading.errors import DomainError
 from pigfive.reading.run_repository import latest_reading_run_id
+from pigfive.reading.schemas import IMPORTED_EXERCISE_TEXT_LIMIT, ImportedExercise
 
 training_material_router = APIRouter(prefix="/v1/training-materials", tags=["training-materials"])
 _LOGGER = logging.getLogger(__name__)
+_DEFAULT_IMPORT_GOAL = "理解文章并练习原文证据定位"
 
 
 class PersonalizedTrainingMaterialView(BaseModel):
@@ -57,6 +63,7 @@ class PersonalizedTrainingMaterialView(BaseModel):
     source_context_count: int
     source_kind: Literal["agent_generated", "imported"]
     request_origin: Literal["automatic_due", "learner_generated", "learner_imported"]
+    imported_exercise_count: int | None = None
     training_eligible: bool
     start_block_reason: (
         Literal[
@@ -117,7 +124,8 @@ class ImportedArticleRequest(BaseModel):
 
     title: str = Field(min_length=1, max_length=160)
     content: str = Field(min_length=1, max_length=30_000)
-    goal: str = Field(default="理解文章并验证阅读与语法", max_length=240)
+    goal: str = Field(default=_DEFAULT_IMPORT_GOAL, max_length=240)
+    exercises: list[ImportedExercise] = Field(default_factory=list)
 
     @field_validator("title")
     @classmethod
@@ -130,7 +138,7 @@ class ImportedArticleRequest(BaseModel):
     @field_validator("goal")
     @classmethod
     def normalized_goal(cls, value: str) -> str:
-        return " ".join(value.strip().split()) or "理解文章并验证阅读与语法"
+        return " ".join(value.strip().split()) or _DEFAULT_IMPORT_GOAL
 
     @field_validator("content")
     @classmethod
@@ -139,6 +147,19 @@ class ImportedArticleRequest(BaseModel):
         if not normalized:
             raise ValueError("imported_article_content_required")
         return normalized
+
+    @field_validator("exercises")
+    @classmethod
+    def valid_exercise_list(cls, exercises: list[ImportedExercise]) -> list[ImportedExercise]:
+        if len({exercise.number for exercise in exercises}) != len(exercises):
+            raise ValueError("imported_exercise_duplicate_number")
+        size = sum(
+            len(exercise.prompt) + sum(len(option.text) for option in exercise.options)
+            for exercise in exercises
+        )
+        if size > IMPORTED_EXERCISE_TEXT_LIMIT:
+            raise ValueError("imported_exercise_text_too_long")
+        return exercises
 
 
 def _material_view(
@@ -153,9 +174,9 @@ def _material_view(
     )
     material_status = str(row["status"])
     material_ready = material_status in {"ready", "in_progress", "completed"}
-    quality_reviewed = has_reviewed_reading_package(row)
+    validated = is_reading_material_validated(row)
     training_eligible = (
-        material_ready and quality_reviewed and (active_workflow_run_id is None or owns_active_run)
+        material_ready and validated and (active_workflow_run_id is None or owns_active_run)
     )
     start_block_reason: (
         Literal[
@@ -172,7 +193,7 @@ def _material_view(
         start_block_reason = "quality_review_required"
     elif not material_ready:
         start_block_reason = "material_not_ready"
-    elif not quality_reviewed:
+    elif not validated:
         start_block_reason = "quality_review_required"
     elif not training_eligible:
         start_block_reason = "active_training"
@@ -195,6 +216,9 @@ def _material_view(
         source_context_count=len(row["source_context_ids"]),
         source_kind=str(row["source_kind"]),
         request_origin=str(row["request_origin"]),
+        imported_exercise_count=(
+            len(row["question_bank"]) if is_direct_article_import(row) else None
+        ),
         training_eligible=training_eligible,
         start_block_reason=start_block_reason,
         status=material_status,
@@ -668,7 +692,7 @@ async def import_training_article(
     request: Request,
     body: ImportedArticleRequest,
 ) -> PersonalizedTrainingMaterialView:
-    """Queue supplied article text for the existing assessment and training workflow."""
+    """Save the supplied article and exercises as one ready-to-read material."""
     identity: LearnerIdentity = request.state.learner_identity
     paragraphs = [block.strip() for block in re.split(r"\n[ \t]*\n", body.content) if block.strip()]
     if not paragraphs:
@@ -679,29 +703,35 @@ async def import_training_article(
     now = datetime.now(UTC)
     material_id = f"training_material_{uuid4().hex}"
     focus_points = [f"目标: {body.goal}", "来源: 学习者导入文章"]
+    material = new_material_job(
+        material_id=material_id,
+        learner_id=identity.learner_id,
+        title=body.title,
+        paragraphs=paragraphs,
+        focus_points=focus_points,
+        goal=body.goal,
+        origin="learner_imported",
+        now=now,
+    )
+    material.update(
+        status="ready",
+        quality_status="structurally_validated",
+        question_bank=[exercise.model_dump(mode="json") for exercise in body.exercises],
+        next_generation_attempt_at=None,
+        runtime_kind="explicit_state_machine",
+        graph_thread_id=None,
+        graph_version=ARTICLE_IMPORT_VERSION,
+    )
     async with get_engine().begin() as connection:
-        await connection.execute(
-            tables.personalized_training_materials.insert().values(
-                **new_material_job(
-                    material_id=material_id,
-                    learner_id=identity.learner_id,
-                    title=body.title,
-                    paragraphs=paragraphs,
-                    focus_points=focus_points,
-                    goal=body.goal,
-                    origin="learner_imported",
-                    now=now,
-                )
-            )
-        )
+        await connection.execute(tables.personalized_training_materials.insert().values(**material))
         await connection.execute(
             tables.personalized_material_events.insert().values(
                 material_id=material_id,
                 event_type="article_imported",
-                stage="requested",
+                stage="ready",
                 attempt=None,
-                message="学习者已导入文章, 进入既有材料处理流程",
-                detail={"paragraph_count": len(paragraphs)},
+                message="学习者已导入文章",
+                detail={"paragraph_count": len(paragraphs), "exercise_count": len(body.exercises)},
                 occurred_at=now,
             )
         )

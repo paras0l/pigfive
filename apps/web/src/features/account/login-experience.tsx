@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 
-import { loginAsGuest, loginWithExperienceCode, type LearnerIdentity } from "./auth-api";
-import { EmailAccountLogin, ExperienceCodeLogin, authErrorMessage } from "./auth-login-flows";
+import { authErrorMessage, loginAsGuest, loginWithExperienceCode, type LearnerIdentity } from "./auth-api";
+import { AccountLogin, ExperienceCodeLogin } from "./auth-login-flows";
 
 interface LoginExperienceProps {
   serviceError: string | null;
@@ -57,7 +57,7 @@ export function LoginExperience({
         <h1>从阅读开始学英语</h1>
         <p>阅读英文文章，在语境中积累词汇、语法和表达。游客绑定邮箱后可保留学习进度。</p>
       </section>
-      <EmailAccountLogin
+      <AccountLogin
         serviceError={serviceError}
         checkingConnection={checkingConnection}
         onRetry={onRetry}

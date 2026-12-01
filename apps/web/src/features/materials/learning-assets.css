@@ -1,3 +1,85 @@
+.asset-add-dialog {
+  inline-size: min(40rem, calc(100% - var(--ui-space-4) * 2));
+  max-block-size: calc(100dvh - var(--ui-space-4) * 2);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow: auto;
+}
+
+.asset-add-dialog > header,
+.asset-add-form > footer {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.asset-add-dialog > header {
+  justify-content: space-between;
+}
+
+.asset-add-dialog h1 {
+  margin: 0;
+  color: var(--theme-ink);
+  font-size: var(--ui-font-section);
+}
+
+.asset-add-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-block: var(--ui-space-3) var(--ui-space-4);
+}
+
+.asset-add-dialog .asset-add-modes > button.quiet-button[aria-pressed="true"] {
+  border-color: var(--theme-accent-strong);
+  color: var(--theme-accent-strong);
+  background: var(--theme-accent-soft);
+}
+
+.asset-vocabulary-field {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin-block-end: var(--ui-space-4);
+}
+
+.asset-vocabulary-field label {
+  font-weight: 650;
+}
+
+.asset-vocabulary-field p {
+  margin: 0;
+  color: var(--theme-ink-muted);
+  font-size: var(--ui-font-control);
+  line-height: 1.5;
+}
+
+.asset-vocabulary-field textarea {
+  inline-size: 100%;
+  min-block-size: 8rem;
+  max-block-size: 50dvh;
+  resize: vertical;
+  border: 1px solid var(--theme-line-strong);
+  border-radius: var(--theme-control-radius);
+  padding: var(--ui-space-3);
+  color: var(--theme-ink);
+  background: var(--theme-control-background);
+  font: inherit;
+  font-size: max(1rem, 1em);
+  line-height: 1.5;
+}
+
+.asset-vocabulary-field textarea::placeholder {
+  color: var(--theme-ink-muted);
+}
+
+.asset-vocabulary-field textarea[aria-invalid="true"] {
+  border-color: var(--theme-danger);
+}
+
+.asset-add-form > footer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 @media (min-width: 901px) {
   [data-ui-anchor="workspace"] .assets-shell {
     width: min(var(--ui-content-max), calc(100% - var(--ui-space-6) * 2));
@@ -215,7 +297,7 @@
     opacity: 1;
   }
 
-  .assets-shell :is(.asset-toolbar h2, .asset-add-form h3, .asset-comparison-dialog h2, .vault-setup-dialog h2) {
+  .assets-shell :is(.asset-toolbar h2, .asset-comparison-dialog h2, .vault-setup-dialog h2) {
     font-size: var(--ui-font-section);
     font-weight: 650;
     line-height: 1.4;
@@ -227,26 +309,16 @@
     line-height: 1.4;
   }
 
-  :root [data-ui-anchor="app-shell"] [data-ui-anchor="workspace"] .assets-shell .asset-add-form {
-    padding: var(--ui-space-4);
-    border-radius: var(--theme-control-radius);
-    box-shadow: none;
-  }
-
-  .assets-shell :is(.asset-add-form header > button, .asset-card header > button) {
+  .assets-shell .asset-card header > button {
     inline-size: var(--ui-control-compact);
     block-size: var(--ui-control-compact);
     border-radius: var(--theme-control-radius);
     color: var(--theme-ink-muted);
   }
 
-  .assets-shell :is(.asset-add-form header > button, .asset-card header > button):hover {
+  .assets-shell .asset-card header > button:hover {
     color: var(--theme-accent-strong);
     background: var(--theme-accent-soft);
-  }
-
-  .assets-shell .asset-add-form footer > span {
-    font-size: var(--ui-font-control);
   }
 
   .assets-shell .asset-list {
@@ -342,16 +414,5 @@
 
   :root:not([data-motion="reduced"]) .assets-shell button:enabled:not([aria-disabled="true"]):active {
     scale: 0.98;
-  }
-
-  :root:not([data-motion="reduced"]) .assets-shell .asset-add-form {
-    animation: asset-action-reveal var(--ui-motion-reveal) var(--ui-motion-ease);
-  }
-}
-
-@keyframes asset-action-reveal {
-  from {
-    opacity: 0.82;
-    translate: 0 -0.125rem;
   }
 }

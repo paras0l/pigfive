@@ -1,15 +1,19 @@
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
 from time import perf_counter
 from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, OnErrorOmit, StringConstraints, ValidationError
 
-from pigfive.agent.contracts.teaching import IntensiveDetailKind
+from pigfive.agent.contracts.teaching import (
+    DEFAULT_CORRECTION_TONE,
+    CorrectionTone,
+    IntensiveDetailKind,
+)
 from pigfive.agent.language.annotation_output_evidence import (
     project_annotation_output_evidence,
 )
@@ -19,9 +23,20 @@ from pigfive.agent.language.sentence_component_quality import (
 )
 from pigfive.agent.policies.budget import BudgetDecision, ModelBudget, evaluate_model_budget
 from pigfive.agent.runtime.model_errors import ModelBalanceError, ModelProviderRequestError
+from pigfive.agent.tools.contracts import ModelTool
 
 type IntensiveReadingModule = Literal["components", "reference", "translation"]
 MAX_SENTENCE_COMPONENTS = 16
+MAX_ANNOTATION_EVIDENCE_CHARS = 240
+_TRANSLATION_FALLBACK_SUMMARIES: dict[CorrectionTone, str] = {
+    "gentle": "暂时还无法确认译文差异。你可以先对照原句看看有没有需要补上的意思。",
+    "encouraging": "你已经写出了自己的译文。暂时还无法确认差异。接下来可以先核对句子的主要意思。",
+    "guided": (
+        "暂时还无法确认译文差异。原句的核心意思在你的译文里找得到吗？"  # noqa: RUF001
+    ),
+    "direct": "暂时无法确认译文差异。请按原句核对核心意思、修饰范围和语气。",
+}
+
 SentenceComponentRole = Literal[
     "subject",
     "predicate",
@@ -52,6 +67,27 @@ class SentenceComponentOutput(AnchoredSentenceInsightOutput):
     role: SentenceComponentRole
     start: Annotated[int, Field(ge=0)]
     end: Annotated[int, Field(ge=1)]
+
+
+class SentenceOutlineEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    text_quote: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
+    end_quote: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+        | None
+    )
+    explanation: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=8, max_length=320)
+    ]
+
+
+type SentenceOutline = OnErrorOmit[
+    Annotated[list[OnErrorOmit[SentenceOutlineEntry]], Field(max_length=12)]
+]
 
 
 class TranslationReviewIssueOutput(BaseModel):
@@ -157,6 +193,7 @@ class AnnotationAnalysisOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal["1.1.0", "1.2.0", "1.3.0"]
+    sentence_outline: SentenceOutline = Field(default_factory=list)
     selection_scope: Literal["word_or_phrase", "sentence_or_paragraph"]
     focus: Literal["vocabulary", "syntax", "reference", "logic", "context", "mixed"]
     translation: (
@@ -217,7 +254,9 @@ class AnnotationAnalysisOutput(BaseModel):
     ]
     evidence_quote: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=240),
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=MAX_ANNOTATION_EVIDENCE_CHARS
+        ),
     ]
     answer_text: None = None
 
@@ -227,7 +266,9 @@ class IntensiveModuleOutput(BaseModel):
 
     evidence_quote: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=240),
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=MAX_ANNOTATION_EVIDENCE_CHARS
+        ),
     ]
 
 
@@ -267,6 +308,7 @@ class IntensiveComponentCandidate(AnchoredSentenceInsightOutput):
 
 
 class IntensiveComponentsOutput(IntensiveModuleOutput):
+    sentence_outline: SentenceOutline = Field(default_factory=list)
     sentence_components: Annotated[
         list[IntensiveComponentCandidate], Field(max_length=MAX_SENTENCE_COMPONENTS)
     ]
@@ -281,6 +323,7 @@ class IntensiveComponentsOutput(IntensiveModuleOutput):
 
 
 class IntensiveComponentMapOutput(IntensiveModuleOutput):
+    sentence_outline: SentenceOutline = Field(default_factory=list)
     sentence_components: Annotated[
         list[IntensiveComponentCandidate], Field(max_length=MAX_SENTENCE_COMPONENTS)
     ]
@@ -343,6 +386,16 @@ class AnnotationAnalysisRequest:
     intensive_reference_translation: str | None = None
     word_selection_start: int | None = None
     dictionary_context_pending: bool = False
+    correction_tone: CorrectionTone = DEFAULT_CORRECTION_TONE
+    model_tools: tuple[ModelTool, ...] = ()
+
+
+def bound_annotation_evidence(payload: object, selected_text: str) -> object:
+    if isinstance(payload, dict) and isinstance(raw_quote := payload.get("evidence_quote"), str):
+        quote = raw_quote.strip()
+        if len(quote) > MAX_ANNOTATION_EVIDENCE_CHARS and quote in selected_text:
+            return {**payload, "evidence_quote": quote[:MAX_ANNOTATION_EVIDENCE_CHARS]}
+    return payload
 
 
 def _module_annotation_output(
@@ -369,11 +422,22 @@ def _module_annotation_output(
         )
         return AnnotationAnalysisOutput.model_validate({**common, **detail.model_dump()})
     if request.intensive_module == "components":
-        component_output = (
-            IntensiveComponentMapOutput.model_validate(payload)
+        component_schema = (
+            IntensiveComponentMapOutput
             if request.defer_intensive_details
-            else IntensiveComponentsOutput.model_validate(payload)
+            else IntensiveComponentsOutput
         )
+        try:
+            component_output = component_schema.model_validate(payload)
+        except ValidationError as error:
+            if not isinstance(payload, dict) or any(
+                item["loc"][:1] != ("sentence_components",) for item in error.errors()
+            ):
+                raise
+            # Keep exact-span notes even when one invalid candidate suppresses the highlight map.
+            component_output = component_schema.model_validate(
+                {**payload, "sentence_components": []}
+            )
         components = _anchor_component_phrases(
             request.selected_text, component_output.sentence_components
         )
@@ -526,7 +590,7 @@ class DeterministicAnnotationAnalysisAdapter:
                     "evidence_quote": evidence_quote,
                     "meaning_match": "partial",
                     "translation_review": {
-                        "summary": "已记录你的译文。当前可结合原句自查。译文差异暂无法确认。",
+                        "summary": _TRANSLATION_FALLBACK_SUMMARIES[request.correction_tone],
                     },
                 },
                 actual_cost_usd=Decimal("0"),
@@ -541,9 +605,7 @@ class DeterministicAnnotationAnalysisAdapter:
                 "grammar_structure": list(request.fallback_grammar_structure),
                 "translation_review": (
                     {
-                        "summary": (
-                            "已记录你的译文; 当前本地分析只提供核对步骤, 暂不把译文差异判定为错误。"
-                        ),
+                        "summary": _TRANSLATION_FALLBACK_SUMMARIES[request.correction_tone],
                         "strengths": [],
                         "issues": [],
                     }
@@ -554,7 +616,9 @@ class DeterministicAnnotationAnalysisAdapter:
                 "follow_up_answer": (
                     {
                         "answer": (
-                            "当前没有足够可靠的模型结果继续判断这处问题。"
+                            _TRANSLATION_FALLBACK_SUMMARIES[request.correction_tone]
+                            if request.follow_up_target_kind == "translation_issue"
+                            else "当前没有足够可靠的模型结果继续判断这处问题。"
                             "请先回到原句核对词序、成分边界和修饰关系。"
                         ),
                         "evidence_quotes": [evidence_quote] if evidence_quote else [],
@@ -605,6 +669,7 @@ class AnnotationAnalysisResult:
     evidence_end: int | None
     evidence_hash: str | None
     rejection_code: str | None
+    sentence_outline: tuple[SentenceOutlineEntry, ...] = ()
 
     @property
     def used_fallback(self) -> bool:
@@ -667,6 +732,11 @@ class AnnotationAnalysisGateway:
                 GatewayOutcome.BUDGET_FALLBACK,
                 "model_budget_exhausted",
             )
+        if request.model_tools and (
+            evaluate_model_budget(budget, self._estimated_cost(request))
+            is BudgetDecision.USE_DETERMINISTIC_FALLBACK
+        ):
+            request = replace(request, model_tools=())
 
         started = perf_counter()
         try:
@@ -715,10 +785,11 @@ class AnnotationAnalysisGateway:
                 remote_attempted=self._adapter.is_remote,
             )
         try:
+            payload = bound_annotation_evidence(response.payload, request.selected_text)
             output = (
-                _module_annotation_output(request, response.payload)
+                _module_annotation_output(request, payload)
                 if request.intensive_module is not None or request.intensive_detail is not None
-                else AnnotationAnalysisOutput.model_validate(response.payload)
+                else AnnotationAnalysisOutput.model_validate(payload)
             )
         except ValidationError:
             return self._fallback(
@@ -813,14 +884,18 @@ class AnnotationAnalysisGateway:
             and (self._adapter.is_remote or output.sentence_components)
             and evidence.component_assessment.status is ComponentMapStatus.OMITTED
         ):
-            return self._fallback(
-                request,
-                GatewayOutcome.INVALID_OUTPUT_FALLBACK,
-                "component_map_invalid",
-                latency_ms=latency_ms,
-                remote_attempted=self._adapter.is_remote,
-                actual_cost_usd=response.actual_cost_usd,
-                component_map_reason_codes=evidence.component_assessment.reason_codes,
+            return replace(
+                self._fallback(
+                    request,
+                    GatewayOutcome.INVALID_OUTPUT_FALLBACK,
+                    "component_map_invalid",
+                    latency_ms=latency_ms,
+                    remote_attempted=self._adapter.is_remote,
+                    actual_cost_usd=response.actual_cost_usd,
+                    component_map_reason_codes=evidence.component_assessment.reason_codes,
+                ),
+                sentence_outline=tuple(output.sentence_outline),
+                grammar_points=evidence.grammar_points,
             )
 
         vocabulary_note = output.vocabulary_note
@@ -849,6 +924,7 @@ class AnnotationAnalysisGateway:
             vocabulary_note=vocabulary_note,
             grammar_structure=tuple(output.grammar_structure),
             sentence_components=evidence.component_assessment.components,
+            sentence_outline=tuple(output.sentence_outline),
             component_map_status=evidence.component_assessment.status.value,
             component_map_reason_codes=evidence.component_assessment.reason_codes,
             grammar_points=evidence.grammar_points,
@@ -862,7 +938,7 @@ class AnnotationAnalysisGateway:
             next_check=output.next_check,
             output_hash=self._hash(serialized),
             used_remote_call=self._adapter.is_remote,
-            estimated_cost_usd=self._adapter.estimated_cost_usd,
+            estimated_cost_usd=self._estimated_cost(request),
             actual_cost_usd=response.actual_cost_usd,
             latency_ms=latency_ms,
             evidence_start=evidence_start,
@@ -948,10 +1024,11 @@ class AnnotationAnalysisGateway:
         actual_cost_usd: Decimal | None = None,
         component_map_reason_codes: tuple[str, ...] = (),
     ) -> AnnotationAnalysisResult:
+        estimate = self._estimated_cost(request)
         conservative_cost = (
             actual_cost_usd
             if actual_cost_usd is not None
-            else self._adapter.estimated_cost_usd
+            else estimate
             if remote_attempted
             else Decimal("0")
         )
@@ -971,7 +1048,7 @@ class AnnotationAnalysisGateway:
         )
         translation_review = (
             TranslationReviewOutput(
-                summary="已记录你的译文; 当前降级结果只提供核对步骤, 暂不把译文差异判定为错误。",
+                summary=_TRANSLATION_FALLBACK_SUMMARIES[request.correction_tone],
                 strengths=[],
                 issues=[],
             )
@@ -983,7 +1060,9 @@ class AnnotationAnalysisGateway:
         follow_up_answer = (
             FollowUpAnswerOutput(
                 answer=(
-                    f"当前没有足够可靠的模型结果进一步判断“{target_label}”。"
+                    _TRANSLATION_FALLBACK_SUMMARIES[request.correction_tone]
+                    if request.follow_up_target_kind == "translation_issue"
+                    else f"当前没有足够可靠的模型结果进一步判断“{target_label}”。"
                     "请先依据下方原句范围核对成分边界和修饰关系。"
                 ),
                 evidence_quotes=[evidence_quote] if evidence_quote else [],
@@ -1028,7 +1107,7 @@ class AnnotationAnalysisGateway:
             next_check=request.fallback_next_check,
             output_hash=self._hash(serialized),
             used_remote_call=remote_attempted,
-            estimated_cost_usd=self._adapter.estimated_cost_usd,
+            estimated_cost_usd=estimate,
             actual_cost_usd=conservative_cost,
             latency_ms=latency_ms,
             evidence_start=None,
@@ -1036,6 +1115,9 @@ class AnnotationAnalysisGateway:
             evidence_hash=None,
             rejection_code=rejection_code,
         )
+
+    def _estimated_cost(self, request: AnnotationAnalysisRequest) -> Decimal:
+        return self._adapter.estimated_cost_usd * (2 if request.model_tools else 1)
 
     @staticmethod
     def _evidence_start(request: AnnotationAnalysisRequest, quote: str) -> int:

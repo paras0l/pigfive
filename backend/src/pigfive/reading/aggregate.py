@@ -1,4 +1,5 @@
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from hashlib import sha256
 from typing import NoReturn, Self
@@ -19,7 +20,7 @@ from pigfive.reading.commands import (
     SaveAttempt,
 )
 from pigfive.reading.errors import DomainError
-from pigfive.reading.events import DomainEvent
+from pigfive.reading.events import DomainEvent, JsonValue
 from pigfive.reading.models import (
     AiIntervention,
     Annotation,
@@ -35,6 +36,8 @@ from pigfive.reading.models import (
     TaskState,
     TaskType,
 )
+
+_IMPORTED_READING_ASSIGNMENT = "learner_imported_article"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +64,7 @@ class LearningTask:
     state_before_pause: TaskState | None
     created_at: datetime
     updated_at: datetime
+    imported_answers: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def create(cls, command: CreateTask) -> Transition:
@@ -78,7 +82,11 @@ class LearningTask:
                 MaterialAssignment(
                     assignment_id=command.assignment_id,
                     material=command.material,
-                    reason_code="initial_assignment",
+                    reason_code=(
+                        _IMPORTED_READING_ASSIGNMENT
+                        if command.imported_reading
+                        else "initial_assignment"
+                    ),
                     eligible_when_assigned=True,
                     assigned_at=command.now,
                 ),
@@ -97,6 +105,10 @@ class LearningTask:
     @property
     def current_material(self) -> MaterialRef:
         return self.material_assignments[-1].material
+
+    @property
+    def is_imported_reading(self) -> bool:
+        return self.material_assignments[-1].reason_code == _IMPORTED_READING_ASSIGNMENT
 
     def add_annotation(self, command: AddAnnotation) -> Transition:
         self._guard_mutation(command.expected_version)
@@ -177,7 +189,10 @@ class LearningTask:
 
     def save_attempt(self, command: SaveAttempt) -> Transition:
         self._guard_mutation(command.expected_version)
-        if self.state in {TaskState.REVIEW_PENDING, TaskState.RECOVERABLE_ERROR}:
+        if self.is_imported_reading or self.state in {
+            TaskState.REVIEW_PENDING,
+            TaskState.RECOVERABLE_ERROR,
+        }:
             self._invalid_state("attempt_not_allowed")
         if any(item.attempt_version_id == command.attempt_version_id for item in self.attempts):
             self._invalid("attempt_id_already_exists")
@@ -445,17 +460,19 @@ class LearningTask:
         missing = self.completion_gaps()
         if missing:
             self._invalid("completion_requirements_missing:" + ",".join(missing))
-        task = self._advance(command.now, state=TaskState.COMPLETED)
-        return Transition(
-            task,
-            (
-                task._event(
-                    "task_completed",
-                    command.now,
-                    {"highest_hint_level": task.highest_hint_level},
-                ),
-            ),
+        if command.imported_answers and not self.is_imported_reading:
+            self._invalid("imported_answers_require_imported_reading")
+        task = self._advance(
+            command.now,
+            state=TaskState.COMPLETED,
+            imported_answers=dict(command.imported_answers or {}),
         )
+        payload: dict[str, JsonValue] = {"highest_hint_level": task.highest_hint_level}
+        if task.imported_answers:
+            payload["imported_answers"] = {
+                number: option_id for number, option_id in task.imported_answers.items()
+            }
+        return Transition(task, (task._event("task_completed", command.now, payload),))
 
     def end_early(self, command: EndTaskEarly) -> Transition:
         self._guard_mutation(command.expected_version)
@@ -477,6 +494,8 @@ class LearningTask:
         )
 
     def completion_gaps(self) -> tuple[str, ...]:
+        if self.is_imported_reading:
+            return ()
         gaps: list[str] = []
         current_attempts = self.current_attempts
         current_attempt_ids = {item.attempt_version_id for item in current_attempts}
@@ -590,7 +609,7 @@ class LearningTask:
         self,
         event_type: str,
         occurred_at: datetime,
-        payload: dict[str, str | int | None] | None = None,
+        payload: Mapping[str, JsonValue] | None = None,
     ) -> DomainEvent:
         return DomainEvent(
             event_id=f"event_{uuid4().hex}",

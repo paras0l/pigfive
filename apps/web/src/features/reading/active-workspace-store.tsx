@@ -26,10 +26,17 @@ import { type TemporaryTaskItem } from "./temporary-task-panel";
 import type { ActiveTaskWorkspaceProps } from "./active-workspace-shared";
 import { type SelectionAnchor, type WorkspaceTab } from "./active-workspace-shared";
 
+type NoteAssetState = "saving" | "saved" | "failed";
+
+function workspaceNoteAssetKey(entry: WorkspaceNoteEntry) {
+  return JSON.stringify([entry.noteId, entry.text.trimEnd()]);
+}
+
 export function useActiveWorkspaceStore({
   workspace,
   preferences,
-}: Pick<ActiveTaskWorkspaceProps, "workspace" | "preferences">) {
+  onSaveLearningAsset,
+}: Pick<ActiveTaskWorkspaceProps, "workspace" | "preferences" | "onSaveLearningAsset">) {
   const { material, task } = workspace;
   const restoredAttempt = attemptDraft(task.attempts.at(-1));
   const [stored] = useState(() => loadDraft(workspace));
@@ -138,7 +145,11 @@ export function useActiveWorkspaceStore({
     saveState,
     noteSaveState,
   });
-  const [noteCaptured, setNoteCaptured] = useState(false);
+  const [noteAssetStates, setNoteAssetStates] = useState<Record<string, NoteAssetState>>({});
+  const savingOrSavedNotes = useRef(new Set<string>());
+  const noteAssetState = activeWorkspaceNote
+    ? noteAssetStates[workspaceNoteAssetKey(activeWorkspaceNote)]
+    : undefined;
   const [showEarlyEndConfirm, setShowEarlyEndConfirm] = useState(false);
   const [showRevisionEditor, setShowRevisionEditor] = useState(
     Boolean(
@@ -271,17 +282,56 @@ export function useActiveWorkspaceStore({
     setSaveState(saved ? "local" : "memory");
   };
 
-  const persistWorkspaceNoteNow = () => {
-    if (workspaceNoteEntries.length === 0) return;
+  const archiveWorkspaceNote = (entry: WorkspaceNoteEntry | null) => {
+    if (!entry || !entry.text.trim()) return;
+    const key = workspaceNoteAssetKey(entry);
+    if (savingOrSavedNotes.current.has(key)) return;
+    savingOrSavedNotes.current.add(key);
+    setNoteAssetStates((current) => ({ ...current, [key]: "saving" }));
+    const quote = entry.anchor.scope === "article" ? null : entry.anchor.textQuote;
+    const quotedSource = quote
+      ? `## 原文\n\n${quote.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`
+      : "";
+    const sourceTitle = Array.from(material.title).slice(0, 234).join("");
+    void onSaveLearningAsset({
+      kind: "reading_skill",
+      title: `随时记 · ${sourceTitle}`,
+      tags: ["随时记"],
+      sourceTitle,
+      sourceType: "task",
+      sourceTaskId: task.task_id,
+      taskNoteId: `${task.current_content_version_id}:${entry.noteId}`,
+      note: `${quotedSource}## 随时记\n\n${entry.text.trimEnd()}`,
+    }).then(
+      () => setNoteAssetStates((current) => ({ ...current, [key]: "saved" })),
+      () => {
+        savingOrSavedNotes.current.delete(key);
+        setNoteAssetStates((current) => ({ ...current, [key]: "failed" }));
+      },
+    );
+  };
+
+  const persistLocalWorkspaceNotes = (entries: WorkspaceNoteEntry[]) => {
+    if (entries.length === 0) return;
     const saved = saveWorkspaceNote({
       schemaVersion: 2,
       taskId: task.task_id,
       contentVersionId: task.current_content_version_id,
-      entries: workspaceNoteEntries,
-      text: workspaceNoteText(workspaceNoteEntries),
+      entries,
+      text: workspaceNoteText(entries),
       updatedAt: new Date().toISOString(),
     });
     setNoteSaveState(saved ? "local" : "memory");
+  };
+
+  const saveActiveWorkspaceNote = () => {
+    persistLocalWorkspaceNotes(workspaceNoteEntries);
+    archiveWorkspaceNote(activeWorkspaceNote);
+  };
+
+  const persistWorkspaceNoteNow = () => {
+    persistLocalWorkspaceNotes(workspaceNoteEntries);
+    workspaceNoteEntries.forEach(archiveWorkspaceNote);
   };
 
   const updateWorkspaceNote = (value: string | ((current: string) => string)) => {
@@ -312,7 +362,6 @@ export function useActiveWorkspaceStore({
       ];
     });
     setNoteSaveState("pending");
-    setNoteCaptured(false);
   };
 
   const openMarginNoteDraft = (anchor: WorkspaceNoteAnchor) => {
@@ -326,21 +375,19 @@ export function useActiveWorkspaceStore({
   const saveMarginNoteDraft = () => {
     if (!marginNoteDraft?.text.trim()) return;
     const now = new Date().toISOString();
-    const noteId = `note-${createClientToken()}`;
-    setWorkspaceNoteEntries((current) => [
-      ...current,
-      {
-        noteId,
-        text: marginNoteDraft.text.trim(),
-        anchor: marginNoteDraft.anchor,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]);
-    setActiveWorkspaceNoteId(noteId);
+    const entry: WorkspaceNoteEntry = {
+      noteId: `note-${createClientToken()}`,
+      text: marginNoteDraft.text.trimEnd(),
+      anchor: marginNoteDraft.anchor,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const entries = [...workspaceNoteEntries, entry];
+    setWorkspaceNoteEntries(entries);
+    setActiveWorkspaceNoteId(entry.noteId);
     setMarginNoteDraft(null);
-    setNoteSaveState("pending");
-    setNoteCaptured(false);
+    persistLocalWorkspaceNotes(entries);
+    archiveWorkspaceNote(entry);
     setProgressMessage("这条随时记已贴在原文旁，也能在“随时记”Tab 中继续编辑。");
   };
   return {
@@ -408,8 +455,7 @@ export function useActiveWorkspaceStore({
     activeWorkspaceNote,
     workspaceNote,
     noteSaveState,
-    noteCaptured,
-    setNoteCaptured,
+    noteAssetState,
     showEarlyEndConfirm,
     setShowEarlyEndConfirm,
     showRevisionEditor,
@@ -434,6 +480,7 @@ export function useActiveWorkspaceStore({
     activeIntensiveSession,
     persistNow,
     persistWorkspaceNoteNow,
+    saveActiveWorkspaceNote,
     updateWorkspaceNote,
     openMarginNoteDraft,
     saveMarginNoteDraft,

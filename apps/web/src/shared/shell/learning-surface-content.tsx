@@ -20,7 +20,9 @@ import type {
   LearningAsset,
   LearningAssetInput,
   LearningAssetsState,
+  VocabularyImportResult,
 } from "../../features/materials/learning-assets-storage";
+import { VOCABULARY_IMPORT_SOURCE } from "../../features/materials/learning-assets-storage";
 import type { MaterialQueueActions } from "../../features/materials/use-training-material-queue";
 import { useMaterialGenerationDraft, type useArticleImportDraft, type useLearningAssetDraft } from "../../features/materials/use-material-drafts";
 import type { MaterialGenerationConnection } from "../../features/materials/training-task-queue";
@@ -48,6 +50,7 @@ interface LearningSurfaceContentProps {
   assetsLoadFailed: boolean;
   captureLearningAsset: (input: LearningAssetInput) => void;
   saveLearningAsset: (input: LearningAssetInput) => Promise<LearningAsset>;
+  saveVocabularyImport: (words: string[]) => Promise<VocabularyImportResult>;
   setError: (message: string | null) => void;
   errorMessage: (reason: unknown) => string;
   vaultStatus: KnowledgeVaultStatus | null;
@@ -122,6 +125,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     assetsLoadFailed,
     captureLearningAsset,
     saveLearningAsset,
+    saveVocabularyImport,
     setError,
     errorMessage,
     vaultStatus,
@@ -186,6 +190,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         state={learningAssets}
         assetDraft={assetDraft}
         onAdd={saveLearningAsset}
+        onImportVocabulary={saveVocabularyImport}
         starActions={assetStarActions}
         onOpen={(asset) => {
           setError(null);
@@ -223,7 +228,6 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     content = (
       <LearnerProfilePanel
         temporaryTasksCompleted={temporaryTasksCompleted}
-        workspace={workspace}
         currentLevel={currentLevel}
         evidence={levelEvidence}
         evidenceLoadFailed={evidenceLoadFailed}
@@ -333,6 +337,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         articleImportDraft={articleImportDraft}
         refreshTrainingMaterials={refreshTrainingMaterials}
         syncedContextCount={pluginSyncStatus?.synced_context_count ?? 0}
+        hasImportedVocabulary={learningAssets.items.some((item) => item.sourceType === VOCABULARY_IMPORT_SOURCE)}
         obsidianConnection={materialGenerationConnection(pluginSyncStatus, syncPending, syncLoadFailed)}
         onRetryObsidianStatus={refreshPluginStatus}
         materialQueueActions={materialQueueActions}

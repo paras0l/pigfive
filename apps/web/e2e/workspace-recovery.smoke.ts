@@ -174,7 +174,9 @@ test("grammar choices keep the radio beside the answer at desktop and phone widt
   await page.route("**/api/learner/v1/runs/*/workspace", async (route) => {
     const response = await route.fetch();
     const workspace: LearnerWorkspaceView = await response.json();
-    if (!workspace.material) throw new Error("Expected a reading material in this workspace");
+    if (workspace.material?.content_type !== "matched_reading") {
+      throw new Error("Expected a reviewed reading material in this workspace");
+    }
     const challenge = workspace.material.grammar_challenge;
     challenge.task_kind = "relation_choice";
     challenge.options = [

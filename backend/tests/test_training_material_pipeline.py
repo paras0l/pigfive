@@ -394,7 +394,7 @@ def test_assessment_keeps_the_independently_valid_model_component(invalid_compon
 @pytest.mark.asyncio
 @pytest.mark.integration
 @pytest.mark.parametrize("repair_mode", ["none", "single", "mixed"])
-async def test_imported_and_ai_articles_use_the_same_reading_package(
+async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
     monkeypatch: pytest.MonkeyPatch,
     repair_mode: str,
 ) -> None:
@@ -497,14 +497,27 @@ async def test_imported_and_ai_articles_use_the_same_reading_package(
             ai_response = await client.post(
                 "/v1/training-materials/personalized", json={"goal": "Read English in context"}
             )
-            imported_response = await client.post(
-                "/v1/training-materials/imported",
-                json={"title": _IMPORTED_TITLE, "content": "\n\n".join(article)},
+            legacy_id = f"training_material_{uuid4().hex}"
+            legacy_job = new_material_job(
+                material_id=legacy_id,
+                learner_id=identity.learner_id,
+                title=_IMPORTED_TITLE,
+                paragraphs=article,
+                focus_points=[],
+                goal="Understand the article",
+                origin="learner_imported",
+                now=datetime.now(UTC),
             )
-            for response in (ai_response, imported_response):
-                assert response.status_code == 202, response.text
-                body = response.json()
-                jobs.append(body["material_id"])
+            assert ai_response.status_code == 202, ai_response.text
+            jobs.extend((ai_response.json()["material_id"], legacy_id))
+            async with get_engine().begin() as connection:
+                await connection.execute(
+                    tables.personalized_training_materials.insert().values(**legacy_job)
+                )
+            listed = await client.get("/v1/training-materials")
+            assert listed.status_code == 200, listed.text
+            by_id = {item["material_id"]: item for item in listed.json()}
+            for body in (by_id[job_id] for job_id in jobs):
                 assert body["status"] == "requested"
                 assert body["source_context_count"] == 0
                 assert body["generation_elapsed_ms"] is None

@@ -23,7 +23,7 @@ export function AuthDialog({
       className="experience-login-panel"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      initialFocus="[data-dialog-initial-focus], input"
+      initialFocus="[data-dialog-initial-focus], input:not([type=hidden])"
       dismissDisabled={closingDisabled}
       onDismiss={onClose}
     >

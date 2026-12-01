@@ -1,4 +1,4 @@
-"""Adapt learner-owned generated readings to the existing reading-lab contract."""
+"""Adapt learner-owned reading materials to the reading lab."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ from pigfive.reading.models import (
 
 _CONTENT_PREFIX = "training_material_"
 _EXPRESSION_MARKER = "__expression_v1"
+ARTICLE_IMPORT_VERSION = "learner_article_import_v1"
 _ALLOWED_ANNOTATIONS = [
     "vocabulary",
     "grammar",
@@ -138,22 +139,38 @@ def has_reviewed_reading_package(row: RowMapping | Mapping[str, Any]) -> bool:
     )
 
 
+def is_direct_article_import(row: RowMapping | Mapping[str, Any]) -> bool:
+    return row["source_kind"] == "imported" and row.get("graph_version") == ARTICLE_IMPORT_VERSION
+
+
+def is_reading_material_validated(row: RowMapping | Mapping[str, Any]) -> bool:
+    if is_direct_article_import(row):
+        return row["quality_status"] == "structurally_validated" and isinstance(
+            row["question_bank"], list
+        )
+    return has_reviewed_reading_package(row)
+
+
 def learner_item(
     row: RowMapping | Mapping[str, Any],
 ) -> dict[str, Any]:
-    if row["quality_status"] != "semantic_reviewed":
+    direct_import = is_direct_article_import(row)
+    required_status = "structurally_validated" if direct_import else "semantic_reviewed"
+    if row["quality_status"] != required_status:
         raise DomainError(
             PublicErrorCode.CONTENT_NOT_ELIGIBLE,
-            "personalized_reading_semantic_review_required",
+            "imported_reading_validation_required"
+            if direct_import
+            else "personalized_reading_semantic_review_required",
         )
     question_bank = row["question_bank"]
     grammar_annotations = row["grammar_annotations"]
-    if not isinstance(question_bank, list) or not question_bank:
+    if not isinstance(question_bank, list) or (not direct_import and not question_bank):
         raise DomainError(
             PublicErrorCode.CONTENT_NOT_ELIGIBLE,
             "personalized_reading_question_bank_missing",
         )
-    if not isinstance(grammar_annotations, list) or not grammar_annotations:
+    if not isinstance(grammar_annotations, list) or (not direct_import and not grammar_annotations):
         raise DomainError(
             PublicErrorCode.CONTENT_NOT_ELIGIBLE,
             "personalized_reading_grammar_annotation_missing",
@@ -164,7 +181,7 @@ def learner_item(
         for index, text in enumerate(row["paragraphs"], start=1)
     ]
     return {
-        "content_type": "matched_reading",
+        "content_type": "imported_reading" if direct_import else "matched_reading",
         "content_version_id": material_id,
         "title": str(row["title"]),
         "paragraphs": paragraphs,
@@ -176,7 +193,7 @@ def learner_item(
 
 def reading_question(row: RowMapping | Mapping[str, Any]) -> dict[str, Any]:
     question_bank = row["question_bank"]
-    if not isinstance(question_bank, list) or not question_bank:
+    if is_direct_article_import(row) or not isinstance(question_bank, list) or not question_bank:
         raise DomainError(
             PublicErrorCode.CONTENT_NOT_ELIGIBLE,
             "personalized_reading_question_bank_missing",

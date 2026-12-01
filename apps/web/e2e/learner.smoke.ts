@@ -228,10 +228,16 @@ test("guest opens progress and queues both kinds of reading material", async ({ 
     ).toBeVisible();
   });
 
-  await test.step("Import and enqueue an existing article", async () => {
+  await test.step("Import an article and answer its pasted exercises", async () => {
     await queue.getByText("导入已有文章", { exact: true }).click();
     await queue.getByLabel("文章标题").fill(articleTitle);
     await queue.getByLabel("文章正文").fill(paragraphs.join("\n\n"));
+    await queue.getByLabel("习题（可选）").fill(
+      "21. Who worked in the garden? [A] Volunteers [B] Tourists 22. Where did it open? A. In town B. At sea",
+    );
+    await expect(queue.getByText("已识别 2 道习题。")).toBeVisible();
+    await queue.getByText("预览排版").click();
+    await expect(queue.getByText("Who worked in the garden?", { exact: true })).toBeVisible();
     const submitted = waitForPost(page, "/v1/training-materials/imported");
     await queue.getByRole("button", { name: "导入并加入训练队列" }).click();
     const response = await submitted;
@@ -241,9 +247,50 @@ test("guest opens progress and queues both kinds of reading material", async ({ 
       source_kind: "imported",
       request_origin: "learner_imported",
       title: articleTitle,
+      status: "ready",
+      imported_exercise_count: 2,
     });
-    const card = queue.getByRole("article").filter({ hasText: "导入原文 · AI 生成训练内容" });
+    const card = queue.getByRole("article").filter({ hasText: "2 道习题" });
     await expect(card.getByRole("heading", { name: articleTitle })).toBeVisible();
+    await card.getByRole("button", { name: "选择并开始" }).click();
+    const exercises = page.getByRole("region", { name: "习题 · 2 道" });
+    const firstQuestion = exercises.getByRole("group", { name: "21. Who worked in the garden?" });
+    const secondQuestion = exercises.getByRole("group", { name: "22. Where did it open?" });
+    const volunteers = firstQuestion.getByRole("radio", { name: /Volunteers/ });
+    const tourists = firstQuestion.getByRole("radio", { name: /Tourists/ });
+    const atSea = secondQuestion.getByRole("radio", { name: /At sea/ });
+    await firstQuestion.getByText("Volunteers", { exact: true }).click();
+    await expect(volunteers).toBeChecked();
+    await volunteers.press("ArrowDown");
+    await expect(tourists).toBeChecked();
+    await expect(volunteers).not.toBeChecked();
+    await secondQuestion.getByText("At sea", { exact: true }).click();
+    await expect(tourists).toBeChecked();
+    await expect(atSea).toBeChecked();
+
+    await page.getByRole("tab", { name: "随时记" }).click();
+    await expect(exercises).toHaveCount(0);
+    await page.getByRole("tab", { name: "习题", exact: true }).click();
+    await expect(tourists).toBeChecked();
+    await expect(atSea).toBeChecked();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "继续阅读", exact: true }).click();
+    await expect(tourists).toBeChecked();
+    await expect(atSea).toBeChecked();
+    await expect(page.getByText("已作答 2 / 2 道")).toBeVisible();
+
+    const completing = page.waitForResponse((reply) =>
+      reply.request().method() === "POST" && /\/v1\/tasks\/[^/]+\/complete$/.test(reply.url()),
+    );
+    await page.getByRole("button", { name: "完成阅读" }).click();
+    const completion = await completing;
+    expect(completion.status()).toBe(200);
+    expect(completion.request().postDataJSON()).toMatchObject({ imported_answers: { 21: "B", 22: "B" } });
+    await page.getByText("查看本次作答").click();
+    await expect(page.getByText("第 21 题 · B. Tourists")).toBeVisible();
+    await expect(page.getByText("第 22 题 · B. At sea")).toBeVisible();
+    await expect(page.getByRole("button", { name: "进入阅读回顾" })).toBeVisible();
   });
 });
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { confirmEmailCode, requestEmailCode } from "./auth-api";
+import { AuthApiError, confirmEmailCode, requestEmailCode } from "./auth-api";
 
 export function useEmailChallenge() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [codeRequested, setCodeRequested] = useState(false);
+  const [delivery, setDelivery] = useState<"smtp" | "console" | "previous" | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
@@ -22,12 +22,24 @@ export function useEmailChallenge() {
   }, [resendAt]);
 
   const send = async () => {
-    const result = await requestEmailCode(email.trim());
-    setCodeRequested(true);
-    setCode("");
-    setVerificationToken(null);
-    setResendSeconds(result.resend_after_seconds);
-    setResendAt(Date.now() + result.resend_after_seconds * 1000);
+    let seconds: number;
+    try {
+      const result = await requestEmailCode(email.trim());
+      setDelivery(result.delivery_mode ?? "previous");
+      setCode("");
+      setVerificationToken(null);
+      seconds = result.resend_after_seconds;
+    } catch (reason) {
+      if (
+        !(reason instanceof AuthApiError)
+        || reason.message !== "verification_resend_too_soon"
+        || reason.retryAfterSeconds === null
+      ) throw reason;
+      setDelivery((current) => current ?? "previous");
+      seconds = reason.retryAfterSeconds;
+    }
+    setResendSeconds(seconds);
+    setResendAt(Date.now() + seconds * 1000);
   };
 
   const verify = async () => {
@@ -38,7 +50,7 @@ export function useEmailChallenge() {
   };
 
   const reset = () => {
-    setCodeRequested(false);
+    setDelivery(null);
     setCode("");
     setVerificationToken(null);
     setResendAt(0);
@@ -50,7 +62,8 @@ export function useEmailChallenge() {
     setEmail,
     code,
     setCode,
-    codeRequested,
+    codeRequested: delivery !== null,
+    delivery,
     resendSeconds,
     verificationToken,
     send,

@@ -152,6 +152,20 @@ idempotency_records = sa.Table(
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
 )
 
+control_model_configs = sa.Table(
+    "control_model_configs",
+    metadata,
+    sa.Column("project_key", sa.String(64), primary_key=True),
+    sa.Column("provider", sa.String(32), nullable=False),
+    sa.Column("model", sa.String(160)),
+    sa.Column("version", sa.Integer(), nullable=False),
+    sa.CheckConstraint(
+        "provider IN ('environment', 'deterministic_fixture', 'ollama', 'deepseek', 'longcat')",
+        name="ck_control_model_config_provider",
+    ),
+    sa.CheckConstraint("version >= 1", name="ck_control_model_config_version"),
+)
+
 control_tool_policies = sa.Table(
     "control_tool_policies",
     metadata,
@@ -201,6 +215,7 @@ control_prompts = sa.Table(
 __all__ = [
     "audit_events",
     "control_audit_events",
+    "control_model_configs",
     "control_prompts",
     "control_tool_policies",
     "idempotency_records",

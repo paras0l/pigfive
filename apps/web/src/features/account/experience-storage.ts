@@ -5,6 +5,7 @@ import { normalizeThemeId } from "../../shared/theme/registry";
 const LEGACY_EXPERIENCE_PREFIX = "pigfive:learner-experience:v1:";
 const LEGACY_PREFERENCES_PREFIX = "pigfive:learner-preferences:v1:";
 const TEMPORARY_TASK_COUNT_PREFIX = "pigfive:temporary-task-count:v1:";
+const CORRECTION_TONES = ["gentle", "encouraging", "guided", "direct"] as const;
 
 interface LegacyExperience {
   preferences?: unknown;
@@ -19,7 +20,7 @@ function readLegacyExperience(learnerId: string): LegacyExperience | null {
 export interface LearnerPreferences {
   assistanceMode: "ask_first" | "proactive" | "quiet";
   feedbackDetail: "concise" | "balanced" | "detailed";
-  correctionTone: "gentle" | "direct";
+  correctionTone: (typeof CORRECTION_TONES)[number];
   showDecisionTrace: boolean;
   temporaryTasksEnabled: boolean;
   readingComfort: "compact" | "comfortable" | "spacious";
@@ -48,6 +49,8 @@ export function normalizeLearnerPreferences(value: unknown): LearnerPreferences 
   return {
     ...DEFAULT_PREFERENCES,
     ...preferences,
+    correctionTone: CORRECTION_TONES.find((tone) => tone === preferences.correctionTone)
+      ?? DEFAULT_PREFERENCES.correctionTone,
     skin: normalizeThemeId(preferences.skin),
     collectorMode: preferences.collectorMode === "night" ? "night" : "day",
   };

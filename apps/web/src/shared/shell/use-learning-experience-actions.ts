@@ -7,6 +7,7 @@ import {
   createLearningAsset,
   createRun,
   getWorkspace,
+  importVocabularyWords,
   LearnerApiError,
   startPersonalizedReading,
   type PersonalizedTrainingMaterial,
@@ -159,6 +160,18 @@ export function useLearningExperienceActions(context: LearningExperienceActionsC
     return asset;
   }, [setLearningAssets]);
 
+  const saveVocabularyImport = useCallback(async (words: string[]) => {
+    const result = await importVocabularyWords(words);
+    if (result.items.length) {
+      const added = new Set(result.items.map((item) => item.assetId));
+      setLearningAssets((current) => ({
+        ...current,
+        items: [...result.items, ...current.items.filter((item) => !added.has(item.assetId))],
+      }));
+    }
+    return result;
+  }, [setLearningAssets]);
+
   const captureLearningAsset = useCallback((input: LearningAssetInput) => {
     void saveLearningAsset(input).catch((reason: unknown) => setError(errorMessage(reason)));
   }, [saveLearningAsset, setError]);
@@ -227,6 +240,7 @@ export function useLearningExperienceActions(context: LearningExperienceActionsC
     resumeTraining,
     captureLearningAsset,
     saveLearningAsset,
+    saveVocabularyImport,
     startPersonalizedMaterial,
     startNextReading,
     closeThemeArtbook,

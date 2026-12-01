@@ -3,6 +3,7 @@
 
 from pigfive.agent.runtime.model import AnnotationAnalysisResult, GatewayOutcome
 from pigfive.reading.schemas import AnnotationAnalysisView
+from pigfive.reading.sentence_notes import build_sentence_notes
 
 
 def annotation_analysis_view(
@@ -11,6 +12,7 @@ def annotation_analysis_view(
     analysis_id: str,
     learning_count: int | None = None,
     dictionary_ref: str | None = None,
+    sentence_text: str | None = None,
 ) -> AnnotationAnalysisView:
     dictionary_only = result.reason_code == "annotation_analysis_dictionary_only" or (
         dictionary_ref is not None and result.used_fallback
@@ -46,6 +48,7 @@ def annotation_analysis_view(
         vocabulary_note=result.vocabulary_note,
         learning_count=learning_count,
         grammar_structure=list(result.grammar_structure),
+        sentence_notes=build_sentence_notes(sentence_text, result) if sentence_text else None,
         sentence_components=[
             {
                 "role": role,

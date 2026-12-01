@@ -11,6 +11,7 @@ from pigfive.agent.memory.memory_text_analysis import READABLE_ANALYZER_VERSIONS
 from pigfive.integrations.obsidian.library_folders import library_asset_kind_sql
 from pigfive.integrations.obsidian.study_excerpts import study_excerpt
 from pigfive.persistence import tables
+from pigfive.reading.vocabulary_import import VOCABULARY_IMPORT_SOURCE
 
 
 async def evidence_rows(
@@ -54,18 +55,27 @@ async def evidence_rows(
         )
         .where(versions.c.learner_id == learner_id)
     )
-    passage = sa.select(
-        passages.c.passage_id,
-        passages.c.passage_id,
-        sa.null(),
-        passages.c.topic_key,
-        sa.null(),
-        passages.c.quote,
-        passages.c.source_revision_id,
-        passages.c.asset_id,
-        sa.literal("learner_note"),
-        passages.c.heading,
-    ).where(passages.c.learner_id == learner_id)
+    imported_vocabulary = streams.c.provider == VOCABULARY_IMPORT_SOURCE
+    passage = (
+        sa.select(
+            passages.c.passage_id,
+            passages.c.passage_id,
+            sa.null(),
+            sa.case((imported_vocabulary, passages.c.quote), else_=passages.c.topic_key),
+            sa.case((imported_vocabulary, passages.c.quote)),
+            passages.c.quote,
+            passages.c.source_revision_id,
+            passages.c.asset_id,
+            sa.case((imported_vocabulary, VOCABULARY_IMPORT_SOURCE), else_="learner_note"),
+            passages.c.heading,
+        )
+        .select_from(
+            passages.join(
+                revisions, revisions.c.source_revision_id == passages.c.source_revision_id
+            ).join(streams, streams.c.source_stream_id == revisions.c.source_stream_id)
+        )
+        .where(passages.c.learner_id == learner_id)
+    )
     if not include_notes:
         passage = passage.where(sa.false())
     if pinned_ids is None:
@@ -158,6 +168,7 @@ async def evidence_rows(
             grants.c.purpose == "recall_to_agent",
             grants.c.active,
             connections.c.revoked_at.is_(None),
+            sa.or_(~imported_vocabulary, assets.c.asset_id.is_not(None)),
         )
     )
     if pinned_ids is None:

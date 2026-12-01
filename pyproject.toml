@@ -29,6 +29,7 @@ dependencies = [
   "uvicorn[standard]>=0.35,<1",
   "json-repair>=0.61.7",
   "networkx>=3.5,<4",
+  "mcp>=1.28,<2",
 ]
 
 [project.scripts]

@@ -1,6 +1,13 @@
 import type { AttemptView } from "../../shared/api/contracts";
 import type { LearnerPreferences } from "../account/experience-storage";
 
+const CORRECTION_TONE_INTROS: Record<LearnerPreferences["correctionTone"], string> = {
+  gentle: "先看这一处：",
+  encouraging: "接下来可以从这一步开始。",
+  guided: "你会从哪里开始核对？",
+  direct: "需要修改：",
+};
+
 export function preferenceAdjustedFeedback(
   content: string,
   preferences: Pick<LearnerPreferences, "correctionTone" | "feedbackDetail">,
@@ -9,8 +16,7 @@ export function preferenceAdjustedFeedback(
   const firstSentence = normalized.match(/^.*?[。！？.!?]/u)?.[0]?.trim();
   const detail =
     preferences.feedbackDetail === "concise" ? (firstSentence ?? normalized) : normalized;
-  const prefix = preferences.correctionTone === "direct" ? "需要修改：" : "先看这一处：";
-  return `${prefix}${detail}`;
+  return `${CORRECTION_TONE_INTROS[preferences.correctionTone]}${detail}`;
 }
 
 export function attemptDraft(attempt: AttemptView | undefined) {

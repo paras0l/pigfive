@@ -1,20 +1,30 @@
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
+from time import perf_counter
 
 import sqlalchemy as sa
-from fastapi import Request
+import structlog
+from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from pigfive.agent import AnnotationAnalysisGateway
 from pigfive.agent import AnnotationAnalysisRequest as GatewayAnnotationAnalysisRequest
+from pigfive.agent.contracts.teaching import DEFAULT_CORRECTION_TONE
 from pigfive.agent.runtime.model_tool_runtime import SqlAlchemyModelToolRuntime
 from pigfive.agent.tools import ToolContext, ToolResult, ToolStatus
 from pigfive.agent.tools.tool_audit import SqlAlchemyToolAuditPort
 from pigfive.agent.tools.tool_policy import SqlAlchemyToolPolicyPort
 from pigfive.agent.workflows.context_lab import ContextLabWorkflow
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.identity.learner_preference_routes import load_learner_preferences
+from pigfive.integrations.markmap_mcp import (
+    MARKMAP_MCP_TOOL,
+    MARKMAP_POLICY_KEY,
+    MarkmapUnavailable,
+    render_markmap,
+)
 from pigfive.integrations.models.model_adapters import annotation_analysis_adapter
 from pigfive.materials.personalized_reading_content import material_row_for_task
 from pigfive.materials.personalized_reading_content import (
@@ -36,6 +46,7 @@ from pigfive.reading.annotation_analysis_usage import (
 from pigfive.reading.annotation_analysis_view import annotation_analysis_view
 from pigfive.reading.commands import AddAnnotation, RemoveAnnotation
 from pigfive.reading.errors import DomainError
+from pigfive.reading.follow_up_tools import follow_up_tools
 from pigfive.reading.grammar_challenge import GrammarTaskKind
 from pigfive.reading.grammar_challenges import (
     reveal_grammar_challenge_answer,
@@ -43,6 +54,7 @@ from pigfive.reading.grammar_challenges import (
     verify_grammar_correction,
 )
 from pigfive.reading.intensive_answer_events import IntensiveAnswerAttempt, intensive_failure_reason
+from pigfive.reading.intensive_assets import archive_intensive_reading
 from pigfive.reading.intensive_delivery import IntensiveDelivery
 from pigfive.reading.intensive_details import open_intensive_detail
 from pigfive.reading.models import TaskType, TextSpan
@@ -71,14 +83,24 @@ from pigfive.reading.schemas import (
     AnnotationRequest,
     GrammarChallengeUpdateView,
     GrammarCorrectionRequest,
+    Identifier,
     LearnerTaskView,
     MaterialFeedbackRequest,
     MaterialFeedbackView,
     RemoveAnnotationRequest,
+    SpanInput,
+)
+from pigfive.reading.sentence_notes import (
+    SentenceMindMapView,
+    SentenceNotesView,
+    restore_sentence_notes,
+    sentence_notes_markdown,
 )
 from pigfive.reading.vocabulary_dictionary import record_vocabulary_learning
 from pigfive.reading.word_analysis import analyze_word
 from pigfive.settings import get_settings
+
+logger = structlog.get_logger(__name__)
 
 
 @learner_router.get("/tasks/{task_id}", response_model=LearnerTaskView)
@@ -317,6 +339,86 @@ async def undo_annotation(
     return learner_task_view(task, replayed)
 
 
+@learner_router.post("/tasks/{task_id}/annotations/{analysis_id}/mind-map")
+async def create_sentence_mind_map(
+    task_id: str, analysis_id: Identifier, span: SpanInput | None = None
+) -> SentenceMindMapView:
+    ledger = tables.model_invocation_ledger.c
+    async with get_engine().connect() as connection:
+        saved = (
+            await connection.execute(
+                sa.select(ledger.response_payload, ledger.workflow_run_id, ledger.invocation_key)
+                .where(
+                    ledger.task_id == task_id,
+                    ledger.tool_name == ANNOTATION_TOOL,
+                    ledger.status == "completed",
+                    ledger.response_payload["analysis_id"].astext == analysis_id,
+                )
+                .order_by(ledger.created_at.desc())
+                .limit(1)
+            )
+        ).one_or_none()
+        if saved is None:
+            raise HTTPException(status_code=404, detail="sentence_notes_not_found")
+        stored = saved.response_payload.get("sentence_notes")
+        notes = SentenceNotesView.model_validate(stored) if stored is not None else None
+        if notes is None and span is not None:
+            usage = tables.intensive_detail_usage.c
+            bound = await connection.scalar(
+                sa.select(usage.analysis_id)
+                .where(
+                    usage.analysis_id == analysis_id,
+                    usage.task_id == task_id,
+                    usage.parent_invocation_key == saved.invocation_key,
+                    usage.span_digest == _request_hash(span),
+                )
+                .limit(1)
+            )
+            if bound is not None:
+                analysis = AnnotationAnalysisView.model_validate(saved.response_payload)
+                notes = restore_sentence_notes(span.text_quote, analysis)
+        if notes is None:
+            raise HTTPException(status_code=404, detail="sentence_notes_not_found")
+        enabled, version = await SqlAlchemyToolPolicyPort(connection).state(
+            tool_name=MARKMAP_POLICY_KEY
+        )
+
+    if not enabled:
+        return SentenceMindMapView(notes=notes, tool=MARKMAP_MCP_TOOL, status="disabled")
+    started = perf_counter()
+    reason = None
+    html = None
+    try:
+        html = await render_markmap(
+            sentence_notes_markdown(notes), entrypoint=get_settings().markmap_mcp_entrypoint
+        )
+    except MarkmapUnavailable as exc:
+        reason = str(exc)
+        logger.warning("sentence_mind_map_unavailable", reason=reason)
+    elapsed_ms = round((perf_counter() - started) * 1000)
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            tables.audit_events.insert().values(
+                audit_event_id=_id("mcp_call"),
+                workflow_run_id=saved.workflow_run_id,
+                invocation_key=saved.invocation_key,
+                actor_type="learner",
+                action=MARKMAP_POLICY_KEY,
+                reason_code=reason or "succeeded",
+                target_version=version,
+                created_at=datetime.now(UTC),
+            )
+        )
+    return SentenceMindMapView(
+        notes=notes,
+        tool=MARKMAP_MCP_TOOL,
+        status="failed" if reason else "ready",
+        html=html,
+        reason=reason,
+        elapsed_ms=elapsed_ms,
+    )
+
+
 @learner_router.post(
     "/tasks/{task_id}/annotations/analyze",
     response_model=AnnotationAnalysisView,
@@ -488,6 +590,26 @@ async def _analyze_annotation(
             analysis_cache_variant += f":model_overrides={overrides!r}"
         if defer_details:
             analysis_cache_variant += ":deferred_details_v1"
+        sentence_notes_requested = (
+            body.analysis_mode == "intensive_reading" and detail is None and body.follow_up is None
+        )
+        translation_feedback_requested = sentence_notes_requested or (
+            body.follow_up is not None and body.follow_up.target_kind == "translation_issue"
+        )
+        correction_tone = DEFAULT_CORRECTION_TONE
+        if translation_feedback_requested:
+            preferences = await load_learner_preferences(connection, identity.learner_id)
+            correction_tone = preferences.preferences.correction_tone
+            analysis_cache_variant += f":translation_feedback_v1:{correction_tone}"
+        source_title = None
+        if sentence_notes_requested:
+            analysis_cache_variant += ":sentence_outline_v1"
+            source = (
+                personalized_row
+                if personalized_row is not None
+                else content_catalog.learner_item(content_version_id)
+            )
+            source_title = source.get("title")
         # The same offered detail uses one reservation even if clients vary unrelated fields.
         request_identity = (
             f"intensive_detail_v1:{detail.analysis_id}:{detail.kind}:{span_digest}"
@@ -506,9 +628,14 @@ async def _analyze_annotation(
             content_version_id=content_version_id,
             selected_text=span.text_quote,
             paragraph_context=paragraph_context,
-            selection_scope="sentence_or_paragraph" if detail is not None else plan.selection_scope,
+            selection_scope=(
+                "sentence_or_paragraph"
+                if body.analysis_mode == "intensive_reading"
+                else plan.selection_scope
+            ),
             learner_question=learner_question,
             analysis_mode=body.analysis_mode,
+            correction_tone=correction_tone,
             defer_intensive_details=defer_details,
             intensive_detail=detail.kind if detail is not None else None,
             learner_translation=body.learner_translation,
@@ -574,11 +701,12 @@ async def _analyze_annotation(
                 context=delivery_context,
                 request_digest=delivery_digest,
                 span_digest=span_digest,
-                request=replace(gateway_input, selection_scope="sentence_or_paragraph"),
+                request=gateway_input,
                 gateway=gateway,
                 settings=settings,
                 estimate_usd=adapter.estimated_cost_usd,
                 tool_payload=body.model_dump(mode="json"),
+                source_title=source_title,
             )
             return StreamingResponse(
                 delivery.stream(),
@@ -609,6 +737,13 @@ async def _analyze_annotation(
                 replace(
                     gateway_input,
                     learner_memory=tuple((memory.title, memory.content) for memory in memories),
+                    model_tools=(
+                        await follow_up_tools(connection, tool_runtime, span.text_quote)
+                        if body.follow_up is not None
+                        and settings.model_adapter == "deepseek"
+                        and settings.enable_remote_model_calls
+                        else ()
+                    ),
                 ),
                 budget,
             )
@@ -657,7 +792,16 @@ async def _analyze_annotation(
             )
             cached_response.setdefault("confidence", None)
             cached_response.setdefault("provider_ref", None)
-            return AnnotationAnalysisView.model_validate(cached_response)
+            response = AnnotationAnalysisView.model_validate(cached_response)
+            if sentence_notes_requested:
+                await archive_intensive_reading(
+                    connection,
+                    learner_id=identity.learner_id,
+                    source_title=source_title,
+                    request=gateway_input,
+                    result=response,
+                )
+            return response
 
         async def analyze_selection_application(tool_runtime: ToolContext) -> ToolResult[object]:
             gateway_tool_result = await invoke_annotation_model(tool_runtime)
@@ -690,6 +834,7 @@ async def _analyze_annotation(
                 analysis_id=_id("annotation_analysis"),
                 learning_count=learning_count,
                 dictionary_ref=gateway_input.dictionary_provider_ref,
+                sentence_text=span.text_quote if sentence_notes_requested else None,
             )
             if detail is not None and result.used_fallback:
                 ledger = tables.model_invocation_ledger
@@ -726,7 +871,16 @@ async def _analyze_annotation(
             audit_port=SqlAlchemyToolAuditPort(connection),
             policy_port=SqlAlchemyToolPolicyPort(connection),
         )
-        return AnnotationAnalysisView.model_validate(_require_tool_success(tool_result))
+        response = AnnotationAnalysisView.model_validate(_require_tool_success(tool_result))
+        if sentence_notes_requested:
+            await archive_intensive_reading(
+                connection,
+                learner_id=identity.learner_id,
+                source_title=source_title,
+                request=gateway_input,
+                result=response,
+            )
+        return response
 
 
 # ruff: noqa: RUF001

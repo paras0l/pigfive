@@ -11,6 +11,10 @@ import {
   SENTENCE_COMPONENT_LABELS,
 } from "./intensive-reading";
 
+function translationReviewCopy(text: string): string {
+  return text.replace(/^学习者(?:的)?译文/u, "你的译文").replace(/^学习者将/u, "你把");
+}
+
 export function TranslationReview({
   translation,
   review,
@@ -31,6 +35,7 @@ export function TranslationReview({
   const titleId = useId();
   const ReviewCard = onFollowUp ? HintButton : "div";
   const actionProps = onFollowUp ? { type: "button" as const, hint: "就这条翻译诊断继续追问。" } : {};
+  const summary = review ? translationReviewCopy(review.summary) : "";
   return (
     <section className="intensive-translation-review" aria-labelledby={titleId}>
       <h4 id={titleId}>翻译诊断</h4>
@@ -53,45 +58,50 @@ export function TranslationReview({
             onClick={onFollowUp && (() =>
               onFollowUp({
                 kind: "translation_issue",
-                label: "翻译诊断总评",
-                content: review.summary,
-                suggestedQuestions: ["我的翻译最需要先改哪一处？", "这个判断依据原句哪里？"],
+                label: "译文整体反馈",
+                content: summary,
+                suggestedQuestions: ["我的译文可以先看哪一处？", "原句里有哪些判断线索？"],
               }))}
           >
-            <strong>总体判断</strong>
-            <span>{review.summary}</span>
+            <strong>整体反馈</strong>
+            <span>{summary}</span>
           </ReviewCard>
           {review.strengths.length > 0 ? (
             <ul className="translation-strengths">
               {review.strengths.map((strength) => (
-                <li key={strength}>{strength}</li>
+                <li key={strength}>{translationReviewCopy(strength)}</li>
               ))}
             </ul>
           ) : null}
           <div className="translation-issue-list">
-            {review.issues.map((issue, index) => (
-              <ReviewCard
-                {...actionProps}
-                className="intensive-follow-up-card translation-issue"
-                key={`${issue.kind}:${issue.source_quote}:${index}`}
-                onClick={onFollowUp && (() =>
-                  onFollowUp({
-                    kind: "translation_issue",
-                    label: translationIssueLabel(issue.kind),
-                    content: `${issue.source_quote}｜${issue.explanation}｜${issue.suggestion}`,
-                    suggestedQuestions: [
-                      "为什么这里不能按我的方式翻译？",
-                      "如何判断这里的范围或逻辑？",
-                    ],
-                  }))}
-              >
-                <span>{translationIssueLabel(issue.kind)}</span>
-                <strong>“{issue.source_quote}”</strong>
-                {issue.learner_excerpt ? <small>你的表达：{issue.learner_excerpt}</small> : null}
-                <p>{issue.explanation}</p>
-                <small>建议：{issue.suggestion}</small>
-              </ReviewCard>
-            ))}
+            {review.issues.map((issue, index) => {
+              const label = translationIssueLabel(issue.kind);
+              const explanation = translationReviewCopy(issue.explanation);
+              const suggestion = translationReviewCopy(issue.suggestion);
+              return (
+                <ReviewCard
+                  key={`${issue.kind}:${issue.source_quote}:${index}`}
+                  {...actionProps}
+                  className="intensive-follow-up-card translation-issue"
+                  onClick={onFollowUp && (() =>
+                    onFollowUp({
+                      kind: "translation_issue",
+                      label,
+                      content: `${issue.source_quote}｜${explanation}｜${suggestion}`,
+                      suggestedQuestions: [
+                        "这里怎样译更贴近原文？",
+                        "原句哪一部分能帮我判断？",
+                      ],
+                    }))}
+                >
+                  <span>{label}</span>
+                  <strong>“{issue.source_quote}”</strong>
+                  {issue.learner_excerpt ? <small>你的表达：{issue.learner_excerpt}</small> : null}
+                  <p>{explanation}</p>
+                  <small>建议：{suggestion}</small>
+                </ReviewCard>
+              );
+            })}
           </div>
         </>
       ) : translation && onFollowUp ? (

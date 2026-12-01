@@ -41,6 +41,14 @@ async def test_control_routes_require_a_distinct_bearer_token(
             "/control/v1/tools/example/policy", json={"enabled": True, "expected_version": 0}
         )
         assert denied.status_code == 401
+        assert (
+            await client.put(
+                "/control/v1/agent/model", json={"provider": "ollama", "expected_version": 0}
+            )
+        ).status_code == 401
+        assert (
+            await client.post("/control/v1/agent/model/test", json={"expected_version": 0})
+        ).status_code == 401
 
         authenticated = await client.get(
             "/control/v1/users?limit=0", headers={"Authorization": f"Bearer {TOKEN}"}

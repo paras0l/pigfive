@@ -8,6 +8,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
 from pigfive.control.agent import router as agent_router
+from pigfive.control.mcp import router as mcp_router
+from pigfive.control.model_config import router as model_config_router
 from pigfive.control.operations import router as operations_router
 from pigfive.control.statistics import router as statistics_router
 from pigfive.control.user_usage import router as user_usage_router
@@ -52,4 +54,6 @@ def create_control_app() -> FastAPI:
     app.include_router(statistics_router)
     app.include_router(user_usage_router)
     app.include_router(agent_router)
+    app.include_router(model_config_router)
+    app.include_router(mcp_router)
     return app

@@ -1466,16 +1466,6 @@
   background: #fff8e8;
 }
 
-.asset-add-form {
-  margin-bottom: 20px;
-  padding: 22px;
-  border: 1px solid #bdcec3;
-  border-radius: 12px;
-  background: #f3f7f3;
-}
-
-.asset-add-form header,
-.asset-add-form footer,
 .asset-card header,
 .asset-card footer {
   display: flex;
@@ -1484,13 +1474,6 @@
   gap: 16px;
 }
 
-.asset-add-form h3 {
-  margin: 0;
-  color: #294637;
-  font-size: 16px;
-}
-
-.asset-add-form header > button,
 .asset-card header > button {
   display: grid;
   width: 32px;
@@ -1554,16 +1537,6 @@
 
 .asset-form-wide {
   grid-column: 1 / -1;
-}
-
-.asset-add-form footer > span {
-  color: #6e7972;
-  font-size: 0.8125rem;
-}
-
-.asset-add-form footer {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .asset-list {

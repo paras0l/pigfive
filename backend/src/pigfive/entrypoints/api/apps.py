@@ -18,6 +18,7 @@ from pigfive.identity.learner_usage import (
     set_learner_usage_context,
 )
 from pigfive.identity.learner_usage_routes import learner_usage_router
+from pigfive.integrations.models.runtime_settings import model_settings_scope
 from pigfive.integrations.obsidian.learning_asset_routes import (
     learning_asset_router,
     obsidian_sync_router,
@@ -72,7 +73,8 @@ def create_learner_app() -> FastAPI:
         request.state.learner_identity = identity
         usage_context = set_learner_usage_context(identity.learner_id)
         try:
-            return await call_next(request)
+            async with model_settings_scope():
+                return await call_next(request)
         finally:
             reset_learner_usage_context(usage_context)
 

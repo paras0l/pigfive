@@ -17,11 +17,14 @@ from uuid import UUID, uuid4
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pigfive.agent.runtime.model_errors import ModelProviderRequestError
 from pigfive.identity.learner_auth import LearnerIdentity
+from pigfive.integrations.models.model_adapters import vocabulary_extraction_adapter
+from pigfive.integrations.models.runtime_settings import load_model_settings
 from pigfive.integrations.obsidian.asset_capture_service import (
     capture_from_learner_content,
     deserialize_asset_capture_source,
@@ -38,7 +41,11 @@ from pigfive.integrations.obsidian.knowledge_vault import (
     KnowledgeVaultStatus,
     knowledge_vault_from_settings,
 )
-from pigfive.integrations.obsidian.learning_asset_service import insert_pending_asset
+from pigfive.integrations.obsidian.learning_asset_service import (
+    import_vocabulary_assets,
+    insert_pending_asset,
+    save_task_asset_snapshot,
+)
 from pigfive.integrations.obsidian.library_folders import library_asset_kind
 from pigfive.integrations.obsidian.obsidian_organizer import (
     complete_organization,
@@ -60,6 +67,7 @@ from pigfive.integrations.obsidian.study_topic_schedule import (
 )
 from pigfive.integrations.obsidian.study_topics import TopicPage, resolve_study_card, topic_pages
 from pigfive.integrations.obsidian.vault_delivery_service import (
+    DeliveryOperation,
     backfill_pending_delivery_commands,
     claim_plugin_deliveries,
     enqueue_vault_delivery,
@@ -76,6 +84,14 @@ from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
 from pigfive.public_errors import PublicErrorCode
 from pigfive.reading.errors import DomainError
+from pigfive.reading.vocabulary_import import (
+    MAX_VOCABULARY_IMPORT_TEXT,
+    MAX_VOCABULARY_IMPORT_WORDS,
+    ground_vocabulary_words,
+    normalize_vocabulary_word,
+    parse_vocabulary_list,
+    vocabulary_words_in_text,
+)
 from pigfive.settings import get_settings
 
 learning_asset_router = APIRouter(prefix="/v1/assets", tags=["learning-assets"])
@@ -118,11 +134,19 @@ class CreateLearningAssetRequest(BaseModel):
     source_intervention_id: str | None = Field(default=None, max_length=128)
     initial_content: str | None = Field(default=None, max_length=12_000)
     capture: LearningAssetCapture | None = None
+    task_note_id: str | None = Field(default=None, min_length=1, max_length=256)
 
     @model_validator(mode="after")
     def content_source_is_unambiguous(self) -> CreateLearningAssetRequest:
         if self.capture is not None and self.initial_content is not None:
             raise ValueError("asset_capture_and_initial_content_are_mutually_exclusive")
+        if self.task_note_id is not None and (
+            self.kind != "reading_skill"
+            or self.source_type != "task"
+            or not self.source_task_id
+            or not (self.initial_content or "").strip()
+        ):
+            raise ValueError("asset_task_note_requires_task_and_content")
         return self
 
     @field_validator("kind")
@@ -187,6 +211,27 @@ class LearningAssetView(BaseModel):
     created_at: datetime
     updated_at: datetime
     version: int
+
+
+class VocabularyExtractionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=MAX_VOCABULARY_IMPORT_TEXT)
+
+
+class VocabularyExtractionView(BaseModel):
+    words: list[str]
+
+
+class VocabularyImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    words: list[str] = Field(min_length=1, max_length=MAX_VOCABULARY_IMPORT_WORDS)
+
+
+class VocabularyImportView(BaseModel):
+    items: list[LearningAssetView]
+    skipped_count: int
 
 
 class AssetDenoiseComparisonView(BaseModel):
@@ -475,6 +520,50 @@ async def list_learning_assets(request: Request) -> list[LearningAssetView]:
             .all()
         )
     return [_asset_view(row) for row in rows]
+
+
+@learning_asset_router.post("/vocabulary/extract", response_model=VocabularyExtractionView)
+async def extract_learning_vocabulary(
+    body: VocabularyExtractionRequest,
+) -> VocabularyExtractionView:
+    text = body.text.strip()
+    words = parse_vocabulary_list(text)
+    if words is None:
+        pasted_words = vocabulary_words_in_text(text)
+        if not pasted_words:
+            return VocabularyExtractionView(words=[])
+        adapter = vocabulary_extraction_adapter()
+        if adapter is None:
+            raise HTTPException(status_code=503, detail="vocabulary_extraction_unavailable")
+        try:
+            words = ground_vocabulary_words(pasted_words, await adapter.extract(text))
+        except (ModelProviderRequestError, ValidationError) as exc:
+            raise HTTPException(
+                status_code=503, detail="vocabulary_extraction_unavailable"
+            ) from exc
+    if len(words) > MAX_VOCABULARY_IMPORT_WORDS:
+        raise HTTPException(status_code=422, detail="vocabulary_import_too_many_words")
+    return VocabularyExtractionView(words=words)
+
+
+@learning_asset_router.post("/vocabulary/import", response_model=VocabularyImportView)
+async def import_learning_vocabulary(
+    body: VocabularyImportRequest, request: Request
+) -> VocabularyImportView:
+    words = []
+    for raw in body.words:
+        word = normalize_vocabulary_word(raw)
+        if word is None:
+            raise HTTPException(status_code=422, detail="vocabulary_import_word_invalid")
+        words.append(word)
+    identity: LearnerIdentity = request.state.learner_identity
+    async with get_engine().begin() as connection:
+        rows = await import_vocabulary_assets(
+            connection, learner_id=identity.learner_id, words=words, now=datetime.now(UTC)
+        )
+    return VocabularyImportView(
+        items=[_asset_view(row) for row in rows], skipped_count=len(words) - len(rows)
+    )
 
 
 @learning_asset_router.get("/vault-status", response_model=KnowledgeVaultStatusView)
@@ -869,7 +958,9 @@ async def obsidian_wiki(
         learner_id = str(binding["learner_id"])
         generation = await security_generation(connection, learner_id)
         history = await read_wiki_history(connection, learner_id, connection_id)
-    edition = await compile_wiki_edition(history, connection_id, request)
+        settings = await load_model_settings(connection)
+    with get_settings.scoped(settings):
+        edition = await compile_wiki_edition(history, connection_id, request)
     async with get_engine().connect() as connection:
         current = await _require_obsidian_connection(connection, connection_id, authorization)
         if current["scope_version"] != binding["scope_version"] or (
@@ -1132,6 +1223,33 @@ async def create_learning_asset(
 ) -> LearningAssetView:
     identity: LearnerIdentity = request.state.learner_identity
     now = datetime.now(UTC)
+    if body.task_note_id is not None:
+        assert body.source_task_id is not None and body.initial_content is not None
+        tasks = tables.learning_tasks
+        runs = tables.workflow_runs
+        async with get_engine().begin() as connection:
+            owned_task = await connection.scalar(
+                sa.select(tasks.c.task_id)
+                .join(runs, runs.c.workflow_run_id == tasks.c.workflow_run_id)
+                .where(
+                    tasks.c.task_id == body.source_task_id,
+                    runs.c.learner_id == identity.learner_id,
+                )
+            )
+            if owned_task is None:
+                raise HTTPException(status_code=404, detail="task_not_found")
+            asset_id = await save_task_asset_snapshot(
+                connection,
+                learner_id=identity.learner_id,
+                task_id=body.source_task_id,
+                snapshot_key=f"workspace-note:{body.task_note_id}",
+                label="随时记",
+                source_title=body.source_title,
+                content=body.initial_content.strip(),
+                now=now,
+            )
+            return _asset_view(await _owned_asset(connection, identity.learner_id, asset_id))
+
     asset_id = f"asset_{uuid4().hex}"
     projection = project_asset_capture(body.capture) if body.capture is not None else None
     initial_content = (
@@ -1208,6 +1326,19 @@ async def sync_learning_asset(asset_id: str, request: Request) -> LearningAssetV
     now = datetime.now(UTC)
     async with get_engine().begin() as connection:
         await _owned_asset(connection, identity.learner_id, asset_id)
+        deliveries = tables.vault_delivery_commands
+        content = deliveries.c.command_payload["initial_content"].astext
+        initial_content = await connection.scalar(
+            sa.select(content)
+            .where(
+                deliveries.c.learner_id == identity.learner_id,
+                deliveries.c.asset_id == asset_id,
+                deliveries.c.operation == DeliveryOperation.CREATE.value,
+                content.is_not(None),
+            )
+            .order_by(deliveries.c.created_at.desc())
+            .limit(1)
+        )
         message_id = uuid4()
         await enqueue_vault_delivery(
             connection,
@@ -1219,7 +1350,7 @@ async def sync_learning_asset(asset_id: str, request: Request) -> LearningAssetV
                 "asset_id": asset_id,
                 "export_schema_version": "asset/v1",
                 "operation": "CREATE",
-                "initial_content": None,
+                "initial_content": initial_content,
             },
             occurred_at=now,
         )

@@ -30,6 +30,7 @@ export interface LearningHomeProps {
   articleImportDraft: ReturnType<typeof useArticleImportDraft>;
   refreshTrainingMaterials: () => void;
   syncedContextCount: number;
+  hasImportedVocabulary: boolean;
   obsidianConnection: MaterialGenerationConnection;
   onRetryObsidianStatus: () => void;
   materialQueueActions: MaterialQueueActions;
@@ -59,6 +60,7 @@ export function LearningHome({
   articleImportDraft,
   refreshTrainingMaterials,
   syncedContextCount,
+  hasImportedVocabulary,
   obsidianConnection,
   onRetryObsidianStatus,
   materialQueueActions,
@@ -148,6 +150,7 @@ export function LearningHome({
         importDraft={articleImportDraft}
         onRefresh={refreshTrainingMaterials}
         syncedContextCount={syncedContextCount}
+        hasImportedVocabulary={hasImportedVocabulary}
         obsidianConnection={obsidianConnection}
         onRetryObsidianStatus={onRetryObsidianStatus}
         actions={materialQueueActions}

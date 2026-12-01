@@ -45,6 +45,11 @@ export interface LearningAssetsState {
   items: LearningAsset[];
 }
 
+export interface VocabularyImportResult {
+  items: LearningAsset[];
+  skippedCount: number;
+}
+
 /**
  * `content` and `note` are transient compatibility inputs from existing
  * learning surfaces. They are deliberately ignored by the browser index and
@@ -60,6 +65,7 @@ export interface LearningAssetInput {
   sourceTaskId?: string;
   sourceAnnotationId?: string;
   sourceInterventionId?: string;
+  taskNoteId?: string;
   content?: string;
   note?: string;
   capture?: LearningAssetCapture;
@@ -86,6 +92,8 @@ export interface LearningAssetCapture {
   schemaVersion: "learning-asset-capture/v1";
   segments: LearningAssetCaptureSegment[];
 }
+
+export const VOCABULARY_IMPORT_SOURCE = "vocabulary_import";
 
 export const EMPTY_LEARNING_ASSETS: LearningAssetsState = {
   schemaVersion: 2,

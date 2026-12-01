@@ -13,9 +13,8 @@ import {
   type LevelAssessmentHistoryPage,
   type TrainingHistoryPage,
 } from "../../shared/api/api";
-import type { LearnerWorkspaceView } from "../../shared/api/contracts";
 import { Select } from "../../shared/ui/select";
-import { formatSessionDate, TRAINING_STAGE_LABELS } from "./learning-experience-display";
+import { formatSessionDate } from "./learning-experience-display";
 import {
   adaptationLevelLabel,
   confidenceLabel,
@@ -60,7 +59,6 @@ function ProgressHeadingIcon({ motif }: { motif: keyof typeof progressIconPaths 
 
 export function LearnerProfilePanel({
   temporaryTasksCompleted,
-  workspace,
   currentLevel,
   evidence,
   evidenceLoadFailed,
@@ -78,7 +76,6 @@ export function LearnerProfilePanel({
   onRefreshLevel,
 }: {
   temporaryTasksCompleted: number;
-  workspace: LearnerWorkspaceView | null;
   currentLevel: CurrentLevel | null;
   evidence: AssessmentEvidence | null;
   evidenceLoadFailed: boolean;
@@ -107,11 +104,6 @@ export function LearnerProfilePanel({
   const completedTasks = historySummary.completedTasks;
   const historySummaryAvailable = historySummary.completedSessions > 0 ||
     (!trainingHistoryPending && !trainingHistoryLoadFailed);
-  const stageLabel = workspace && workspace.run.lifecycle !== "completed"
-    ? TRAINING_STAGE_LABELS[workspace.run.stage]
-    : historySummary.completedSessions > 0
-      ? "等待下一轮阅读"
-      : historySummaryAvailable ? "可以开始阅读" : "暂未确认";
   const supportedTasks = historySummary.supportedTasks;
   const sessionCount = historySummary.completedSessions;
   const independentTasks = completedTasks - supportedTasks;
@@ -209,7 +201,6 @@ export function LearnerProfilePanel({
     <main className="insight-shell learning-progress">
       <header className="progress-masthead">
         <h1 className="learning-page-title">学习进度</h1>
-        <p>当前阶段 · {stageLabel}</p>
       </header>
 
       <div className="progress-overview">
@@ -238,6 +229,24 @@ export function LearnerProfilePanel({
               {isLevelPending ? <small>正在检查是否有更新…</small> : null}
             </div>
           ) : <p role="status">正在读取最新评估。</p>}
+          {currentLevel?.status === "ready" ? (
+            <dl className="progress-facts">
+              <div>
+                <dt>词汇水平</dt>
+                <dd>{vocabularyDirectlyMeasured
+                  ? dimensionLevelLabel(currentLevel.dimensions.vocabulary)
+                  : "尚无直接练习证据"}</dd>
+              </div>
+              <div>
+                <dt>语法掌握度</dt>
+                <dd>{dimensionLevelLabel(currentLevel.dimensions.grammar)}</dd>
+              </div>
+              <div>
+                <dt>阅读理解</dt>
+                <dd>{dimensionLevelLabel(currentLevel.dimensions.reading_comprehension)}</dd>
+              </div>
+            </dl>
+          ) : null}
         </section>
 
         <article className="next-focus-card" aria-labelledby="progress-next-heading">
@@ -305,27 +314,6 @@ export function LearnerProfilePanel({
           </h2>
         </header>
         <div className="progress-assessment">
-          {currentLevel?.status === "ready" ? (
-            <section aria-labelledby="assessment-dimensions-heading">
-              <h3 id="assessment-dimensions-heading">分项表现</h3>
-              <dl className="progress-facts">
-                <div>
-                  <dt>阅读理解</dt>
-                  <dd>{dimensionLevelLabel(currentLevel.dimensions.reading_comprehension)}</dd>
-                </div>
-                <div>
-                  <dt>词汇</dt>
-                  <dd>{vocabularyDirectlyMeasured
-                    ? dimensionLevelLabel(currentLevel.dimensions.vocabulary)
-                    : "尚无直接练习证据"}</dd>
-                </div>
-                <div>
-                  <dt>语法</dt>
-                  <dd>{dimensionLevelLabel(currentLevel.dimensions.grammar)}</dd>
-                </div>
-              </dl>
-            </section>
-          ) : null}
           <section aria-labelledby="progress-evidence-heading">
             <h3 id="progress-evidence-heading" ref={evidenceHeadingRef} tabIndex={-1}>
               {availableEvidence.length > 0

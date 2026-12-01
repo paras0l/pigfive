@@ -6,6 +6,8 @@ HTTP, shell, or raw model-provider capabilities to an agent.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -172,3 +174,13 @@ class ToolSpec(BaseModel):
 
 
 ToolPayload = dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ModelTool:
+    """A function offered to the model with a server-bound execution context."""
+
+    name: str
+    description: str
+    parameters: ToolPayload
+    invoke: Callable[[ToolPayload], Awaitable[ToolResult[ToolPayload]]]

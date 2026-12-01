@@ -29,6 +29,8 @@ async def freeze_task_reading_evidence(
     now: datetime,
 ) -> None:
     """Score the same question shown in the workspace and freeze the raw evidence."""
+    if current_task.is_imported_reading:
+        return
     material = current_task.current_material
     personalized_row = await material_row_for_task(connection, current_task)
     if personalized_row is None:

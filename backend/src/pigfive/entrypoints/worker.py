@@ -9,6 +9,7 @@ from pigfive.agent.runtime.observability import shutdown_observability
 from pigfive.entrypoints.background import BackgroundHandler, BackgroundScheduler, MaintenanceTask
 from pigfive.entrypoints.runtime import configure_observability
 from pigfive.integrations.models.provider_admission import shutdown_provider_admission
+from pigfive.integrations.models.runtime_settings import model_settings_scope
 from pigfive.integrations.obsidian.asset_exporter import (
     process_next_asset_export,
     requeue_interrupted_asset_exports,
@@ -36,10 +37,15 @@ logger = logging.getLogger(__name__)
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
 
 
+async def _dispatch_once(scheduler: BackgroundScheduler) -> bool:
+    async with model_settings_scope():
+        await scheduler.maintain()
+        return await scheduler.process_next()
+
+
 async def _dispatch(scheduler: BackgroundScheduler, stop: asyncio.Event, poll: float) -> None:
     while not stop.is_set():
-        await scheduler.maintain()
-        if not await scheduler.process_next():
+        if not await _dispatch_once(scheduler):
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=poll)
 
@@ -85,8 +91,7 @@ async def run_worker(*, stop_event: asyncio.Event | None = None, once: bool = Fa
         )
         if once:
             for scheduler in schedulers:
-                await scheduler.maintain()
-                if await scheduler.process_next():
+                if await _dispatch_once(scheduler):
                     return
             return
         async with asyncio.TaskGroup() as tasks:
