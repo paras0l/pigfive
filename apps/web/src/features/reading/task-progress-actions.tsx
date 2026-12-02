@@ -250,7 +250,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
           return;
         }
         if (currentTask.attempts.length === 0) {
-          currentTask = await saveAttempt(currentTask, attemptText);
+          currentTask = await saveAttempt(currentTask, attemptText, choice);
           onTaskChange(currentTask);
           clearDraft(task.task_id);
           setSaveState("clean");
@@ -258,7 +258,7 @@ export function useTaskProgressActions(context: TaskProgressActionsContext) {
           return;
         }
         if (hasUnansweredIntervention && latestIntervention) {
-          currentTask = await saveAttempt(currentTask, attemptText);
+          currentTask = await saveAttempt(currentTask, attemptText, choice);
           onTaskChange(currentTask);
           const v2 = currentTask.attempts.at(-1);
           if (!v2) throw new Error("V2 save was not confirmed");

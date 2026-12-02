@@ -37,6 +37,8 @@ def annotation_analysis_view(
         analysis_status = "abstained"
         provider_ref = None
         boundary_note = "当前仅提供分析步骤, 未完成可靠词义或句法解析；不回答题目、不代读全文。"
+        if result.selection_scope == "word_or_phrase" and result.used_remote_call:
+            boundary_note = "已尝试模型分析，暂未得到可核对的词义解释。请用提供的步骤回原句自查。"
     return AnnotationAnalysisView(
         analysis_id=analysis_id,
         analysis_status=analysis_status,

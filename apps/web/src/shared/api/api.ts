@@ -612,13 +612,22 @@ export async function listTrainingMaterialPage(
   return result;
 }
 
-export function generatePersonalizedTrainingMaterial(
+export async function generatePersonalizedTrainingMaterial(
   input: PersonalizedMaterialGenerationInput,
+  key = idempotencyKey("generate_personalized_material"),
 ): Promise<PersonalizedTrainingMaterial> {
-  return request<PersonalizedTrainingMaterial>("/v1/training-materials/personalized", {
+  const material = await request<PersonalizedTrainingMaterial>("/v1/training-materials/personalized", {
     method: "POST",
     body: JSON.stringify(input),
+    headers: { "Idempotency-Key": key },
   });
+  if (typeof material?.material_id !== "string" || !material.material_id) {
+    throw new LearnerApiError(
+      { code: "TEMPORARY_UNAVAILABLE", reason: "invalid_material_submission" },
+      502,
+    );
+  }
+  return material;
 }
 
 export function importTrainingArticle(

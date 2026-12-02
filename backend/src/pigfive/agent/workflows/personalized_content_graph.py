@@ -36,7 +36,10 @@ class RepairInstruction(TypedDict):
     summary: str
     required_fixes: list[str]
     source_report_id: str
+    question_findings: NotRequired[list[str]]
+    invalid_candidate_fields: NotRequired[list[dict[str, str]]]
     grammar_fixes: NotRequired[list[str]]
+    article_content_hash: NotRequired[str]
 
 
 ArticleGenerator = Callable[..., MaybeAwaitable[dict[str, Any]]]
@@ -75,6 +78,7 @@ class PersonalizedContentState(TypedDict, total=False):
     grammar_annotations: list[dict[str, Any]]
     question_revision: int
     repaired_question_indices: list[int]
+    invalid_candidate_fields: list[dict[str, str]]
     grammar_revision: int
     quality_reports: list[dict[str, Any]]
     review_decision: dict[str, Any]
@@ -85,6 +89,27 @@ class PersonalizedContentState(TypedDict, total=False):
     workflow_status: str
     published_content_id: str
     graph_version: str
+
+
+def personalized_publish_key(state: PersonalizedContentState) -> str:
+    objective_id = state["objective_bundle"]["objective_bundle_id"]
+    content_hash = stable_content_hash(
+        {
+            "article": state["article"],
+            "questions": state["questions"],
+            "grammar_annotations": state.get("grammar_annotations", []),
+            "quality_reports": state["quality_reports"],
+        }
+    )
+    return f"publish:{objective_id}:{content_hash}"
+
+
+def published_checkpoint_update(material_id: str, graph_version: str) -> PersonalizedContentState:
+    return {
+        "published_content_id": material_id,
+        "workflow_status": "completed",
+        "graph_version": graph_version,
+    }
 
 
 class _ContentNode(Protocol):
@@ -131,11 +156,17 @@ def build_personalized_content_graph(
         objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
         repair_attempt = int(state.get("repair_attempts", 0))
         key = f"article:{objective.objective_bundle_id}:{objective.version}:r{repair_attempt}"
+        instruction = _repair_for_scope(state, "article")
         article = await _invoke_generator(
             article_generator,
             objective,
             key,
-            repair_instruction=_repair_for_scope(state, "article"),
+            repair_instruction=instruction,
+            previous_article=(
+                state.get("article")
+                if instruction and instruction.get("article_content_hash")
+                else None
+            ),
         )
         ContentArtifact.model_validate(article["artifact"])
         fault("article", "after")
@@ -148,6 +179,9 @@ def build_personalized_content_graph(
     async def question_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("question", "before")
+        if "question_revision" in state and _article_unchanged_after_repair(state):
+            fault("question", "after")
+            return {}
         objective = LearningObjectiveBundle.model_validate(state["objective_bundle"])
         article = dict(state["article"])
         article_id = ContentArtifact.model_validate(article["artifact"]).artifact_id
@@ -165,11 +199,14 @@ def build_personalized_content_graph(
                 repair_instruction=instruction,
                 previous_question_revision=state.get("question_revision"),
             )
-        except QuestionRepairUnavailable:
+        except QuestionRepairUnavailable as exc:
             if instruction is None or instruction["scope"] != "question_bank":
                 raise
             fault("question", "after")
-            return {"workflow_status": "question_repair_unavailable"}
+            return {
+                "workflow_status": "question_repair_unavailable",
+                "invalid_candidate_fields": exc.invalid_fields,
+            }
         questions = generated if isinstance(generated, tuple) else (generated,)
         if not questions:
             raise ValueError("question_generator_must_return_questions")
@@ -189,6 +226,7 @@ def build_personalized_content_graph(
             "questions": values,
             "question_revision": repair_attempt,
             "repaired_question_indices": repaired_indices,
+            "invalid_candidate_fields": [],
             "workflow_status": "question_generated",
             "graph_version": graph_version,
         }
@@ -196,6 +234,9 @@ def build_personalized_content_graph(
     async def language_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("language", "before")
+        if "grammar_revision" in state and _article_unchanged_after_repair(state):
+            fault("language", "after")
+            return {}
         instruction = _repair_for_assessment(state)
         if instruction is not None and instruction["scope"] == "question_bank":
             grammar_fixes = instruction.pop("grammar_fixes", [])
@@ -331,6 +372,14 @@ def build_personalized_content_graph(
                     attempt=repair_attempts,
                     scope=str(repair_scope),
                 )
+                if repair_scope == "article" and (article := state.get("article")):
+                    instruction["article_content_hash"] = article["artifact"]["content_hash"]
+                if (
+                    repair_scope == "question_bank"
+                    and state.get("workflow_status") == "question_repair_unavailable"
+                    and (invalid_fields := state.get("invalid_candidate_fields"))
+                ):
+                    instruction["invalid_candidate_fields"] = invalid_fields
         fault("review", "after")
         update: dict[str, Any] = {
             "review_decision": dict(decision),
@@ -368,22 +417,9 @@ def build_personalized_content_graph(
     async def publish_node(state: PersonalizedContentState) -> dict[str, Any]:
         validate_version(state)
         fault("publish", "before")
-        objective_id = state["objective_bundle"]["objective_bundle_id"]
-        content_hash = stable_content_hash(
-            {
-                "article": state["article"],
-                "questions": state["questions"],
-                "grammar_annotations": state.get("grammar_annotations", []),
-                "quality_reports": state["quality_reports"],
-            }
-        )
-        published_id = await _resolve(publisher(state, f"publish:{objective_id}:{content_hash}"))
+        published_id = await _resolve(publisher(state, personalized_publish_key(state)))
         fault("publish", "after")
-        return {
-            "published_content_id": published_id,
-            "workflow_status": "completed",
-            "graph_version": graph_version,
-        }
+        return dict(published_checkpoint_update(published_id, graph_version))
 
     def with_progress(
         name: str,
@@ -510,7 +546,22 @@ def _repair_for_scope(
     )
     if grammar_fixes := _repair_feedback(instruction.get("grammar_fixes")):
         repair["grammar_fixes"] = grammar_fixes
+    if question_findings := _repair_feedback(instruction.get("question_findings")):
+        repair["question_findings"] = question_findings
+    if invalid_fields := instruction.get("invalid_candidate_fields"):
+        repair["invalid_candidate_fields"] = invalid_fields
+    if isinstance(article_hash := instruction.get("article_content_hash"), str):
+        repair["article_content_hash"] = article_hash
     return repair
+
+
+def _article_unchanged_after_repair(state: PersonalizedContentState) -> bool:
+    instruction = state.get("repair_instruction")
+    if instruction is None or instruction.get("scope") != "article":
+        return False
+    previous_hash = instruction.get("article_content_hash")
+    content_hash: object = state["article"]["artifact"]["content_hash"]
+    return previous_hash is not None and previous_hash == content_hash
 
 
 def _repair_feedback(raw_fixes: object) -> list[str]:
@@ -562,8 +613,9 @@ def _build_repair_instruction(
         required_fixes=required_fixes,
         source_report_id=str(decision.get("source_report_id") or report.report_id),
     )
-    if scope == "question_bank" and (
-        grammar_fixes := _repair_feedback(decision.get("grammar_fixes"))
-    ):
-        repair["grammar_fixes"] = grammar_fixes
+    if scope == "question_bank":
+        if grammar_fixes := _repair_feedback(decision.get("grammar_fixes")):
+            repair["grammar_fixes"] = grammar_fixes
+        if question_findings := _repair_feedback(decision.get("question_findings")):
+            repair["question_findings"] = question_findings
     return repair

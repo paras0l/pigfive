@@ -22,6 +22,7 @@ from pigfive.agent.tools.tool_audit import SqlAlchemyToolAuditPort
 from pigfive.agent.tools.tool_policy import SqlAlchemyToolPolicyPort
 from pigfive.agent.tools.tool_usage import SqlAlchemyToolUsagePort
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
+from pigfive.learner_assessment.readings import record_reading_evidence
 from pigfive.materials.personalized_reading_content import (
     is_direct_article_import,
     is_reading_material_validated,
@@ -518,6 +519,7 @@ async def complete_run(
             learner_id=saved.learner_id,
             run=saved,
         )
+        await record_reading_evidence(connection, saved)
         await connection.execute(
             tables.personalized_training_materials.update()
             .where(

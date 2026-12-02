@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import sqlalchemy as sa
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -22,6 +22,7 @@ from pigfive.agent.workflows import stable_thread_id
 from pigfive.identity.learner_auth import LearnerIdentity
 from pigfive.integrations.obsidian.study_topic_schedule import StudyCardSelection
 from pigfive.integrations.obsidian.study_topics import resolve_study_card
+from pigfive.materials.content_quality import stable_content_hash
 from pigfive.materials.generation_failures import (
     MaterialGenerationIssue,
     current_material_issue_event,
@@ -34,6 +35,7 @@ from pigfive.materials.generation_progress import (
 )
 from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
 from pigfive.materials.personalized_operations import (
+    material_adaptation_profile,
     material_memory_invocation_key,
     new_material_job,
 )
@@ -44,7 +46,6 @@ from pigfive.materials.personalized_reading_content import (
 )
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
-from pigfive.progress.learner_level_service import generation_level_context_for_learner
 from pigfive.public_errors import PublicErrorCode
 from pigfive.reading.errors import DomainError
 from pigfive.reading.run_repository import latest_reading_run_id
@@ -255,7 +256,7 @@ def _generation_elapsed_ms(
 async def _latest_generation_events(
     connection: AsyncConnection,
     material_ids: list[str],
-) -> dict[str, dict[str, sa.RowMapping]]:
+) -> dict[str, dict[str, dict[str, Any]]]:
     """Collect persisted attempt endpoints for the learner's visible cards in one query."""
     if not material_ids:
         return {}
@@ -294,9 +295,9 @@ async def _latest_generation_events(
         .mappings()
         .all()
     )
-    by_material: dict[str, dict[str, sa.RowMapping]] = {}
-    for event in events:
-        by_material.setdefault(str(event["material_id"]), {})[str(event["event_type"])] = event
+    by_material: dict[str, dict[str, dict[str, Any]]] = {}
+    for row in events:
+        by_material.setdefault(str(row["material_id"]), {})[str(row["event_type"])] = dict(row)
     return by_material
 
 
@@ -527,6 +528,26 @@ async def _enqueue_generated_material(
     )
 
 
+async def _lock_generated_material(
+    connection: AsyncConnection, learner_id: str, material_id: str
+) -> sa.RowMapping | None:
+    await connection.execute(
+        sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtextextended(material_id, 0)))
+    )
+    materials = tables.personalized_training_materials.c
+    return (
+        (
+            await connection.execute(
+                sa.select(tables.personalized_training_materials).where(
+                    materials.learner_id == learner_id, materials.material_id == material_id
+                )
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+
 @training_material_router.post(
     "/personalized",
     response_model=PersonalizedTrainingMaterialView,
@@ -535,56 +556,88 @@ async def _enqueue_generated_material(
 async def generate_personalized_training_material(
     request: Request,
     body: PersonalizedMaterialGenerationRequest | None = None,
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key", min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$"
+        ),
+    ] = None,
 ) -> PersonalizedTrainingMaterialView:
     identity: LearnerIdentity = request.state.learner_identity
+    owner = identity.learner_id
     generation = body or PersonalizedMaterialGenerationRequest()
-    material_id = f"training_material_{uuid4().hex}"
-    invocation_key = material_memory_invocation_key(material_id, automatic_due=False)
-    state = await working_memory.load(
-        learner_id=identity.learner_id,
-        agent_name="personalized_reading.generate",
-        scope="material_generation",
-    )
-    recent_ids = {
-        str(value)
-        for value in (state or {}).get("recent_context_ids", [])
-        if isinstance(value, str)
-    }
-    async with get_engine().connect() as connection:
-        profile = await generation_level_context_for_learner(connection, identity.learner_id)
+    requested_kinds = frozenset(generation.kinds)
+    if idempotency_key is None:
+        material_key = uuid4()
+    else:
+        request_hash = stable_content_hash([owner, idempotency_key])
+        material_key = uuid5(NAMESPACE_URL, f"pigfive:material-generation:{request_hash}")
+    material_id = f"training_material_{material_key.hex}"
+    async with get_engine().begin() as connection:
+        if idempotency_key is not None:
+            existing = await _lock_generated_material(connection, owner, material_id)
+            if existing is not None:
+                if (
+                    existing["requested_goal"] != generation.goal
+                    or frozenset(existing["requested_kinds"]) != requested_kinds
+                ):
+                    raise DomainError(
+                        PublicErrorCode.SESSION_CONFLICT,
+                        "idempotency_key_reused_with_different_material_request",
+                    )
+                events = await _latest_generation_events(connection, [material_id])
+                return _material_view(
+                    dict(existing),
+                    events=events.get(material_id),
+                    active_workflow_run_id=await latest_reading_run_id(
+                        connection, owner, completed=False
+                    ),
+                )
+        state = await working_memory.load(
+            learner_id=owner,
+            agent_name="personalized_reading.generate",
+            scope="material_generation",
+            connection=connection,
+        )
+        recent_ids = {
+            value for value in (state or {}).get("recent_context_ids", []) if isinstance(value, str)
+        }
+        profile = await material_adaptation_profile(
+            connection, learner_id=owner, objective_bundle={}
+        )
         plan = await plan_next_grammar_target(
             connection,
-            learner_id=identity.learner_id,
+            learner_id=owner,
             goal=generation.goal,
             adaptation_level=str(profile["overall_level"]),
         )
-    memories = await obsidian_memory.recall(
-        MemoryAccessContext(
-            learner_id=identity.learner_id,
-            agent_name="personalized_reading.generate",
-            invocation_key=invocation_key,
-        ),
-        MemoryQuery(
-            text=generation.goal,
-            preferred_construction=plan.construction_id,
-            kinds=frozenset(generation.kinds),
-            recently_used_memory_ids=frozenset(recent_ids),
-            limit=6,
-        ),
-    )
-    objective = build_objective_bundle(
-        material_id=material_id,
-        learner_id=identity.learner_id,
-        source_asset_ids=list(dict.fromkeys(m.asset_id for m in memories if m.asset_id))
-        or [f"{material_id}_article"],
-        goal=generation.goal,
-        adaptation_profile=profile,
-        plan=plan,
-    )
-    async with get_engine().begin() as connection:
+        memories = await obsidian_memory.recall(
+            MemoryAccessContext(
+                learner_id=owner,
+                agent_name="personalized_reading.generate",
+                invocation_key=material_memory_invocation_key(material_id, automatic_due=False),
+            ),
+            MemoryQuery(
+                text=generation.goal,
+                preferred_construction=plan.construction_id,
+                kinds=requested_kinds,
+                recently_used_memory_ids=frozenset(recent_ids),
+                limit=6,
+            ),
+            connection=connection,
+        )
+        objective = build_objective_bundle(
+            material_id=material_id,
+            learner_id=owner,
+            source_asset_ids=list(dict.fromkeys(m.asset_id for m in memories if m.asset_id))
+            or [f"{material_id}_article"],
+            goal=generation.goal,
+            adaptation_profile=profile,
+            plan=plan,
+        )
         queued = await _enqueue_generated_material(
             connection,
-            learner_id=identity.learner_id,
+            learner_id=owner,
             material_id=material_id,
             goal=generation.goal,
             kinds=generation.kinds,
@@ -596,7 +649,7 @@ async def generate_personalized_training_material(
     )
     try:
         await working_memory.remember(
-            learner_id=identity.learner_id,
+            learner_id=owner,
             agent_name="personalized_reading.generate",
             scope="material_generation",
             payload={
@@ -626,23 +679,8 @@ async def generate_from_study_card(
         f"pigfive:study-card:{owner}:{body.card_id}:{body.content_hash}:{body.request_id}",
     )
     material_id = f"training_material_{material_key.hex}"
-    materials = tables.personalized_training_materials
     async with get_engine().begin() as connection:
-        await connection.execute(
-            sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtextextended(material_id, 0)))
-        )
-        existing = (
-            (
-                await connection.execute(
-                    sa.select(materials).where(
-                        materials.c.learner_id == owner,
-                        materials.c.material_id == material_id,
-                    )
-                )
-            )
-            .mappings()
-            .one_or_none()
-        )
+        existing = await _lock_generated_material(connection, owner, material_id)
         if existing is not None:
             return _material_view(
                 dict(existing),

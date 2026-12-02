@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 
@@ -629,6 +630,61 @@ describe("TrainingTaskQueue", () => {
     });
     expect(fetchMock.mock.lastCall?.[0]).toContain(`?include_material_id=${materialId}`);
     expect(result.current.materials[0]?.status).toBe("generating");
+  });
+
+  it.each([
+    ["the response timed out", () => Response.json({}, { status: 503 })],
+    ["the success response was incomplete", () => Response.json({}, { status: 202 })],
+  ])("replays the same generation after a remount when %s", async (_scenario, ambiguous) => {
+    const original: PersonalizedTrainingMaterial = {
+      ...material,
+      material_id: "queued_after_timeout",
+      source_kind: "agent_generated",
+      request_origin: "learner_generated",
+      status: "requested",
+      quality_status: "not_evaluated",
+      failure_reason: null,
+    };
+    const keys: Array<string | null> = [];
+    const fetchMock = vi.fn(async (input: string, init: RequestInit) => {
+      if (!input.endsWith("/personalized")) return Response.json(keys.length ? [original] : []);
+      keys.push(new Headers(init.headers).get("Idempotency-Key"));
+      if (keys.length === 1) return ambiguous();
+      if (keys.length === 2) return Response.json({}, { status: 429 });
+      if (keys.length === 3) return Response.json(original, { status: 202 });
+      return Response.json({ ...original, material_id: "a_new_generation" }, { status: 202 });
+    });
+    sessionStorage.clear();
+    vi.stubGlobal("crypto", webcrypto);
+    vi.stubGlobal("fetch", fetchMock);
+    const input = { goal: "Read context clues", kinds: ["reading_skill", "vocabulary"] } as const;
+    const before = renderHook(() => useTrainingMaterialQueue("learner_replaying"));
+    act(() => before.result.current.actions.generate({ ...input, kinds: [...input.kinds] }));
+    await waitFor(() => expect(before.result.current.actions.feedback.generate?.status).toBe("failed"));
+    before.unmount();
+
+    const after = renderHook(() => useTrainingMaterialQueue("learner_replaying"));
+    act(() => after.result.current.actions.generate({
+      goal: "  Read context\tclues ",
+      kinds: ["vocabulary", "reading_skill"],
+    }));
+    await waitFor(() => expect(after.result.current.actions.feedback.generate?.status).toBe("failed"));
+    act(() => after.result.current.actions.generate({ ...input, kinds: [...input.kinds] }));
+    await waitFor(() => expect(after.result.current.actions.feedback.generate).toEqual({
+      status: "queued", materialId: original.material_id,
+    }));
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+    expect(after.result.current.materials.map((item) => item.material_id)).toEqual([original.material_id]);
+
+    act(() => after.result.current.actions.generate({ ...input, kinds: [...input.kinds] }));
+    await waitFor(() => expect(after.result.current.actions.feedback.generate).toEqual({
+      status: "queued", materialId: "a_new_generation",
+    }));
+    expect(keys[3]).toBeTruthy();
+    expect(keys[3]).not.toBe(keys[0]);
+    expect(sessionStorage.length).toBe(0);
   });
 
   it.each([

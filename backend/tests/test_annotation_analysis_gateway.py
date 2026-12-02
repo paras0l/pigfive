@@ -1142,6 +1142,74 @@ async def test_word_selection_requires_vocabulary_help_instead_of_sentence_trans
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("quotes", "accepted_quote"),
+    [
+        (("the fastest runner in her school",), "the fastest runner in her school"),
+        (("her fastest lap", "fastest"), "fastest"),
+        (("her fastest lap", "the fastest swimmer"), None),
+    ],
+    ids=["context-accepted", "wrong-occurrence-repaired", "invalid-repair-falls-back"],
+)
+async def test_word_miss_checks_context_at_selected_occurrence_before_falling_back(
+    quotes: tuple[str, ...], accepted_quote: str | None
+) -> None:
+    paragraph = "Mia ran her fastest lap. She had never been the fastest runner in her school."
+    selection = replace(
+        vocabulary_request(),
+        selected_text="fastest",
+        paragraph_context=paragraph,
+        word_selection_start=paragraph.rindex("fastest"),
+    )
+    messages: list[list[dict[str, str]]] = []
+
+    def handle(http_request: httpx2.Request) -> httpx2.Response:
+        quote = quotes[len(messages)]
+        messages.append(json.loads(http_request.content)["messages"])
+        payload = {
+            **valid_payload(),
+            "selection_scope": "word_or_phrase",
+            "focus": "vocabulary",
+            "vocabulary_note": "fastest 是 fast 的最高级。这里修饰 runner, 表示跑得最快。",
+            "translation": None,
+            "grammar_structure": [],
+            "evidence_quote": quote,
+        }
+        return httpx2.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(payload)}}]}
+        )
+
+    adapter = RemoteAnnotationAnalysisAdapter(
+        provider="deepseek",
+        base_url="https://model.example.test",
+        model="deepseek-flash",
+        api_key="test-key",
+        estimated_cost_usd=Decimal("0.05"),
+        max_tokens=2400,
+        timeout_seconds=5,
+        transport=httpx2.MockTransport(handle),
+    )
+    result = await AnnotationAnalysisGateway(
+        adapter, timeout_seconds=5, allow_remote=True
+    ).generate(selection, budget())
+
+    assert len(messages) == len(quotes)
+    assert result.used_remote_call
+    if len(quotes) == 2:
+        assert "无法定位到本次选中的位置" in messages[1][-1]["content"]
+    if accepted_quote is None:
+        assert result.outcome is GatewayOutcome.EVIDENCE_MISMATCH_FALLBACK
+        assert result.rejection_code == "model_evidence_not_in_context"
+        view = annotation_analysis_view(result, analysis_id="test")
+        assert view.source == "local_fallback" and "已尝试模型" in view.boundary_note
+    else:
+        assert result.outcome is GatewayOutcome.VALIDATED_MODEL
+        assert result.vocabulary_note and "跑得最快" in result.vocabulary_note
+        start = paragraph.rindex(accepted_quote)
+        assert (result.evidence_start, result.evidence_end) == (start, start + len(accepted_quote))
+
+
+@pytest.mark.asyncio
 async def test_dictionary_hit_skips_remote_adapter_and_model_budget() -> None:
     adapter = StubRemoteAnalysisAdapter(valid_payload())
     result = await AnnotationAnalysisGateway(

@@ -24,6 +24,7 @@ from pigfive.agent.workflows.personalized_article_repair import (
 )
 from pigfive.agent.workflows.personalized_assessment_fallback import deterministic_assessment
 from pigfive.agent.workflows.personalized_content_graph import RepairInstruction
+from pigfive.agent.workflows.personalized_model_outputs import FRESH_QUESTION_OUTPUT_CONTEXT
 from pigfive.agent.workflows.personalized_package import (
     build_grammar_artifacts,
     build_question_artifacts,
@@ -69,8 +70,22 @@ async def _cached_personalized_reading(
     adaptation_profile: dict[str, Any],
     objective: LearningObjectiveBundle,
     repair_instruction: RepairInstruction | None = None,
+    previous_article: dict[str, Any] | None = None,
 ) -> PersonalizedReadingOutput:
     required_targets = generated_article_grammar_requirements(objective)
+    previous = (
+        PersonalizedReadingOutput.model_validate(
+            {key: previous_article[key] for key in PersonalizedReadingOutput.model_fields}
+        )
+        if previous_article is not None
+        else None
+    )
+    fixes = repair_instruction["required_fixes"] if repair_instruction else []
+    focus_only = bool(fixes) and all(
+        fix.partition(":")[0].strip().lstrip("$.").partition("[")[0].partition(".")[0].lower()
+        == "focus_points"
+        for fix in fixes
+    )
     request = {
         "contexts": contexts,
         "goal": goal,
@@ -79,6 +94,8 @@ async def _cached_personalized_reading(
         "revision": revision,
         "repair_instruction": repair_instruction,
     }
+    if previous is not None:
+        request["previous_article"] = previous.model_dump(mode="json")
     invocation_key = _model_invocation_key(material_id, "article", revision)
     request_hash = stable_content_hash(request)
     cached = await _reserve_or_load_model_invocation(
@@ -107,14 +124,18 @@ async def _cached_personalized_reading(
     ) -> PersonalizedReadingOutput:
         if material_row is not None:
             await check_material_sources(material_row)
-        return await generate_personalized_reading(
+        candidate = await generate_personalized_reading(
             contexts,
             goal=goal,
             adaptation_profile=adaptation_profile,
             required_grammar_targets=required_targets,
             repair_instruction=repair_instruction,
             validation_feedback=validation_feedback,
+            previous_article=previous,
         )
+        if previous is not None and focus_only:
+            return previous.model_copy(update={"focus_points": candidate.focus_points})
+        return candidate
 
     draft: PersonalizedReadingOutput | None = None
     try:
@@ -250,22 +271,39 @@ async def _cached_personalized_question_repair(
                 ],
                 "review_feedback": repair_instruction,
             }
+            if guidance := objective.reading_question_guidance:
+                request["reading_question_guidance"] = guidance.model_dump(mode="json")
+            if invalid_fields := repair_instruction.get("invalid_candidate_fields"):
+                request["invalid_candidate_fields"] = invalid_fields
             if plan.rebuild_bank:
                 bank = await adapter.rebuild_question_bank(
                     request={
                         **request,
+                        "review_feedback": {
+                            "attempt": repair_instruction["attempt"],
+                            "scope": "question_bank",
+                            "question_findings": repair_instruction.get(
+                                "question_findings", repair_instruction["required_fixes"]
+                            ),
+                        },
                         "paragraphs": paragraphs,
-                        "objective": objective.model_dump(mode="json"),
+                        "existing_grammar_activities": [
+                            {
+                                "construction_id": annotation.construction_id,
+                                "task_kind": annotation.task_kind,
+                                "sentence": annotation.correct_text,
+                                "prompt": annotation.prompt,
+                            }
+                            for annotation in previous.grammar_annotations
+                        ],
+                        "objective": objective.model_dump(
+                            mode="json", exclude={"generation_adaptation_profile"}
+                        ),
                     }
                 )
                 questions = bank.questions
                 if len(questions) != len(previous.questions):
                     raise QuestionRepairUnavailable("question_repair_scope_mismatch")
-                question_types = {question.question_type for question in questions}
-                if not {"main_idea", "detail_comprehension"} <= question_types or not (
-                    question_types & {"inference", "evidence_reasoning"}
-                ):
-                    raise QuestionRepairUnavailable("question_repair_bank_types_incomplete")
                 if questions == previous.questions:
                     raise QuestionRepairUnavailable("question_repair_unchanged")
             else:
@@ -287,7 +325,14 @@ async def _cached_personalized_question_repair(
         except QuestionRepairUnavailable:
             raise
         except (ValidationError, ValueError) as exc:
-            raise QuestionRepairUnavailable("question_repair_invalid_candidate") from exc
+            invalid_fields = (
+                _invalid_schema_fields(exc)
+                if isinstance(exc, ValidationError)
+                else _invalid_question_contract_fields(exc)
+            )
+            raise QuestionRepairUnavailable(
+                "question_repair_invalid_candidate", invalid_fields=invalid_fields
+            ) from exc
         except ModelProviderRequestError as exc:
             if exc.reason_code not in {
                 "model_output_json_invalid",
@@ -299,12 +344,15 @@ async def _cached_personalized_question_repair(
     except Exception as exc:
         await _release_model_invocation(invocation_key, request_hash)
         if isinstance(exc, QuestionRepairUnavailable):
+            detail: dict[str, Any] = {"reason_code": str(exc), "revision": revision}
+            if exc.invalid_fields:
+                detail["invalid_fields"] = exc.invalid_fields
             await _record_event(
                 material_id,
                 event_type="question_repair_unavailable",
                 stage="generating",
                 message="阅读题返修没有产出满足校验要求的候选题包",
-                detail={"reason_code": str(exc), "revision": revision},
+                detail=detail,
             )
         raise
     await _complete_material_model_invocation(
@@ -341,42 +389,45 @@ async def _cached_personalized_assessment(
         tool_name="personalized_reading.assess",
         request_hash=request_hash,
     )
-    if cached is not None:
-        output, cached_error, cached_components = _validated_component_fallback(
+    settings = get_settings()
+    adapter = personalized_assessment_adapter(settings)
+
+    def validate_candidate(
+        candidate: object,
+        *,
+        fresh_questions: bool = True,
+    ) -> tuple[PersonalizedAssessmentOutput, Exception | None, tuple[str, ...]]:
+        return _validated_component_fallback(
             material_id=material_id,
             objective=objective,
             article=article,
-            candidate=cached,
+            candidate=candidate,
             repair_scope=repair_scope,
             repair_attempt=repair_attempt,
             repair_issue_code=repair_issue_code,
+            fresh_questions=fresh_questions,
         )
-        if cached_error is None:
-            return output
-        await _record_event(
-            material_id,
-            event_type="assessment_deterministic_fallback",
-            stage="generating",
-            message="缓存题包未通过确定性门, 已按组件生成同文章的可验证题包",
-            detail=_assessment_fallback_detail(
-                cached_error,
-                revision=revision,
-                article=article,
-                replaced_components=cached_components,
-            ),
-        )
-        await _complete_material_model_invocation(
-            invocation_key=invocation_key,
-            request_hash=request_hash,
-            response_payload=output.model_dump(mode="json"),
-        )
-        return output
-    settings = get_settings()
-    adapter = personalized_assessment_adapter(settings)
+
+    model_input: dict[str, Any] = {
+        "title": str(article["title"]),
+        "paragraphs": [str(value) for value in article["paragraphs"]],
+        "objective_bundle": objective.model_dump(
+            mode="json", exclude={"generation_adaptation_profile"}
+        ),
+        "repair_instruction": repair_instruction,
+        "compact_objective": settings.personalized_compact_prompts_enabled,
+    }
+    output: PersonalizedAssessmentOutput | None = None
     fallback_error: Exception | None = None
     replaced_components: tuple[str, ...] = ()
     try:
-        if adapter is None:
+        if cached is not None:
+            output, fallback_error, replaced_components = validate_candidate(
+                cached, fresh_questions=False
+            )
+            if fallback_error is None:
+                return output
+        elif adapter is None:
             output = _deterministic_assessment_fallback(
                 objective=objective,
                 article=article,
@@ -386,47 +437,50 @@ async def _cached_personalized_assessment(
             )
         else:
             try:
-                candidate = await adapter.generate(
-                    title=str(article["title"]),
-                    paragraphs=[str(value) for value in article["paragraphs"]],
-                    objective_bundle=objective.model_dump(mode="json"),
-                    repair_instruction=repair_instruction,
-                    compact_objective=settings.personalized_compact_prompts_enabled,
-                )
-            except (
-                ValidationError,
-                ValueError,
-                httpx2.TransportError,
-                httpx2.HTTPStatusError,
-                TimeoutError,
-                ModelProviderRequestError,
-            ) as exc:
+                candidate = await adapter.generate(**model_input)
+            except (ValueError, ModelProviderRequestError) as exc:
                 if isinstance(exc, ModelProviderRequestError) and exc.reason_code not in {
                     "model_output_json_invalid",
                     "model_response_content_missing",
                     "model_response_json_invalid",
-                    "provider_transport_error",
                 }:
                     raise
                 fallback_error = exc
                 replaced_components = _ALL_ASSESSMENT_COMPONENTS
-                output = _deterministic_assessment_fallback(
-                    objective=objective,
-                    article=article,
-                    repair_scope=repair_scope,
-                    repair_attempt=repair_attempt,
-                    repair_issue_code=repair_issue_code,
-                )
             else:
-                output, fallback_error, replaced_components = _validated_component_fallback(
-                    material_id=material_id,
-                    objective=objective,
-                    article=article,
-                    candidate=candidate,
-                    repair_scope=repair_scope,
-                    repair_attempt=repair_attempt,
-                    repair_issue_code=repair_issue_code,
-                )
+                output, fallback_error, replaced_components = validate_candidate(candidate)
+        if adapter is not None and repair_scope is None and "question_bank" in replaced_components:
+            assert fallback_error is not None
+            details = _assessment_fallback_detail(
+                fallback_error,
+                revision=revision,
+                article=article,
+                replaced_components=replaced_components,
+            )
+            await _record_event(
+                material_id,
+                event_type="assessment_candidate_retried",
+                stage="generating",
+                message="阅读题未通过结构校验。正在基于同一篇正文重新出题",
+                detail=details,
+            )
+            candidate = await adapter.generate(**model_input, question_feedback=details)
+            if output is not None and "grammar_annotations" not in replaced_components:
+                if isinstance(candidate, PersonalizedAssessmentOutput):
+                    candidate = candidate.model_dump(mode="json")
+                if isinstance(candidate, dict):
+                    candidate = {**candidate, "grammar_annotations": output.grammar_annotations}
+            output, fallback_error, replaced_components = validate_candidate(candidate)
+            if "question_bank" in replaced_components:
+                raise ValueError("personalized_question_contract_invalid") from fallback_error
+        if output is None:
+            output = _deterministic_assessment_fallback(
+                objective=objective,
+                article=article,
+                repair_scope=repair_scope,
+                repair_attempt=repair_attempt,
+                repair_issue_code=repair_issue_code,
+            )
         _validate_personalized_assessment(
             material_id=material_id,
             objective=objective,
@@ -436,7 +490,11 @@ async def _cached_personalized_assessment(
     except Exception:
         await _release_model_invocation(invocation_key, request_hash)
         raise
-    if fallback_error is not None:
+    if repair_scope == "grammar_annotations":
+        replaced_components = tuple(
+            component for component in replaced_components if component == repair_scope
+        )
+    if fallback_error is not None and replaced_components:
         await _record_event(
             material_id,
             event_type="assessment_deterministic_fallback",
@@ -462,6 +520,15 @@ _ASSESSMENT_FIELDS = {
     "grammar_annotations": "grammar_annotations",
 }
 _ALL_ASSESSMENT_COMPONENTS = tuple(_ASSESSMENT_FIELDS.values())
+_QUESTION_CONTRACT_FIELDS = {
+    "question_evidence_not_in_article": "evidence_quote",
+    "personalized_paragraph_index_invalid": "evidence_paragraph_index",
+    "question_answer_option_invalid": "answer_option_id",
+    "question_answer_option_missing": "answer_option_id",
+    "question_option_ids_must_be_unique": "options",
+    "question_distractor_requires_error_mechanism": "options.error_mechanism",
+    "question_hint_leaks_answer": "hints",
+}
 
 
 def _deterministic_assessment_fallback(
@@ -490,6 +557,7 @@ def _validated_component_fallback(
     repair_scope: str | None,
     repair_attempt: int,
     repair_issue_code: str | None,
+    fresh_questions: bool = False,
 ) -> tuple[PersonalizedAssessmentOutput, Exception | None, tuple[str, ...]]:
     """Replace each attributable invalid component once, validating the full hybrid each time."""
 
@@ -505,8 +573,9 @@ def _validated_component_fallback(
     safe: PersonalizedAssessmentOutput | None = None
     first_error: Exception | None = None
     replaced: list[str] = []
+    context = FRESH_QUESTION_OUTPUT_CONTEXT if fresh_questions else None
     try:
-        output = PersonalizedAssessmentOutput.model_validate(candidate)
+        output = PersonalizedAssessmentOutput.model_validate(candidate, context=context)
     except ValidationError as exc:
         first_error = exc
         safe = deterministic_candidate()
@@ -520,7 +589,9 @@ def _validated_component_fallback(
                 for field in _ASSESSMENT_FIELDS
                 if field in missing_or_invalid
             }
-            output = PersonalizedAssessmentOutput.model_validate({**candidate, **replacements})
+            output = PersonalizedAssessmentOutput.model_validate(
+                {**candidate, **replacements}, context=context
+            )
             replaced = [_ASSESSMENT_FIELDS[field] for field in replacements]
         else:
             output = safe
@@ -538,8 +609,9 @@ def _validated_component_fallback(
         except (ValidationError, ValueError) as exc:
             if len(replaced) == len(_ALL_ASSESSMENT_COMPONENTS):
                 raise ValueError("personalized_assessment_component_fallback_exhausted") from exc
-            first_error = first_error or exc
             component = _assessment_component_for_error(exc)
+            if first_error is None or (repair_scope is None and component == "question_bank"):
+                first_error = exc
         safe = safe or deterministic_candidate()
         if component is None or component in replaced:
             output = safe
@@ -603,11 +675,38 @@ def _assessment_fallback_detail(
         "replaced_components": list(replaced_components),
     }
     if isinstance(error, ValidationError):
-        detail["invalid_fields"] = [
-            {"path": ".".join(map(str, item["loc"])), "code": item["type"]}
-            for item in error.errors(include_input=False, include_url=False)[:5]
-        ]
+        detail["invalid_fields"] = _invalid_schema_fields(error)
+    elif detail["reason_code"] == "question_contract_invalid":
+        detail["invalid_fields"] = _invalid_question_contract_fields(error.__cause__)
     return detail
+
+
+def _invalid_schema_fields(error: ValidationError) -> list[dict[str, str]]:
+    errors = error.errors(include_input=False, include_context=False, include_url=False)
+    return [{"path": ".".join(map(str, item["loc"])), "code": item["type"]} for item in errors[:5]]
+
+
+def _invalid_question_contract_fields(error: BaseException | None) -> list[dict[str, str]]:
+    if isinstance(error, ValidationError):
+        details = [
+            (str(item.get("ctx", {}).get("error", "")), "")
+            for item in error.errors(include_input=False, include_url=False)
+        ]
+    else:
+        code, _, ordinal = str(error).partition(":")
+        details = [(code, ordinal)]
+    return [
+        {
+            "path": (
+                f"questions.{int(ordinal) - 1}.{_QUESTION_CONTRACT_FIELDS[code]}"
+                if ordinal.isdecimal()
+                else f"questions[].{_QUESTION_CONTRACT_FIELDS[code]}"
+            ),
+            "code": code,
+        }
+        for code, ordinal in details
+        if code in _QUESTION_CONTRACT_FIELDS
+    ]
 
 
 def _assessment_fallback_reason(error: Exception) -> str:
@@ -908,6 +1007,7 @@ async def generate_personalized_reading(
     required_grammar_targets: list[str] | None = None,
     repair_instruction: RepairInstruction | None = None,
     validation_feedback: str | None = None,
+    previous_article: PersonalizedReadingOutput | None = None,
 ) -> PersonalizedReadingOutput:
     resolved_profile = adaptation_profile or {
         "overall_level": "developing",
@@ -924,6 +1024,7 @@ async def generate_personalized_reading(
             required_grammar_targets=required_grammar_targets or [],
             repair_instruction=repair_instruction,
             validation_feedback=validation_feedback,
+            previous_article=previous_article,
         )
     return deterministic_personalized_reading(
         contexts,

@@ -17,6 +17,8 @@ import { controlGet, ControlApiError } from "../control-api";
 import { AgentView } from "./agent";
 import { href, isJobKind, isLearnerId, offsetParam, param, userFilters } from "./format";
 import { JobDetailView, JobsView } from "./jobs";
+import { AssessmentPilotView } from "./learner-assessment/panel";
+import type { AssessmentPilot } from "./learner-assessment/types";
 import { McpView } from "./mcp";
 import { InvocationsView, UsersView } from "./operations";
 import { OverviewView } from "./overview";
@@ -30,6 +32,7 @@ import "./analytics.css";
 const views = [
   { key: "overview", label: "总览", title: "运行总览", group: "数据分析", icon: SquaresFourIcon },
   { key: "statistics", label: "业务统计", title: "业务统计", group: "数据分析", icon: ChartBarIcon },
+  { key: "assessment", label: "学习者评估", title: "学习者评估", group: "数据分析", icon: FingerprintIcon },
   { key: "users", label: "用户管理", title: "用户管理", group: "运营管理", icon: UsersIcon },
   { key: "jobs", label: "运行任务", title: "后台任务", group: "运营管理", icon: QueueIcon },
   { key: "agent", label: "Agent 配置", title: "Agent 配置", group: "开发工具", icon: SlidersHorizontalIcon },
@@ -44,7 +47,7 @@ export default function Dashboard({ searchParams }: { searchParams: SearchParams
   const selected = views.find((view) => view.key === param(searchParams, "view")) ?? views[0];
   const contentKey = JSON.stringify([selected.key, param(searchParams, "kind"), param(searchParams, "section"),
     param(searchParams, "learner_id"), param(searchParams, "job_kind"), param(searchParams, "job_id"),
-    offsetParam(searchParams), selected.key === "users" && userFilters(searchParams)]);
+    offsetParam(searchParams), selected.key === "users" && userFilters(searchParams), param(searchParams, "days")]);
 
   return (
     <div className="control-shell">
@@ -97,6 +100,8 @@ async function DashboardContent({ view, params }: { view: View; params: SearchPa
   switch (result.view) {
     case "statistics":
       return <StatisticsView data={result.data} />;
+    case "assessment":
+      return <AssessmentPilotView data={result.data} notice={notice} />;
     case "users":
       return <UsersView page={result.page} filters={result.filters} notice={notice} revoked={param(params, "revoked")} />;
     case "user-usage":
@@ -128,6 +133,12 @@ async function readView(view: View, params: SearchParams) {
   switch (view) {
     case "statistics": {
       const data = await controlGet<Statistics>("/statistics");
+      return { view, data } as const;
+    }
+    case "assessment": {
+      const rawDays = param(params, "days");
+      const days = rawDays === "7" || rawDays === "90" ? rawDays : "30";
+      const data = await controlGet<AssessmentPilot>(`/assessment-pilot?days=${days}`);
       return { view, data } as const;
     }
     case "users": {

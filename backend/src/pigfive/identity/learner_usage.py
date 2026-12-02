@@ -68,13 +68,18 @@ def learner_usage_scope(
     *,
     workflow_run_id: str | None = None,
     invocation_key: str | None = None,
+    workflow_budget_started_at: datetime | None = None,
 ) -> Iterator[None]:
     token = set_learner_usage_context(learner_id)
     try:
         if workflow_run_id is None:
             yield
         else:
-            with model_usage_scope(workflow_run_id, invocation_key=invocation_key):
+            with model_usage_scope(
+                workflow_run_id,
+                invocation_key=invocation_key,
+                workflow_budget_started_at=workflow_budget_started_at,
+            ):
                 yield
     finally:
         reset_learner_usage_context(token)
@@ -189,7 +194,9 @@ async def ensure_model_usage_available(
         )
     if usage_context is None:
         return
-    workflow_used = await workflow_token_usage(usage_context.workflow_run_id)
+    workflow_used = await workflow_token_usage(
+        usage_context.workflow_run_id, since=usage_context.workflow_budget_started_at
+    )
     workflow_limit = get_settings().model_max_tokens_per_workflow
     if workflow_used + requested_tokens > workflow_limit:
         raise WorkflowTokenBudgetExceededError(
@@ -299,18 +306,15 @@ async def _reserve_intensive_module_tokens(
             raise RuntimeError("intensive_module_token_reservation_missing_claim")
 
 
-async def workflow_token_usage(workflow_run_id: str) -> int:
+async def workflow_token_usage(workflow_run_id: str, *, since: datetime | None = None) -> int:
+    usage = tables.learner_model_usage_events.c
+    statement = sa.select(sa.func.coalesce(sa.func.sum(usage.total_tokens), 0)).where(
+        usage.workflow_run_id == workflow_run_id
+    )
+    if since is not None:
+        statement = statement.where(usage.occurred_at >= since)
     async with get_engine().connect() as connection:
-        return int(
-            await connection.scalar(
-                sa.select(
-                    sa.func.coalesce(
-                        sa.func.sum(tables.learner_model_usage_events.c.total_tokens), 0
-                    )
-                ).where(tables.learner_model_usage_events.c.workflow_run_id == workflow_run_id)
-            )
-            or 0
-        )
+        return int(await connection.scalar(statement) or 0)
 
 
 def latest_learner_usage_reset(learner_id: str) -> sa.Select[tuple[datetime | None]]:

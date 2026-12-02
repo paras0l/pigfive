@@ -23,19 +23,28 @@ class AgentWorkingMemory:
         agent_name: str,
         scope: str,
         memory_key: str = "state",
+        connection: AsyncConnection | None = None,
     ) -> dict[str, Any] | None:
-        now = datetime.now(UTC)
-        async with get_engine().begin() as connection:
-            await self._prune(connection, learner_id=learner_id, agent_name=agent_name, now=now)
-            payload = await connection.scalar(
-                sa.select(tables.agent_working_memory.c.payload).where(
-                    tables.agent_working_memory.c.learner_id == learner_id,
-                    tables.agent_working_memory.c.agent_name == agent_name,
-                    tables.agent_working_memory.c.scope == scope,
-                    tables.agent_working_memory.c.memory_key == memory_key,
-                    tables.agent_working_memory.c.expires_at > now,
+        if connection is None:
+            async with get_engine().begin() as transaction:
+                return await self.load(
+                    learner_id=learner_id,
+                    agent_name=agent_name,
+                    scope=scope,
+                    memory_key=memory_key,
+                    connection=transaction,
                 )
+        now = datetime.now(UTC)
+        await self._prune(connection, learner_id=learner_id, agent_name=agent_name, now=now)
+        payload = await connection.scalar(
+            sa.select(tables.agent_working_memory.c.payload).where(
+                tables.agent_working_memory.c.learner_id == learner_id,
+                tables.agent_working_memory.c.agent_name == agent_name,
+                tables.agent_working_memory.c.scope == scope,
+                tables.agent_working_memory.c.memory_key == memory_key,
+                tables.agent_working_memory.c.expires_at > now,
             )
+        )
         return dict(payload) if isinstance(payload, dict) else None
 
     async def remember(

@@ -9,7 +9,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from pigfive.reading.grammar_challenge import (
     GrammarTaskKind,
@@ -156,6 +163,17 @@ class ObjectiveUncertainty(StrictModel):
     forbidden_inference: str | None = Field(default=None, max_length=500)
 
 
+ReadingQuestionType = Literal[
+    "main_idea", "detail_comprehension", "vocabulary_in_context", "inference", "evidence_reasoning"
+]
+ReadingQuestionTier = Literal["foundation", "standard", "advanced"]
+
+
+class ReadingQuestionGuidance(StrictModel):
+    allowed_difficulty_tiers: tuple[ReadingQuestionTier, ...] = Field(min_length=1)
+    preferred_question_types: tuple[ReadingQuestionType, ...] = ()
+
+
 class LearningObjectiveBundle(StrictModel):
     objective_bundle_id: str = Field(min_length=1, max_length=128)
     learner_id: str = Field(min_length=1, max_length=128)
@@ -165,9 +183,21 @@ class LearningObjectiveBundle(StrictModel):
     target_discourse_moves: tuple[str, ...] = ()
     reading_skill_targets: tuple[str, ...] = ()
     difficulty_constraints: DifficultyConstraints
+    reading_question_guidance: ReadingQuestionGuidance | None = None
+    generation_adaptation_profile: dict[str, Any] | None = None
     required_evidence: tuple[RequiredEvidence, ...] = Field(min_length=1)
     uncertainty: tuple[ObjectiveUncertainty, ...] = ()
     version: Annotated[int, Field(ge=1)]
+
+    @model_serializer(mode="wrap")
+    def _serialize_objective(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        value: dict[str, Any] = handler(self)
+        # Existing graph threads hash the serialized objective for cached model calls.
+        if self.reading_question_guidance is None:
+            value.pop("reading_question_guidance", None)
+        if self.generation_adaptation_profile is None:
+            value.pop("generation_adaptation_profile", None)
+        return value
 
     @model_validator(mode="after")
     def evidence_targets_exist(self) -> LearningObjectiveBundle:
@@ -254,12 +284,7 @@ class QuestionOption(StrictModel):
 
 class ReadingQuestionArtifact(StrictModel):
     artifact: ContentArtifact
-    question_type: Literal[
-        "main_idea",
-        "detail_comprehension",
-        "inference",
-        "evidence_reasoning",
-    ]
+    question_type: ReadingQuestionType
     stem: str = Field(min_length=1, max_length=1000)
     options: tuple[QuestionOption, ...] = Field(min_length=2, max_length=6)
     answer_option_id: str = Field(min_length=1, max_length=80)

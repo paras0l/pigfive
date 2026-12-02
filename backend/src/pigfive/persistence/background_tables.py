@@ -104,6 +104,7 @@ personalized_training_materials = sa.Table(
     sa.Column("runtime_kind", sa.String(32), nullable=False),
     sa.Column("graph_thread_id", sa.String(180), nullable=True),
     sa.Column("graph_version", sa.String(64), nullable=True),
+    sa.Column("publish_checkpoint_due_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("active_workflow_run_id", sa.String(128), nullable=True),
@@ -143,6 +144,12 @@ personalized_training_materials = sa.Table(
     ),
     sa.Index(
         "ix_personalized_material_quality_status", "learner_id", "quality_status", "created_at"
+    ),
+    sa.Index(
+        "ix_personalized_material_publish_checkpoint_due",
+        "publish_checkpoint_due_at",
+        "material_id",
+        postgresql_where=sa.text("publish_checkpoint_due_at IS NOT NULL"),
     ),
     sa.Index("ix_personalized_training_active_run", "active_workflow_run_id"),
     sa.Index("ix_personalized_training_learner_created", "learner_id", "created_at"),

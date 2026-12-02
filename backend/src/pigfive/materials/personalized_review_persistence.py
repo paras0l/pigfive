@@ -30,15 +30,14 @@ from pigfive.materials.personalized_operations import (
     _insert_event,
     _selection,
     check_sources_for_publish,
+    latest_manual_material_retry_at,
+    material_adaptation_profile,
     material_context_rows,
     restart_with_available_sources,
 )
+from pigfive.materials.published_material_checkpoint import material_publish_receipt
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
-from pigfive.progress.learner_level_service import (
-    generation_level_context_for_learner,
-    recent_material_feedback_context,
-)
 
 
 def _grammar_selection_reason_codes(
@@ -85,9 +84,14 @@ async def _claim_personalized_review(
             .mappings()
             .one_or_none()
         )
-    if claimed is None:
-        raise ValueError("personalized_material_review_in_progress")
-    return dict(claimed)
+        if claimed is None:
+            raise ValueError("personalized_material_review_in_progress")
+        return {
+            **claimed,
+            "workflow_budget_started_at": await latest_manual_material_retry_at(
+                connection, str(claimed["material_id"])
+            ),
+        }
 
 
 async def _release_personalized_review_claim(
@@ -152,12 +156,10 @@ async def _personalized_graph_context(
                     .one()
                 )
                 requeued = True
-        adaptation_profile = await generation_level_context_for_learner(
-            connection, str(row["learner_id"])
-        )
-        adaptation_profile["recent_material_feedback"] = await recent_material_feedback_context(
+        adaptation_profile = await material_adaptation_profile(
             connection,
-            str(row["learner_id"]),
+            learner_id=str(row["learner_id"]),
+            objective_bundle=row["objective_bundle"],
         )
     return row, tuple(context_rows), adaptation_profile, requeued
 
@@ -297,7 +299,7 @@ async def _publish_reviewed_material(
     claimed_by: str,
     state: dict[str, Any],
     publish_key: str,
-    graph_thread_id: str | None = None,
+    graph_thread_id: str,
 ) -> str:
     decision = dict(state.get("review_decision", {}))
     reviewer_id = str(decision.get("reviewer_id", "personalized_content_review_agent"))
@@ -365,7 +367,7 @@ async def _publish_reviewed_material(
             .mappings()
             .one()
         )
-        if graph_thread_id and material["graph_thread_id"] != graph_thread_id:
+        if material["graph_thread_id"] != graph_thread_id:
             raise MaterialLeaseLostError(material_id)
         await check_sources_for_publish(connection, material)
         reviewed_annotations = _human_reviewed_grammar_annotations(
@@ -398,6 +400,7 @@ async def _publish_reviewed_material(
                 lease_expires_at=None,
                 next_generation_attempt_at=None,
                 graph_version=str(state["graph_version"]),
+                publish_checkpoint_due_at=now + GENERATION_LEASE,
                 completed_at=now,
                 updated_at=now,
             )
@@ -407,12 +410,16 @@ async def _publish_reviewed_material(
                 sa.select(tables.personalized_training_materials.c.material_id).where(
                     tables.personalized_training_materials.c.material_id == material_id,
                     tables.personalized_training_materials.c.graph_thread_id == graph_thread_id,
+                    tables.personalized_training_materials.c.quality_status == "semantic_reviewed",
                     tables.personalized_training_materials.c.status.in_(
                         ("ready", "in_progress", "completed")
                     ),
                 )
             )
-            if published is None:
+            if published is None or (
+                await material_publish_receipt(connection, material_id, graph_thread_id)
+                != publish_key
+            ):
                 raise MaterialLeaseLostError(material_id)
             return material_id
         already_recorded = await connection.scalar(
@@ -443,6 +450,7 @@ async def _publish_reviewed_material(
                     "reviewer_id": reviewer_id,
                     "reason": reason,
                     "publish_key": publish_key,
+                    "graph_thread_id": graph_thread_id,
                     "repair_attempts": revision,
                     "repair_history": list(state.get("repair_history", [])),
                 },

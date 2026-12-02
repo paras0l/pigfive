@@ -1,6 +1,7 @@
 # ruff: noqa: F403, F405, RUF022
 """Compatibility aggregate for domain-owned SQLAlchemy table definitions."""
 
+from pigfive.learner_assessment import tables as assessment_tables
 from pigfive.persistence.background_tables import *
 from pigfive.persistence.governance_tables import *
 from pigfive.persistence.identity_tables import *
@@ -11,6 +12,7 @@ from pigfive.persistence.study_tables import *
 
 __all__ = [
     "metadata",
+    "assessment_tables",
     "note_study_passages",
     "note_study_topics",
     "note_topic_reviews",

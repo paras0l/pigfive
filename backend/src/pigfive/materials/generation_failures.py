@@ -121,7 +121,7 @@ _REVIEW_CATEGORIES = {
 _RETRY_GUIDANCE = {
     "learner_model_balance_insufficient": "请联系管理员调整或重置额度后重试。",
     "model_provider_balance_insufficient": "请联系管理员处理后重试。",
-    "workflow_token_budget_exhausted": "你可以新建一份材料或联系管理员检查额度。",
+    "workflow_token_budget_exhausted": "点击「重新生成」可开始新一轮。",
     "provider_request_rejected": "请联系管理员检查模型服务后重试。",
     "imported_article_grammar_target_unavailable": "请换一篇文章再导入。",
     "personalized_memory_authority_revalidation_failed": "请重新发起材料生成。",

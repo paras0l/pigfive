@@ -234,6 +234,9 @@ function profileFetch(
         { status: 201 },
       );
     }
+    if (url.endsWith("/v1/learner-assessment")) {
+      return Response.json({ enabled: false, coverage: 0, total: 4, points: [], next_reading: null, pending: false });
+    }
     if (url.endsWith("/current-level")) {
       currentRequests += 1;
       if (options.failCurrentOnce && currentRequests === 1) {

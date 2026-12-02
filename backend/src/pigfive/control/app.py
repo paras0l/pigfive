@@ -13,6 +13,7 @@ from pigfive.control.model_config import router as model_config_router
 from pigfive.control.operations import router as operations_router
 from pigfive.control.statistics import router as statistics_router
 from pigfive.control.user_usage import router as user_usage_router
+from pigfive.learner_assessment.control_routes import router as assessment_pilot_router
 from pigfive.settings import get_settings
 
 _CONTROL_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,128}")
@@ -56,4 +57,5 @@ def create_control_app() -> FastAPI:
     app.include_router(agent_router)
     app.include_router(model_config_router)
     app.include_router(mcp_router)
+    app.include_router(assessment_pilot_router)
     return app

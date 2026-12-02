@@ -325,8 +325,20 @@
 .component-style-dashed {
   text-decoration: underline dashed;
 }
-.component-style-highlight {
-  background: color-mix(in srgb, var(--theme-accent-soft) 82%, transparent);
+.intensive-sentence > .component-style-highlight,
+.component-answer-mark.component-style-highlight > span:not(.sr-only) {
+  border-radius: 0.16em;
+  background-color: color-mix(in srgb, var(--theme-accent) 38%, var(--theme-accent-soft));
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+@media (forced-colors: active) {
+  .intensive-sentence > .component-style-highlight,
+  .component-answer-mark.component-style-highlight > span:not(.sr-only) {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background-color: Highlight;
+  }
 }
 .component-style-emphasis {
   color: color-mix(in srgb, var(--theme-accent) 76%, var(--theme-ink));

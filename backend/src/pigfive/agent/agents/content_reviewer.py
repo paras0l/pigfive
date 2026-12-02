@@ -15,10 +15,11 @@ from pigfive.agent.runtime.provider_admission import NoopProviderAdmission, Prov
 from pigfive.agent.runtime.provider_usage import ProviderAttempt, measure_provider_attempt
 from pigfive.agent.runtime.usage_context import check_model_input_in_worker_thread
 from pigfive.agent.skills.prompts import DEFAULT_PROMPT_REGISTRY
+from pigfive.materials.content_quality import ReadingQuestionType
 
 ProviderName = Literal["ollama", "deepseek", "longcat"]
 ContentType = Literal["calibration_reading", "matched_reading"]
-CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v6"
+CONTENT_REVIEW_PROMPT_VERSION = "prompt_content_judge_v11"
 _COMPACT_REPORT_STYLE = (
     "summary 用一句话概括结论。每条 issue 用一句 explanation 指明证据，"
     "再用一句 required_fix 给出可执行的修法。只列实际缺陷，"
@@ -43,12 +44,21 @@ class ContentReviewIssue(BaseModel):
     required_fix: str = Field(min_length=8, max_length=600)
 
 
+class ReadingQuestionOperation(BaseModel):
+    question_index: int = Field(ge=0, le=4)
+    operation: ReadingQuestionType
+    reason: str = Field(min_length=8, max_length=300)
+
+
 class ContentReviewResult(BaseModel):
     verdict: Literal["approve", "revise", "reject"]
     scores: ContentQualityScores
     issues: list[ContentReviewIssue] = Field(default_factory=list, max_length=8)
     summary: str = Field(min_length=20, max_length=800)
     limitations: list[str] = Field(min_length=1, max_length=6)
+    question_operations: list[ReadingQuestionOperation] | None = Field(
+        default=None, max_length=5, exclude_if=lambda value: value is None
+    )
 
     def passes_release_gate(self, minimum_score: int = 4) -> bool:
         scores = self.scores.model_dump().values()
@@ -120,6 +130,25 @@ class RemoteContentReviewerAdapter:
     def review(self, request: ContentReviewRequest) -> ContentReviewResult:
         self._provider_admission.admit(provider=self._provider, model=self._model)
         schema = ContentReviewResult.model_json_schema()
+        question_bank = (
+            request.candidate_item.get("question_bank")
+            if request.content_type == "matched_reading"
+            else None
+        )
+        if question_bank:
+            operations = schema["properties"]["question_operations"]["anyOf"][0]
+            count = len(question_bank)
+            schema["properties"]["question_operations"] = {
+                **operations,
+                "minItems": count,
+                "maxItems": count,
+            }
+            schema["required"].append("question_operations")
+            scores = schema["$defs"]["ContentQualityScores"]
+            scores["properties"].pop("question_diversity")
+            scores["required"].remove("question_diversity")
+        else:
+            schema["properties"].pop("question_operations")
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": [
@@ -193,7 +222,7 @@ class RemoteContentReviewerAdapter:
                     response_payload = response.json()
                     attempt.read_response(response_payload)
                     content = self._final_content(response_payload)
-                    result = _parse_review_result(content)
+                    result = _parse_review_result(content, question_bank=question_bank)
             if observation is not None:
                 observation.update(output=content)
         return result
@@ -220,6 +249,9 @@ class RemoteContentReviewerAdapter:
             ),
         }
         if request.content_type == "matched_reading":
+            source_reference["reading_question_guidance"] = request.source_item.get(
+                "reading_question_guidance"
+            )
             source_reference["grammar_targets"] = request.source_item.get("grammar_targets", [])
         candidate = dict(request.candidate_item)
         candidate.pop("review", None)
@@ -255,7 +287,9 @@ class RemoteContentReviewerAdapter:
         return content
 
 
-def _parse_review_result(content: str) -> ContentReviewResult:
+def _parse_review_result(
+    content: str, *, question_bank: list[dict[str, Any]] | None = None
+) -> ContentReviewResult:
     payload = load_model_json(content)
     if not isinstance(payload, dict):
         raise ValueError("review_response_must_be_an_object")
@@ -283,4 +317,54 @@ def _parse_review_result(content: str) -> ContentReviewResult:
                     issue[field] = value[:maximum]
             normalized_issues.append(issue)
         payload["issues"] = normalized_issues
-    return ContentReviewResult.model_validate(payload)
+    if question_bank and isinstance(payload.get("scores"), dict):
+        payload["scores"]["question_diversity"] = 4
+    result = ContentReviewResult.model_validate(payload)
+    return _score_question_diversity(result, question_bank) if question_bank else result
+
+
+def _score_question_diversity(
+    result: ContentReviewResult, question_bank: list[dict[str, Any]]
+) -> ContentReviewResult:
+    operations = sorted(result.question_operations or [], key=lambda item: item.question_index)
+    if [operation.question_index for operation in operations] != list(range(len(question_bank))):
+        raise ValueError("content_review_question_operations_incomplete")
+    operation_evidence_pairs = {
+        (operation.operation, question["evidence_quote"])
+        for question, operation in zip(question_bank, operations, strict=True)
+    }
+    distinct_operations = {item.operation for item in operations}
+    false_inferences = [
+        item
+        for question, item in zip(question_bank, operations, strict=True)
+        if question["question_type"] in {"inference", "evidence_reasoning"}
+        and item.operation not in {"inference", "evidence_reasoning"}
+    ]
+    if false_inferences:
+        reasons = " ".join(
+            f"Question {item.question_index + 1}: {item.reason}" for item in false_inferences
+        )
+        finding = f"Some questions marked as reasoning can be answered without reasoning. {reasons}"
+    elif len(distinct_operations) < 2:
+        finding = "All questions ask the reader to perform the same operation."
+    elif len(operation_evidence_pairs) != len(operations):
+        finding = "Multiple questions repeat the same operation using the same evidence."
+    else:
+        score = 5 if len(distinct_operations) == len(operations) else 4
+        return result.model_copy(
+            update={"scores": result.scores.model_copy(update={"question_diversity": score})}
+        )
+    issue = ContentReviewIssue(
+        severity="medium",
+        field_path="question_diversity",
+        explanation=finding[:600],
+        required_fix="Replace repeated operations with distinct work supported by the passage.",
+    )
+    return result.model_copy(
+        update={
+            "verdict": "revise" if result.verdict == "approve" else result.verdict,
+            "scores": result.scores.model_copy(update={"question_diversity": 3}),
+            "issues": [*result.issues[:7], issue],
+            "summary": finding[:800] if result.verdict == "approve" else result.summary,
+        }
+    )

@@ -5,6 +5,7 @@ from datetime import timedelta
 from pigfive.agent.runtime.model_errors import (
     LearnerBalanceInsufficientError,
     ProviderBalanceInsufficientError,
+    WorkflowTokenBudgetExceededError,
 )
 
 MAX_GENERATION_ATTEMPTS = 3
@@ -17,6 +18,11 @@ class MaterialLeaseLostError(RuntimeError):
 
 
 def _model_balance_failure(exc: Exception) -> tuple[str, str] | None:
+    if isinstance(exc, WorkflowTokenBudgetExceededError):
+        return (
+            "WORKFLOW_TOKEN_BUDGET_EXHAUSTED",
+            "这轮材料生成已达到用量上限。你可以手动重新生成。",
+        )
     if isinstance(exc, ProviderBalanceInsufficientError):
         return (
             "MODEL_PROVIDER_BALANCE_INSUFFICIENT",

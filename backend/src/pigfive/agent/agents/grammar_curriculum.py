@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Any
+from typing import Any, get_args
 
 from pigfive.agent.agents.grammar_curriculum_routing import (
     goal_modality,
@@ -23,6 +23,9 @@ from pigfive.agent.agents.grammar_generation_policy import GrammarGenerationPoli
 from pigfive.materials.content_quality import (
     DifficultyConstraints,
     LearningObjectiveBundle,
+    ReadingQuestionGuidance,
+    ReadingQuestionTier,
+    ReadingQuestionType,
     RequiredEvidence,
     SourceSpan,
     TargetGrammarStructure,
@@ -458,6 +461,35 @@ def target_plan_from_objective(objective: LearningObjectiveBundle) -> GrammarTar
     )
 
 
+def _reading_question_guidance(profile: dict[str, Any]) -> ReadingQuestionGuidance | None:
+    constraint = profile.get("next_evidence_constraint")
+    if not isinstance(constraint, dict):
+        return None
+    level_by_tier: dict[ReadingQuestionTier, tuple[str, ...]] = {
+        "foundation": ("foundation",),
+        "standard": ("developing",),
+        "advanced": ("independent", "advanced"),
+    }
+    levels = constraint.get("allowed_difficulty_tiers")
+    tiers = tuple(
+        tier
+        for tier, bands in level_by_tier.items()
+        if isinstance(levels, list | tuple) and any(band in levels for band in bands)
+    )
+    requested_types = constraint.get("allowed_question_types")
+    preferred_types = tuple(
+        kind
+        for kind in get_args(ReadingQuestionType)
+        if isinstance(requested_types, list | tuple) and kind in requested_types
+    )
+    if not tiers and not preferred_types:
+        return None
+    return ReadingQuestionGuidance(
+        allowed_difficulty_tiers=tiers or tuple(level_by_tier),
+        preferred_question_types=preferred_types,
+    )
+
+
 def build_objective_bundle(
     *,
     material_id: str,
@@ -527,6 +559,8 @@ def build_objective_bundle(
             discourse_band=level,
             estimated_minutes=12,
         ),
+        reading_question_guidance=_reading_question_guidance(adaptation_profile),
+        generation_adaptation_profile=adaptation_profile or None,
         required_evidence=(
             RequiredEvidence(target_id=plan.discourse_target, evidence_kind="discourse"),
             RequiredEvidence(target_id=reading_target, evidence_kind="reading_skill"),

@@ -49,23 +49,29 @@ class ObsidianLearnerMemory:
             return await self._enabled(connection, tool_name)
 
     async def recall(
-        self, context: MemoryAccessContext, query: MemoryQuery
+        self,
+        context: MemoryAccessContext,
+        query: MemoryQuery,
+        *,
+        connection: AsyncConnection | None = None,
     ) -> tuple[MemoryRecord, ...]:
-        async with get_engine().begin() as connection:
-            if not await self._enabled(connection, _READ_TOOL):
-                return ()
-            packet = await retrieve_factual_memories(
-                connection,
-                learner_id=context.learner_id,
-                invocation_key=context.invocation_key,
-                query_text=query.text,
-                preferred_construction=query.preferred_construction,
-                include_notes=context.agent_name == "personalized_reading.generate",
-                kinds=query.kinds,
-                recently_used_ids=query.recently_used_memory_ids,
-                limit=query.limit,
-            )
-            selected = await revalidate_memory_packet(connection, packet)
+        if connection is None:
+            async with get_engine().begin() as transaction:
+                return await self.recall(context, query, connection=transaction)
+        if not await self._enabled(connection, _READ_TOOL):
+            return ()
+        packet = await retrieve_factual_memories(
+            connection,
+            learner_id=context.learner_id,
+            invocation_key=context.invocation_key,
+            query_text=query.text,
+            preferred_construction=query.preferred_construction,
+            include_notes=context.agent_name == "personalized_reading.generate",
+            kinds=query.kinds,
+            recently_used_ids=query.recently_used_memory_ids,
+            limit=query.limit,
+        )
+        selected = await revalidate_memory_packet(connection, packet)
         records = tuple(
             MemoryRecord(
                 memory_id=item.assertion_version_id,
@@ -85,6 +91,7 @@ class ObsidianLearnerMemory:
             operation="recall",
             memory_ids=[record.memory_id for record in records],
             query_hash=sha256(query.text.encode("utf-8")).hexdigest(),
+            connection=connection,
         )
         return records
 

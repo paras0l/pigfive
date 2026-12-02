@@ -522,6 +522,7 @@ export function LearningExperience({
     preferences: "偏好设置",
     assets: "学习资产",
     "study-topics": "笔记复习",
+    "knowledge-review": "复习短测",
   }[surface];
   const surfaceSubtitle = {
     home: "阅读与练习",
@@ -530,6 +531,7 @@ export function LearningExperience({
     preferences: "呈现与辅助方式",
     assets: "积累与复习",
     "study-topics": "Obsidian 笔记",
+    "knowledge-review": "知识点进度",
   }[surface];
   const activeThemeDefinition = getThemeDefinition(previewTheme ?? activePreferences.skin);
 

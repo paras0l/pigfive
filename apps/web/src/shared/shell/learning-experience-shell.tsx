@@ -11,7 +11,7 @@ import { LearnerUsageDrawer, ThemeArtbook } from "./learning-experience-overlays
 import { AccountSidebar } from "../../features/account/account-sidebar";
 import { TRAINING_STAGE_LABELS } from "../../features/progress/learning-experience-display";
 
-export type LearningSurface = "home" | "training" | "progress" | "preferences" | "assets" | "study-topics";
+export type LearningSurface = "home" | "training" | "progress" | "preferences" | "assets" | "study-topics" | "knowledge-review";
 
 interface LearningExperienceShellProps {
   activePreferences: LearnerPreferences;

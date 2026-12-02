@@ -7,7 +7,12 @@ from uuid import uuid4
 import httpx2
 import pytest
 import sqlalchemy as sa
-from pigfive.agent.agents.content_reviewer import ContentReviewRequest, RemoteContentReviewerAdapter
+from pigfive.agent.agents.content_reviewer import (
+    ContentQualityScores,
+    ContentReviewRequest,
+    RemoteContentReviewerAdapter,
+    _parse_review_result,
+)
 from pigfive.agent.runtime.provider_usage import ProviderAttempt, capture_review_attempts
 from pigfive.agent.runtime.usage_context import model_usage_scope
 from pigfive.integrations.models import remote_model_transport
@@ -111,6 +116,11 @@ async def test_provider_retry_records_attempts_and_uses_operation_model(
 
 @pytest.mark.parametrize("compact_report", [False, True])
 def test_review_records_provider_usage_for_a_rejected_response(compact_report: bool) -> None:
+    reading_question_guidance = {
+        "allowed_question_types": ["detail_comprehension", "vocabulary_in_context"],
+        "allowed_difficulty_tiers": ["foundation", "standard"],
+        "preferred_question_types": ["vocabulary_in_context"],
+    }
     grammar_targets = [
         {
             "construction_id": "clause.nominal.whether_if.v1",
@@ -125,6 +135,7 @@ def test_review_records_provider_usage_for_a_rejected_response(compact_report: b
         assert ("summary 用一句话" in system_prompt) is compact_report
         assert "approve 仅用于所有分数至少4" in system_prompt
         user_prompt = messages[1]["content"]
+        assert json.dumps(reading_question_guidance) in user_prompt
         assert json.dumps(grammar_targets) in user_prompt
         assert "只有 relation_choice 需要选项" in user_prompt
         return httpx2.Response(
@@ -148,7 +159,14 @@ def test_review_records_provider_usage_for_a_rejected_response(compact_report: b
         compact_report=compact_report,
     )
 
-    request = ContentReviewRequest("matched_reading", {"grammar_targets": grammar_targets}, {})
+    request = ContentReviewRequest(
+        "matched_reading",
+        {
+            "grammar_targets": grammar_targets,
+            "reading_question_guidance": reading_question_guidance,
+        },
+        {},
+    )
     with capture_review_attempts() as attempts, pytest.raises(ValueError):
         adapter.review(request)
 
@@ -159,12 +177,70 @@ def test_review_records_provider_usage_for_a_rejected_response(compact_report: b
     assert attempts[0].usage.model == "review-model-id"
 
 
+@pytest.mark.parametrize(
+    ("last_type", "evidence_score", "diversity_score", "may_publish"),
+    [
+        ("vocabulary_in_context", 4, 5, True),
+        ("inference", 4, 3, False),
+        ("vocabulary_in_context", 3, 5, False),
+    ],
+)
+def test_reading_review_uses_operations_without_requiring_a_fixed_question_mix(
+    last_type: str, evidence_score: int, diversity_score: int, may_publish: bool
+) -> None:
+    question_bank = [
+        {"question_type": "main_idea", "evidence_quote": "The story returns to saving energy."},
+        {"question_type": "detail_comprehension", "evidence_quote": "They arrived on Tuesday."},
+        {"question_type": last_type, "evidence_quote": "The reservoir was nearly empty."},
+    ]
+    scores = dict.fromkeys(ContentQualityScores.model_fields, 4)
+    scores.pop("question_diversity")
+    scores["evidence_grounding"] = evidence_score
+    result = _parse_review_result(
+        json.dumps(
+            {
+                "verdict": "approve",
+                "scores": scores,
+                "summary": "The remaining dimensions have been reviewed.",
+                "limitations": ["Evidence refers to the supplied article."],
+                "question_operations": [
+                    {
+                        "question_index": 0,
+                        "operation": "main_idea",
+                        "reason": "Synthesize the text.",
+                    },
+                    {
+                        "question_index": 1,
+                        "operation": "detail_comprehension",
+                        "reason": "Read the day they arrived.",
+                    },
+                    {
+                        "question_index": 2,
+                        "operation": "vocabulary_in_context",
+                        "reason": "Use the sentence to interpret the word.",
+                    },
+                ],
+            }
+        ),
+        question_bank=question_bank,
+    )
+    assert result.scores.question_diversity == diversity_score
+    assert result.passes_release_gate() is may_publish
+
+
 @pytest.mark.asyncio
 async def test_assessment_objective_compaction_is_opt_in() -> None:
     seen = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
+        assert next(iter(payload["format"]["properties"])) == "grammar_annotations"
+        question = payload["format"]["$defs"]["PersonalizedQuestionOutput"]["properties"]
+        assert list(question)[:2] == ["evidence_paragraph_index", "evidence_quote"]
+        assert question["difficulty_tier"]["enum"] == ["foundation", "standard"]
+        assert "vocabulary_in_context" in question["question_type"]["enum"]
+        option = payload["format"]["$defs"]["PersonalizedQuestionOptionOutput"]
+        assert "error_mechanism" in option["required"]
         grammar = payload["format"]["$defs"]["PersonalizedGrammarOutput"]
         assert "task_kind" in grammar["required"]
         properties = grammar["properties"]
@@ -179,6 +255,10 @@ async def test_assessment_objective_compaction_is_opt_in() -> None:
     objective = {
         "objective_bundle_id": "bundle-test",
         "learner_id": "learner-test",
+        "reading_question_guidance": {
+            "allowed_difficulty_tiers": ["foundation", "standard"],
+            "preferred_question_types": ["vocabulary_in_context"],
+        },
         "target_grammar_structures": [
             {
                 "construction_id": "clause.nominal.whether_if.v1",
@@ -207,7 +287,10 @@ async def test_assessment_objective_compaction_is_opt_in() -> None:
 
     assert seen == [
         objective,
-        {"target_grammar_structures": objective["target_grammar_structures"]},
+        {
+            "target_grammar_structures": objective["target_grammar_structures"],
+            "reading_question_guidance": objective["reading_question_guidance"],
+        },
     ]
 
 

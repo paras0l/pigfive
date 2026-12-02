@@ -7,12 +7,14 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True, slots=True)
 class ModelUsageContext:
     workflow_run_id: str
     invocation_key: str | None = None
+    workflow_budget_started_at: datetime | None = None
 
 
 _model_usage_context: ContextVar[ModelUsageContext | None] = ContextVar(
@@ -30,10 +32,15 @@ def model_usage_scope(
     workflow_run_id: str,
     *,
     invocation_key: str | None = None,
+    workflow_budget_started_at: datetime | None = None,
 ) -> Iterator[None]:
+    parent = current_model_usage_context()
+    if workflow_budget_started_at is None and parent and parent.workflow_run_id == workflow_run_id:
+        workflow_budget_started_at = parent.workflow_budget_started_at
     context = ModelUsageContext(
         workflow_run_id=workflow_run_id,
         invocation_key=invocation_key,
+        workflow_budget_started_at=workflow_budget_started_at,
     )
     token = _model_usage_context.set(context)
     try:

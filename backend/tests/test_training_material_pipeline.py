@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from os import environ
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx2
@@ -31,7 +32,7 @@ from pigfive.agent.workflows.personalized_model_outputs import (
 from pigfive.agent.workflows.personalized_package import build_article, build_imported_article
 from pigfive.entrypoints.api import apps
 from pigfive.identity.learner_auth import LearnerIdentity, ensure_identity_learner
-from pigfive.materials import personalized_queue
+from pigfive.materials import personalized_operations, personalized_queue
 from pigfive.materials.content_quality import LearningObjectiveBundle
 from pigfive.materials.generation_progress import (
     _project_progress,
@@ -180,7 +181,7 @@ class ScriptedQuestionRepair:
         paragraphs = request["paragraphs"]
         feedback = request["review_feedback"]
         assert feedback["scope"] == "question_bank"
-        assert not any("grammar_annotations" in fix for fix in feedback["required_fixes"])
+        assert not any("grammar_annotations" in issue for issue in feedback["question_findings"])
         assert len(request["previous_question_shapes"]) == 3
         baseline = await self.generate(
             title=_IMPORTED_TITLE, paragraphs=paragraphs, objective_bundle=request["objective"]
@@ -425,6 +426,20 @@ async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
 
     monkeypatch.setattr(apps, "resolve_request_identity", resolve_test_identity)
     if not question_repair:
+        load_profile = personalized_operations.generation_level_context_for_learner
+        current_level = "developing"
+        initial_profile = AsyncMock()
+
+        async def load_changing_profile(connection: Any, learner_id: str) -> dict[str, Any]:
+            await initial_profile(learner_id)
+            profile = await load_profile(connection, learner_id)
+            return {**profile, "overall_level": current_level}
+
+        monkeypatch.setattr(
+            personalized_operations, "generation_level_context_for_learner", load_changing_profile
+        )
+        author = AsyncMock(wraps=personalized_generation.generate_personalized_reading)
+        monkeypatch.setattr(personalized_generation, "generate_personalized_reading", author)
         original_context_rows = personalized_queue.material_context_rows
         fail_context_once = True
 
@@ -449,10 +464,11 @@ async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
         nonlocal retry_article
         article_started.set()
         await release_article.wait()
+        article = await original_generate_article(**kwargs)
         if retry_article:
             retry_article = False
-            raise TimeoutError("temporary article generation failure")
-        return await original_generate_article(**kwargs)
+            raise TimeoutError("interrupted after the article model invocation was saved")
+        return article
 
     monkeypatch.setattr(
         personalized_graph, "_cached_personalized_reading", pause_article_generation
@@ -497,6 +513,7 @@ async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
             ai_response = await client.post(
                 "/v1/training-materials/personalized", json={"goal": "Read English in context"}
             )
+            current_level = "independent"
             legacy_id = f"training_material_{uuid4().hex}"
             legacy_job = new_material_job(
                 material_id=legacy_id,
@@ -547,6 +564,9 @@ async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
                         assert states["prepare"] == "completed"
                         assert states["article"] == "running"
                         assert states["question"] == "blocked"
+                        assert await process_personalized_material(body["material_id"]) == (
+                            "generating"
+                        )
                     finally:
                         release_article.set()
                         processed = await generation
@@ -568,6 +588,11 @@ async def test_legacy_imported_and_ai_articles_use_the_same_reading_package(
                         assert retried_card["generation_issue"] == retrying["generation_issue"]
                         await make_retry_due(body["material_id"])
                         processed = await process_personalized_material(body["material_id"])
+                        author.assert_awaited_once()
+                        assert author.await_args.kwargs["adaptation_profile"]["overall_level"] == (
+                            "developing"
+                        )
+                        initial_profile.assert_awaited_once_with(identity.learner_id)
                 else:
                     assert queued.json()["steps"][2]["label"] == "整理导入原文"
                     processed = await process_personalized_material(body["material_id"])

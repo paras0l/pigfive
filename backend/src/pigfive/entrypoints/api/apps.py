@@ -23,6 +23,7 @@ from pigfive.integrations.obsidian.learning_asset_routes import (
     learning_asset_router,
     obsidian_sync_router,
 )
+from pigfive.learner_assessment.learner_routes import router as learner_assessment_router
 from pigfive.materials.training_material_routes import training_material_router
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
@@ -85,6 +86,7 @@ def create_learner_app() -> FastAPI:
     learner.include_router(obsidian_sync_router)
     learner.include_router(training_material_router)
     learner.include_router(learner_profile_router)
+    learner.include_router(learner_assessment_router)
     learner.include_router(learner_history_router)
     learner.include_router(learner_preference_router)
     learner.include_router(learner_usage_router)

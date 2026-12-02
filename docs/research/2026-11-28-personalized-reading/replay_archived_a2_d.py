@@ -20,14 +20,14 @@ def check_a2() -> None:
     review = ContentReviewResult.model_validate({k: v for k, v in first.items() if k != "revision"})
     paths = {issue.field_path for issue in review.issues}
     assert {"paragraphs.personalized_p_02.text", "question_bank[1].evidence_quote"} <= paths
-    assert graph._review_repair_scope(review) == "question_bank"
+    assert graph._review_repair_scope(review) == "article"
     article_only = review.model_copy(update={"issues": [i for i in review.issues if i.field_path.startswith("paragraphs.")]})
     assert graph._review_repair_scope(article_only) == "article"
     assert [
         event["detail"]["scope"] for event in trace["events"]
         if event["event_type"] == "semantic_repair_completed"
     ] == ["question_bank", "question_bank"]
-    print("A2: both archived repairs and current mixed-issue router select question_bank; article-only control selects article.")
+    print("A2: two archived repairs selected question_bank. Current routing selects article for the same report.")
 
 
 def load_d() -> tuple[ContentReviewResult, dict]:

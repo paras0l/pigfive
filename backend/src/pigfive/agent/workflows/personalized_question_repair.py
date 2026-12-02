@@ -24,6 +24,12 @@ _CONNECTOR = re.compile(
 class QuestionRepairUnavailable(ValueError):
     """A reviewed question could not be replaced by a grounded candidate."""
 
+    def __init__(
+        self, reason_code: str, *, invalid_fields: list[dict[str, str]] | None = None
+    ) -> None:
+        super().__init__(reason_code)
+        self.invalid_fields = invalid_fields or []
+
 
 @dataclass(frozen=True)
 class QuestionRepairEvidence:

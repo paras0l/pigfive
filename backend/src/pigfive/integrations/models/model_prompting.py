@@ -137,7 +137,8 @@ def annotation_analysis_system_prompt(schema: dict[str, Any]) -> str:
         "不要直接代写完整答案；target_kind=sentence 时，可以回答学习者针对当前整句提出的其他"
         "语言知识问题，但不得扩展为全文"
         "代读或回答主任务。没有追问时 follow_up_answer 必须为 null。"
-        "evidence_quote 必须逐字取自选区，选区超过 240 字符时摘录其中一段连续短语。"
+        "词或短语分析的 evidence_quote 可逐字复制选区，也可引用同一段中包含本次选区的最短连续原文。"
+        "句段分析的 evidence_quote 必须逐字取自选区。引文最长 240 字符；选区过长时摘录连续片段。"
         + (SENTENCE_OUTLINE_GUIDANCE if "sentence_outline" in schema["properties"] else "")
         + "answer_text 必须为 null。只返回 JSON。Schema: "
         + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
@@ -160,8 +161,8 @@ def annotation_analysis_user_prompt(request: AnnotationAnalysisRequest) -> str:
         word_lookup = (
             "<word_lookup>\n" + json.dumps(facts, ensure_ascii=False) + "\n</word_lookup>\n"
             "结合这一次出现的前后文判断语境义，在解释里逐字引用能区分义项的原文线索。"
-            "词条只提供候选义，词典例句只作参考。词条为空时说明未收录。"
-            "vocabulary_note 只写本句推断，词典条目由系统展示。证据不足时保留歧义。\n"
+            "词条只提供候选义，词典例句只作参考。没有候选词条时，仍依据原句解释本次用法。"
+            "vocabulary_note 写本句词义、词性和依据，词典条目由系统展示。证据不足时保留歧义。\n"
         )
     component_marks = "\n".join(
         f"- {role} [{start}, {end}): {text_quote}"

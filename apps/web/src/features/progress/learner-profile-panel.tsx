@@ -2,7 +2,7 @@
 
 import { ControlHint } from "../../shared/ui/control-hint";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   createProfileCorrection,
   createProfileCorrectionIdempotencyKey,
@@ -58,6 +58,7 @@ function ProgressHeadingIcon({ motif }: { motif: keyof typeof progressIconPaths 
 }
 
 export function LearnerProfilePanel({
+  knowledgeProgress,
   temporaryTasksCompleted,
   currentLevel,
   evidence,
@@ -75,6 +76,7 @@ export function LearnerProfilePanel({
   levelLoadFailed,
   onRefreshLevel,
 }: {
+  knowledgeProgress?: ReactNode;
   temporaryTasksCompleted: number;
   currentLevel: CurrentLevel | null;
   evidence: AssessmentEvidence | null;
@@ -203,6 +205,7 @@ export function LearnerProfilePanel({
         <h1 className="learning-page-title">学习进度</h1>
       </header>
 
+      {knowledgeProgress}
       <div className="progress-overview">
         <section className="progress-level" aria-labelledby="progress-level-heading">
           <h2 id="progress-level-heading" ref={levelHeadingRef} tabIndex={-1}>

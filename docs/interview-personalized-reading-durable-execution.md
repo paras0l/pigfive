@@ -12,15 +12,15 @@
 
 **简历表述**　为个性化阅读材料实现基于 PostgreSQL 租约和 LangGraph 检查点的断点恢复，按组件及修订号复用模型产物，通过三类进程中断实验验证重复计算与发布行为。
 
-## 从领取任务到发布材料
+## 从请求入队到发布材料
 
-1. **谁来接手。** `POST /v1/training-materials/personalized` 在一个事务里创建材料并记录请求事件，返回 `202` 和 `material_id`。worker 在短事务中用 `FOR UPDATE SKIP LOCKED` 领取任务，每次领取都得到新的 `claimed_by`。模型生成在事务外执行。3 分钟的租约每 5 秒续期，停止续期的任务在租约过期后可被重新领取。[创建材料](../backend/src/pigfive/materials/training_material_routes.py#L344) · [领取任务](../backend/src/pigfive/materials/personalized_queue.py#L321) · [心跳续租](../backend/src/pigfive/materials/personalized_operations.py#L127)
+1. **谁来接手。** `POST /v1/training-materials/personalized` 在同一事务中保存选材记录、材料任务和入队事件，返回 HTTP 202 和 `material_id`。携带同一幂等键和相同输入的重发直接取得原任务。Worker 用 `FOR UPDATE SKIP LOCKED` 领取任务，每次领取都有新的 `claimed_by`。3 分钟租约每 5 秒续期，停止续期后可交给另一 Worker 继续。[创建与重放](../backend/src/pigfive/materials/training_material_routes.py#L556) · [领取任务](../backend/src/pigfive/materials/personalized_queue.py#L332) · [心跳续租](../backend/src/pigfive/materials/personalized_operations.py#L262)
 
-2. **从哪里继续。** 正常路径依次生成正文、阅读题和语法标注，经过质量检查后发布。每次生成有独立的 `thread_id`。接手的 worker 从 PostgreSQL 读该线程的检查点。若快照中有状态和待执行节点，就调用 `graph.ainvoke(None, config)`。这样出题节点可以拿着上一次保存的正文重新进入。[生成图与节点顺序](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L338) · [项目恢复入口](../backend/src/pigfive/agent/workflows/personalized_graph.py#L118) · [LangGraph 检查点语义](https://docs.langchain.com/oss/python/langgraph/checkpointers)
+2. **从哪里继续。** 正常路径依次生成正文、阅读题和语法标注，经过质量检查后发布。接手的 Worker 从 PostgreSQL 读同一图线程的检查点。有待执行节点时以 `graph.ainvoke(None, config, durability="sync")` 续跑。以出题节点为例，续跑可直接读取上次保存的正文。同步持久化确保进入发布节点前，包含待执行节点的检查点已经落库。[生成图与节点顺序](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L434) · [项目恢复入口](../backend/src/pigfive/agent/workflows/personalized_graph.py#L137) · [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence)
 
 3. **节点重进是否要调模型。** 正文和题包分别用「材料 ID、组件、修订号」派生调用键。首次调用先写 `pending`，输出通过校验后写入结果并标记 `completed`。重进时核对输入哈希，相同输入可以复用有效结果。阅读题与语法标注虽然是两个图节点，同一修订下共用一份 `assessment` 输出。[调用键与账本](../backend/src/pigfive/agent/workflows/personalized_generation.py#L508) · [两个节点如何共用题包](../backend/src/pigfive/agent/workflows/personalized_graph.py#L231)
 
-4. **学生何时拿到成品。** 发布事务核对 `claimed_by`，一起写入正文、题目、语法标注、`ready` 状态和审核通过事件。如果同一图线程已发布，再次进入发布逻辑可以返回已有材料。学生侧依据材料表判断可用状态，图的最终检查点由 LangGraph 单独提交。[发布事务及重复进入的处理](../backend/src/pigfive/materials/personalized_review_persistence.py#L335)
+4. **学生何时拿到成品。** 发布事务核对 `claimed_by` 和来源，一次写入阅读包、`ready`、审核通过事件及待补齐标记。此时学生即可开始训练。最终图检查点由 LangGraph 单独提交，成功后清除标记。标记一直保留到期时，恢复任务独立领取，核对批准事件中的 `publish_key` 与该线程待发布内容的哈希，仅补写图终态。[发布事务](../backend/src/pigfive/materials/personalized_review_persistence.py#L289) · [检查点恢复](../backend/src/pigfive/materials/published_material_checkpoint.py)
 
 ## 三次进程中断实验
 
@@ -36,6 +36,12 @@
 
 复核时，第一处和第三处可以用图工厂的 `fault_injector`，分别在 `question` 和 `publish` 的 `after` 阶段退出。第二处要在题包调用 `_complete_material_model_invocation` 之前退出。复核同一份材料的任务行、图快照的 `next`、调用账本和审核事件，即可区分三个窗口。[出题故障点](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L153) · [题包落账位置](../backend/src/pigfive/agent/workflows/personalized_generation.py#L268) · [发布故障点](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L331)
 
+## 2026 年 12 月 2 日复验
+
+- **请求重放。** 同一学习者并发提交两次，目标的空白与类型顺序做了变化。两次均返回 HTTP 202，材料 ID 相同，只有一次召回和一条入队事件。同键换目标或参考类型返回 HTTP 409，另一学习者或该学习者用新键提交可创建新材料。[并发提交回归](../backend/tests/integration/test_personalized_material_recovery.py)
+- **发布中断。** 在发布事务返回后立即结束 Worker 子进程，图仍待执行 `publish`。先通过真实接口开始训练，返回 HTTP 201，再让两个恢复任务竞争。一个任务把图补到 `completed`，待执行节点为空。材料仍在训练中，批准事件为一条，正文与题包的账本记录不变。另一个用例篡改发布键，只产生一条对账诊断。[中断与凭证不匹配回归](../backend/tests/integration/test_personalized_material_recovery.py)
+- **旧数据升级。** 在隔离库回退到迁移 `0012`，构造只含发布键的旧批准事件，再应用 `0013`。旧材料被纳入恢复并经 Worker 补齐；带有其他图线程的批准事件未被纳入。[迁移与补标记条件](../backend/migrations/versions/0013_material_publish_checkpoint.py)
+
 ## 面试官可能继续追问什么
 
 **供应商已经生成并扣费，本地却只有 `pending`，能保证只付一次钱吗？**
@@ -48,8 +54,8 @@
 
 **用户双击生成，或者提交超时后再点一次，也只会有一份吗？**
 
-目前的发布保护作用于同一个材料任务。新建接口每次都会分配新的 `material_id`，所以重复提交可能创建两份材料。要让同一次提交可以安全重发，可以由客户端为该操作生成幂等键，服务端按「学习者、幂等键」建立唯一约束，并在相同输入重发时返回原材料。[新建请求分配材料 ID 的位置](../backend/src/pigfive/materials/training_material_routes.py#L350)
+学生端在同一次提交的响应未确认时保留原键，在同一浏览器标签页刷新后也可用同一键重发。服务端由学习者和键派生材料主键，用事务锁把同一键的查找、选材和入队串起来。原任务已入队时返回其当前状态。同键绑定其他输入会返回 HTTP 409，给旧客户端保留了无键提交入口。[浏览器保留请求键](../apps/web/src/features/materials/use-training-material-queue.ts#L168) · [材料主键与请求校验](../backend/src/pigfive/materials/training_material_routes.py#L556)
 
-**如果再做一版，优先改哪里？**
+**材料发布了，图为什么还可能挂在发布节点？怎样恢复？**
 
-优先处理第三个实验暴露的状态差异。学生已经可以训练，此时查询图快照却仍会看到 `publish` 待执行。可以增加对账任务，核对 `material_id`、`graph_thread_id` 和审核事件中的 `publish_key`。确认同一版材料已经发布后，让图复用原发布结果并走到结束。验收时在同一位置再次终止进程，要求恢复后图无待执行节点、审核通过事件仍为 1 条、正文和题包的额外生成次数均为 0。若学生已开始训练，还要保留其 `in_progress` 状态。[发布键的生成](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L318) · [已发布材料的判定](../backend/src/pigfive/materials/personalized_review_persistence.py#L361)
+材料和图的终态由两个事务提交，两个提交之间退出就会留下待执行的 `publish`。恢复任务先核对持久化的检查点和发布凭证，再把 `publish` 的终态输出写回图。临时连接异常会保留标记，过期后可重试。线程、版本或内容对不上时写入 `publish_checkpoint_reconciliation_failed`，供排查时定位具体材料。[发布键的生成](../backend/src/pigfive/agent/workflows/personalized_content_graph.py#L91) · [恢复条件与失败记录](../backend/src/pigfive/materials/published_material_checkpoint.py#L84)

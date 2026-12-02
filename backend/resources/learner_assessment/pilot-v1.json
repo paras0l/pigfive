@@ -1,0 +1,57 @@
+[
+  {
+    "key": "ballot",
+    "title": "The Ballot and the Silence",
+    "paragraphs": [
+      "In the quiet courtyard, a ballot was prepared to decide on a new covered seat. The committee hoped that a simple majority would reflect the will of every resident. They assumed that if no one spoke out an objection during the meeting, everyone must have agreed with the plan.",
+      "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed. Those who attended had every right to choose, but they could speak only for themselves. Nor could the committee assume that every absent resident wanted a covered seat.",
+      "The tutor pointed out that the silence of the absent was not proof of support. The attendance sheet recorded neither their preferences nor the reasons for their absence. A confident guess about the outcome often ignored the evidence left by those who did not show up.",
+      "People could express a preference only if they could reach the hall before the doors closed. Those who stayed home might have preferred the current arrangement, yet the record showed no objection from the majority present. The conclusion that everyone was satisfied rested on incomplete data."
+    ],
+    "evidence_quote": "the record showed no objection from the majority present",
+    "grammar_sentence": "Although many residents had registered their names on the attendance sheet, only a few actually entered the hall before the doors closed.",
+    "options": [
+      "到场者中多数未提出反对。",
+      "全体居民中多数未提出反对。"
+    ],
+    "correct": "A",
+    "explanation": "记录说的是到场者。缺席居民的偏好没有被记录在内。"
+  },
+  {
+    "key": "shopkeeper",
+    "title": "The Quiet Shopkeeper",
+    "paragraphs": [
+      "In the small town, every shop had its own rhythm. The baker opened early while the postmaster closed just after noon. Though many customers preferred the morning light, they often returned in the late afternoon.",
+      "Old Mr. Henderson ran a hardware store that smelled of sawdust and oil. He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore. The town needed someone who understood both the mechanics and the stories behind each item.",
+      "A young girl once asked him to repair her favorite pencil sharpener. She described the jammed gears with great detail, though she still needed help turning the handle herself. Mr. Henderson watched patiently until she learned the motion on her own.",
+      "Later that day, a father arrived with a heavy suitcase and two children. His shift ended at seven, yet he managed to catch the bus home after collecting his daughter. He rarely stayed longer than twenty minutes under the new timetable rules.",
+      "Mr. Henderson noticed this pattern and adjusted his opening hours slightly. Though the final hour changed what customers could do earlier in the evening, the shop remained open for those who truly needed it."
+    ],
+    "evidence_quote": "Though many customers preferred the morning light, they often returned in the late afternoon.",
+    "grammar_sentence": "He could fix any broken tool or mend a torn book cover, although he rarely worked on his own account anymore.",
+    "options": [
+      "大多数顾客偏爱上午的光线。",
+      "许多顾客偏爱上午的光线。"
+    ],
+    "correct": "B",
+    "explanation": "原文用 many 表示人数多，没有说这个群体过半。"
+  },
+  {
+    "key": "garden",
+    "title": "What a Garden Name Carries",
+    "paragraphs": [
+      "Volunteers in a community garden were preparing a bilingual guide to its plants. One suggested translating each local name into the closest word in a dictionary. The plan promised a neat list with two columns of equal length. As soon as neighbours began to read the draft aloud, however, several entries produced quite different pictures in different listeners' minds.",
+      "An older gardener used a local nickname for a bean that climbed the wall beside her gate. The dictionary offered a broad term for any climbing bean. A new volunteer could follow the English term and still plant a variety too tall for the short wall. The problem was not that either speaker had used a false name. A word selected for a broad audience had lost a distinction on which a gardener's decision depended.",
+      "The editors kept the local nickname, followed by a short description of the plant's habit. Where a familiar English term existed, it appeared in the second column. A sketch showed the plant beside the gate so that readers could estimate its height. The editors asked two newcomers to choose a seed packet using the revised page and to explain which feature had guided their choice.",
+      "One newcomer used the sketch first, the other the description. Both selected a suitable bean, although neither could pronounce the local nickname yet. For the editors this outcome suggested a practical test for the next page. A translation had to help a reader carry out a particular task. Counting pairs of matching words revealed little about what somebody might actually put into the soil."
+    ],
+    "evidence_quote": "Both selected a suitable bean, although neither could pronounce the local nickname yet.",
+    "grammar_sentence": "Both selected a suitable bean, although neither could pronounce the local nickname yet.",
+    "options": [
+      "两位参与试读的新人都选到了合适的豆种。",
+      "所有阅读过指南的人都能选到合适的豆种。"
+    ],
+    "correct": "A",
+    "explanation": "这项结果只来自两位参与试读的新人。"
+  }
+]

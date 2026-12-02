@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal, Never
 from uuid import uuid4
@@ -18,11 +18,43 @@ from pigfive.agent.workflows import GRAPH_VERSION, stable_thread_id
 from pigfive.agent.workflows.personalized_runtime import GENERATION_LEASE, MaterialLeaseLostError
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
+from pigfive.progress.learner_level_service import (
+    generation_level_context_for_learner,
+    recent_material_feedback_context,
+)
 
 
 def material_memory_invocation_key(material_id: str, *, automatic_due: bool) -> str:
     prefix = "due" if automatic_due else "personalized_reading_memory"
     return f"{prefix}_{material_id}"
+
+
+async def latest_manual_material_retry_at(
+    connection: AsyncConnection, material_id: str
+) -> datetime | None:
+    events = tables.personalized_material_events.c
+    return await connection.scalar(
+        sa.select(events.occurred_at)
+        .where(events.material_id == material_id, events.event_type == "manual_retry_requested")
+        .order_by(events.occurred_at.desc())
+        .limit(1)
+    )
+
+
+async def material_adaptation_profile(
+    connection: AsyncConnection,
+    *,
+    learner_id: str,
+    objective_bundle: Mapping[str, Any],
+) -> dict[str, Any]:
+    frozen = objective_bundle.get("generation_adaptation_profile")
+    if isinstance(frozen, dict):
+        return dict(frozen)
+    profile = await generation_level_context_for_learner(connection, learner_id)
+    profile["recent_material_feedback"] = await recent_material_feedback_context(
+        connection, learner_id
+    )
+    return profile
 
 
 def new_material_job(

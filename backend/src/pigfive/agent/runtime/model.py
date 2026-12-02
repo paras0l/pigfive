@@ -398,6 +398,26 @@ def bound_annotation_evidence(payload: object, selected_text: str) -> object:
     return payload
 
 
+def annotation_evidence_start(request: AnnotationAnalysisRequest, quote: str) -> int:
+    paragraph = request.paragraph_context
+    selection_start = request.word_selection_start
+    if selection_start is None:
+        return paragraph.find(quote)
+
+    selected = request.selected_text
+    selection_end = selection_start + len(selected)
+    if selection_start < 0 or paragraph[selection_start:selection_end] != selected:
+        return -1
+    offset = selected.find(quote)
+    if offset >= 0:
+        return selection_start + offset
+
+    # A contextual quote must enclose this occurrence of the selection.
+    earliest_start = max(0, selection_end - len(quote))
+    latest_end = selection_start + len(quote)
+    return paragraph.find(quote, earliest_start, latest_end)
+
+
 def _module_annotation_output(
     request: AnnotationAnalysisRequest,
     payload: object,
@@ -838,7 +858,7 @@ class AnnotationAnalysisGateway:
                 actual_cost_usd=response.actual_cost_usd,
             )
 
-        evidence_start = self._evidence_start(request, output.evidence_quote)
+        evidence_start = annotation_evidence_start(request, output.evidence_quote)
         if evidence_start < 0 or (
             (request.intensive_module is not None or request.intensive_detail is not None)
             and output.evidence_quote not in request.selected_text
@@ -956,7 +976,7 @@ class AnnotationAnalysisGateway:
         assert note is not None
         assert provider_ref is not None
         evidence_quote = request.selected_text.strip()[:240]
-        evidence_start = self._evidence_start(request, evidence_quote)
+        evidence_start = annotation_evidence_start(request, evidence_quote)
         diagnosis = (
             "词典提供了候选义。本句的具体用法仍待确认。"
             if request.dictionary_context_pending
@@ -1118,16 +1138,6 @@ class AnnotationAnalysisGateway:
 
     def _estimated_cost(self, request: AnnotationAnalysisRequest) -> Decimal:
         return self._adapter.estimated_cost_usd * (2 if request.model_tools else 1)
-
-    @staticmethod
-    def _evidence_start(request: AnnotationAnalysisRequest, quote: str) -> int:
-        if request.word_selection_start is None:
-            return request.paragraph_context.find(quote)
-        offset = request.selected_text.find(quote)
-        start = request.word_selection_start + offset
-        if offset < 0 or request.paragraph_context[start : start + len(quote)] != quote:
-            return -1
-        return start
 
     @staticmethod
     def _latency_ms(started: float) -> int:

@@ -2,13 +2,19 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
+from pigfive.materials.content_quality import ReadingQuestionTier, ReadingQuestionType
 from pigfive.reading.grammar_challenge import GrammarTaskKind
 from pigfive.reading.grammar_ontology import (
     GrammarFacet,
     load_grammar_catalog,
     resolve_construction_id,
+)
+
+FRESH_QUESTION_OUTPUT_CONTEXT = {"fresh_question_output": True}
+_LEGACY_FOURTH_HINT = (
+    "Use the quoted evidence to eliminate options that make a stronger claim than the passage."
 )
 
 
@@ -38,18 +44,24 @@ class PersonalizedQuestionOptionOutput(BaseModel):
 class PersonalizedQuestionContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    question_type: Literal[
-        "main_idea",
-        "detail_comprehension",
-        "inference",
-        "evidence_reasoning",
-    ]
-    difficulty_tier: Literal["foundation", "standard", "advanced"]
+    question_type: ReadingQuestionType
+    difficulty_tier: ReadingQuestionTier
     stem: str = Field(min_length=10, max_length=800)
     options: list[PersonalizedQuestionOptionOutput] = Field(min_length=3, max_length=5)
     answer_option_id: str = Field(pattern=r"^[A-E]$")
     hints: list[str] = Field(min_length=4, max_length=4)
     public_explanation: str = Field(min_length=20, max_length=1000)
+
+    @field_validator("hints")
+    @classmethod
+    def distinct_fresh_hints(cls, hints: list[str], info: ValidationInfo) -> list[str]:
+        if info.context and info.context.get("fresh_question_output"):
+            normalized = {" ".join(hint.casefold().split()) for hint in hints}
+            if "" in normalized or len(normalized) != len(hints):
+                raise ValueError("question_hints_must_be_nonempty_and_distinct")
+            if _LEGACY_FOURTH_HINT.casefold() in normalized:
+                raise ValueError("question_hints_must_use_question_specific_evidence")
+        return hints
 
 
 class PersonalizedQuestionOutput(PersonalizedQuestionContent):
@@ -58,7 +70,7 @@ class PersonalizedQuestionOutput(PersonalizedQuestionContent):
 
     @model_validator(mode="before")
     @classmethod
-    def complete_legacy_three_hint_output(cls, value: Any) -> Any:
+    def complete_legacy_three_hint_output(cls, value: Any, info: ValidationInfo) -> Any:
         if not isinstance(value, dict):
             return value
         migrated = dict(value)
@@ -66,14 +78,12 @@ class PersonalizedQuestionOutput(PersonalizedQuestionContent):
         if "question_type" not in migrated and isinstance(legacy_question_type, str):
             migrated["question_type"] = legacy_question_type
         hints = migrated.get("hints")
-        if isinstance(hints, list) and len(hints) == 3:
-            migrated["hints"] = [
-                *hints,
-                (
-                    "Use the quoted evidence to eliminate options that make a stronger "
-                    "claim than the passage."
-                ),
-            ]
+        if (
+            isinstance(hints, list)
+            and len(hints) == 3
+            and not (info.context and info.context.get("fresh_question_output"))
+        ):
+            migrated["hints"] = [*hints, _LEGACY_FOURTH_HINT]
         return migrated
 
 
@@ -168,6 +178,7 @@ class PersonalizedAssessmentOutput(PersonalizedQuestionBankOutput):
 
 
 __all__ = [
+    "FRESH_QUESTION_OUTPUT_CONTEXT",
     "BlindQuestionReviewsOutput",
     "PersonalizedAssessmentOutput",
     "PersonalizedGrammarOutput",

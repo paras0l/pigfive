@@ -523,11 +523,12 @@ async def _analyze_annotation(
             selected_text=span.text_quote,
             paragraph_context=paragraph_context,
         )
+        word_selection = (
+            body.analysis_mode == "standard" and plan.selection_scope == "word_or_phrase"
+        )
         word = (
             analyze_word(span.text_quote, paragraph_context, selection_start=span.start)
-            if body.analysis_mode == "standard"
-            and plan.selection_scope == "word_or_phrase"
-            and not plan.annotation_guidance_requested
+            if word_selection and not plan.annotation_guidance_requested
             else None
         )
         dictionary_entry = word.entry if word else None
@@ -568,6 +569,8 @@ async def _analyze_annotation(
         if word is not None:
             lookup_ref = dictionary_entry.provider_ref if dictionary_entry else "miss"
             analysis_cache_variant += f":{lookup_ref}:remote={settings.enable_remote_model_calls}"
+        if word_selection and sense is None:
+            analysis_cache_variant += ":word-context-evidence-v1"
         operations: tuple[str, ...]
         if detail is not None:
             operations = (f"intensive_reading_{detail.kind}",)
@@ -664,7 +667,7 @@ async def _analyze_annotation(
                 else plan.fallback_vocabulary_note
             ),
             fallback_grammar_structure=plan.fallback_grammar_structure,
-            word_selection_start=span.start if word is not None else None,
+            word_selection_start=span.start if word_selection else None,
             dictionary_context_pending=dictionary_entry is not None and sense is None,
             dictionary_vocabulary_note=word.vocabulary_note if word else None,
             dictionary_provider_ref=(

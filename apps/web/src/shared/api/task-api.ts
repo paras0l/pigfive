@@ -203,7 +203,7 @@ async function encodeSelection(selection: TextSelection) {
   };
 }
 
-export function saveAttempt(task: LearnerTaskView, text: string): Promise<LearnerTaskView> {
+export function saveAttempt(task: LearnerTaskView, text: string, selectedOptionId: string): Promise<LearnerTaskView> {
   const independence =
     task.highest_hint_level >= 3
       ? "hinted_high"
@@ -213,6 +213,7 @@ export function saveAttempt(task: LearnerTaskView, text: string): Promise<Learne
   return command(`/v1/tasks/${task.task_id}/attempts`, "save_attempt", {
     expected_version: task.version,
     text,
+    selected_option_id: selectedOptionId,
     independence,
   });
 }

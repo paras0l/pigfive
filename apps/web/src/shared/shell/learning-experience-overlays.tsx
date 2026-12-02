@@ -6,6 +6,7 @@ import { type CSSProperties, useId, useRef, useState } from "react";
 import type { LearnerUsage } from "../api/api";
 import type { LearnerWorkspaceView } from "../api/contracts";
 import { recommendationFor } from "../../features/progress/learning-experience-display";
+import { AssessmentReadingChanges } from "../../features/learner-assessment/progress";
 import { dismissModalFrom, Modal } from "../ui/modal";
 
 export function CompletionPanel({
@@ -13,11 +14,13 @@ export function CompletionPanel({
   isPending,
   onContinue,
   onHome,
+  onReview,
 }: {
   workspace: LearnerWorkspaceView;
   isPending: boolean;
   onContinue: () => void;
   onHome: () => void;
+  onReview?: () => void;
 }) {
   const completedTasks = workspace.run.task_refs.filter(
     (task) => task.completed && !task.ended_early,
@@ -30,10 +33,11 @@ export function CompletionPanel({
       {completedTasks.length > 0 ? (
         <div className="completion-evidence" aria-label="本次完成证据">
           <span>
-            {supportedTasks > 0 ? `${supportedTasks} 个任务使用了提示` : "完整作答均未使用提示"}
+            {supportedTasks > 0 ? `${supportedTasks} 个阅读题使用了提示` : "阅读题未使用提示"}
           </span>
         </div>
       ) : null}
+      {onReview ? <AssessmentReadingChanges key={workspace.run.workflow_run_id} runId={workspace.run.workflow_run_id} onReview={onReview} /> : null}
       <section className="completion-next">
         <h2>{recommendationFor(workspace.run.difficulty_rating)}</h2>
       </section>

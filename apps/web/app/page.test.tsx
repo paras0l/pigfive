@@ -113,6 +113,9 @@ describe("learner home", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/v1/learner-assessment")) {
+          return Response.json({ enabled: false, coverage: 0, total: 4, points: [], next_reading: null, pending: false });
+        }
         if (String(input).endsWith("/v1/profile/current-level")) {
           return Response.json({ status: "insufficient_evidence", assessment_id: null, assessment_status: "not_started" });
         }
@@ -159,6 +162,27 @@ describe("learner home", () => {
         );
       }),
     );
+  });
+
+  it("opens knowledge review for a learner with no connected notes", async () => {
+    const fallbackFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith("/v1/learner-assessment")) return fallbackFetch(input, init);
+      const untested = { phase: "untested", next_review_at: null, review_due: false };
+      return Response.json({
+        enabled: true, coverage: 1, total: 4, pending: false, next_reading: null,
+        points: [{
+          id: "concession", title: "让步关系", can_do: "识别 although 表达的让步",
+          reading: { ...untested, phase: "check" }, quiz: untested,
+          short_offer: "check", can_review: true, recent_evidence: [],
+        }],
+      });
+    });
+    render(<LearnerHomePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "学习进度" }));
+    fireEvent.click(await screen.findByRole("button", { name: "做复习短测" }));
+    const review = within(await screen.findByRole("region", { name: "知识点短测" }));
+    expect(await review.findByRole("checkbox", { name: "让步关系 · 换题核实" })).toBeVisible();
   });
 
   it("keeps the experience focused on reading", async () => {
@@ -874,7 +898,7 @@ describe("learner home", () => {
     fireEvent.click(screen.getByRole("button", { name: "由 AI 生成阅读材料" }));
     const generationDialog = within(screen.getByRole("dialog", { name: "生成阅读材料" }));
     fireEvent.click(generationDialog.getByRole("button", { name: "开始生成" }));
-    expect(generate).toHaveBeenCalledOnce();
+    await waitFor(() => expect(generate).toHaveBeenCalledOnce());
   });
 
   it("opens note review only with an active Obsidian connection and returns to assets when it is lost", async () => {

@@ -177,7 +177,7 @@ export function useLearningExperienceActions(context: LearningExperienceActionsC
   }, [saveLearningAsset, setError]);
 
   const startPersonalizedMaterial = useCallback(
-    (material: PersonalizedTrainingMaterial) => {
+    (material: Pick<PersonalizedTrainingMaterial, "material_id">) => {
       if (startedWorkspace) {
         retryStartedWorkspace();
         return;

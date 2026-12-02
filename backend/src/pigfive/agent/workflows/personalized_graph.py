@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -66,6 +66,8 @@ from pigfive.materials.content_quality import (
     QualityResult,
     QualitySeverity,
     ReadingQuestionArtifact,
+    ReadingQuestionTier,
+    ReadingQuestionType,
 )
 from pigfive.materials.grammar_curriculum_service import plan_next_grammar_target
 from pigfive.materials.personalized_operations import (
@@ -86,6 +88,9 @@ from pigfive.materials.personalized_review_persistence import (
     _publish_reviewed_material,
     _reject_reviewed_material,
     _release_personalized_review_claim,
+)
+from pigfive.materials.published_material_checkpoint import (
+    acknowledge_published_material_checkpoint,
 )
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
@@ -169,6 +174,7 @@ async def _generate_langgraph_with_claim(
                         }
                     ),
                     config,
+                    durability="sync",
                 )
             except MaterialLeaseLostError:
                 raise
@@ -184,6 +190,9 @@ async def _generate_langgraph_with_claim(
                 raise
         workflow_status = str(result.get("workflow_status", ""))
         if workflow_status == "completed":
+            await acknowledge_published_material_checkpoint(
+                material_id, str(row["graph_thread_id"])
+            )
             return "ready"
         if workflow_status == "rejected":
             stage = "review"
@@ -224,6 +233,7 @@ def _build_personalized_material_graph(
         objective: LearningObjectiveBundle,
         key: str,
         repair_instruction: RepairInstruction | None = None,
+        previous_article: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if row.get("source_kind") == "imported":
             return build_imported_article(
@@ -243,6 +253,7 @@ def _build_personalized_material_graph(
             adaptation_profile=adaptation_profile,
             objective=objective,
             repair_instruction=repair_instruction,
+            previous_article=previous_article,
         )
         article = build_article(material_id=material_id, objective=objective, output=output)
         cited_titles = set(output.source_titles)
@@ -357,6 +368,10 @@ def _build_personalized_material_graph(
         questions, grammar = await _persisted_reading_components(
             material_id, dict(state), objective, article_artifact.artifact_id
         )
+        guidance = objective.reading_question_guidance
+        allowed_tiers = (
+            guidance.allowed_difficulty_tiers if guidance else get_args(ReadingQuestionTier)
+        )
         candidate = {
             "title": article["title"],
             "paragraphs": [
@@ -408,7 +423,18 @@ def _build_personalized_material_graph(
                             "title": "learner-supplied reading"
                             if row["source_kind"] == "imported"
                             else "learning goal",
-                            "difficulty": adaptation_profile,
+                            "difficulty": {
+                                key: value
+                                for key, value in adaptation_profile.items()
+                                if key != "next_evidence_constraint"
+                            },
+                            "reading_question_guidance": {
+                                "allowed_question_types": get_args(ReadingQuestionType),
+                                "allowed_difficulty_tiers": allowed_tiers,
+                                "preferred_question_types": (
+                                    guidance.preferred_question_types if guidance else ()
+                                ),
+                            },
                             "grammar_targets": [
                                 target.model_dump(
                                     mode="json",
@@ -468,6 +494,7 @@ def _build_personalized_material_graph(
             ),
             counting_method=counting_method,
         )
+        result = _check_question_tiers(result, questions, allowed_tiers)
         result = await _blind_check_reviewed_questions(
             result,
             candidate,
@@ -499,6 +526,45 @@ def _build_personalized_material_graph(
         observe_step=observe_step,
         checkpointer=checkpointer,
         graph_version=str(row["graph_version"] or GRAPH_VERSION),
+    )
+
+
+def _check_question_tiers(
+    result: ContentReviewResult,
+    questions: list[dict[str, Any]],
+    allowed_tiers: tuple[str, ...],
+) -> ContentReviewResult:
+    violations = [
+        ContentReviewIssue(
+            severity="high",
+            field_path=f"question_bank[{index}].difficulty_tier",
+            explanation=f"Tier {question['difficulty_tier']} is outside the frozen tiers.",
+            required_fix=f"Write a question at one of these tiers: {', '.join(allowed_tiers)}.",
+        )
+        for index, question in enumerate(questions)
+        if question["difficulty_tier"] not in allowed_tiers
+    ]
+    if not violations:
+        return result
+    violation_paths = {issue.field_path for issue in violations}
+    existing = [issue for issue in result.issues if issue.field_path not in violation_paths]
+    issues = sorted(
+        [*existing, *violations],
+        key=lambda issue: issue.severity not in {"critical", "high"},
+    )
+    return result.model_copy(
+        update={
+            "verdict": "revise" if result.verdict == "approve" else result.verdict,
+            "scores": result.scores.model_copy(
+                update={"difficulty_alignment": min(result.scores.difficulty_alignment, 3)}
+            ),
+            "issues": issues[:8],
+            "summary": (
+                "Some questions are outside the difficulty tiers frozen for this material."
+                if result.verdict == "approve"
+                else result.summary
+            ),
+        }
     )
 
 
@@ -596,17 +662,18 @@ def build_personalized_review_validation(
             confidence=0.9,
         )
     else:
+        scope = _review_repair_scope(result, article_editable=_article_editable(state))
         review_report = QualityReport(
             report_id=f"{article_artifact.artifact_id}_review_agent_r{revision}_v1",
             artifact_id=article_artifact.artifact_id,
             validator_id="personalized_content_review_agent",
             validator_version=CONTENT_REVIEW_PROMPT_VERSION,
             result=(QualityResult.REJECT if result.verdict == "reject" else QualityResult.REVISE),
-            issue_code=_review_issue_code(result),
+            issue_code=_review_issue_code(scope),
             severity=(
                 QualitySeverity.BLOCKER if result.verdict == "reject" else QualitySeverity.ERROR
             ),
-            repair_scope=(_review_repair_scope(result),),
+            repair_scope=(scope,),
             confidence=0.9,
         )
     return {
@@ -625,6 +692,7 @@ def decide_personalized_review(
     """Apply the production repair policy to persisted reviewer evidence."""
 
     revision = int(state.get("repair_attempts", 0))
+    article_editable = _article_editable(state)
     raw_result = state.get("review_evidence")
     if not isinstance(raw_result, dict):
         legacy_report = next(
@@ -632,12 +700,13 @@ def decide_personalized_review(
             reports[-1],
         )
         legacy_scope = legacy_report.repair_scope[0] if legacy_report.repair_scope else "article"
+        repairable = article_editable or legacy_scope != "article"
         return {
-            "action": "reject" if revision >= 2 else "revise",
+            "action": "revise" if repairable and revision < 2 else "reject",
             "reviewer_id": "personalized_content_review_agent",
             "reason": "legacy_checkpoint_review_feedback_unavailable",
             "reviewer_verdict": legacy_report.result.value,
-            "repairable": True,
+            "repairable": repairable,
             "repair_scope": legacy_scope,
             "required_fixes": [
                 "Regenerate the scoped candidate and satisfy the independent quality report."
@@ -650,29 +719,37 @@ def decide_personalized_review(
             "source_report_id": legacy_report.report_id,
         }
     result = ContentReviewResult.model_validate(raw_result)
-    scope = _review_repair_scope(result)
-    action = "reject" if revision >= 2 else "revise"
+    scope = _review_repair_scope(result, article_editable=article_editable)
+    repairable = article_editable or scope != "article"
     report = next(
         (item for item in reports if item.validator_id == "personalized_content_review_agent"),
         reports[-1],
     )
+    scoped = [
+        issue for issue in result.issues if _review_issue_scope(issue.field_path) in {scope, None}
+    ]
     decision: dict[str, Any] = {
-        "action": action,
+        "action": "revise" if repairable and revision < 2 else "reject",
         "reviewer_id": "personalized_content_review_agent",
         "reason": result.summary,
         "reviewer_verdict": result.verdict,
-        "repairable": True,
+        "repairable": repairable,
         "repair_scope": scope,
-        "required_fixes": list(result.revision_feedback()),
-        "issue_code": _review_issue_code(result).value,
+        "required_fixes": list(result.model_copy(update={"issues": scoped}).revision_feedback()),
+        "issue_code": _review_issue_code(scope).value,
         "source_report_id": report.report_id,
     }
     if scope == "question_bank":
+        question_findings = [
+            f"{issue.field_path}: {issue.explanation}"
+            for issue in scoped
+            if _review_issue_scope(issue.field_path) == "question_bank"
+            and issue.severity in {"critical", "high", "medium"}
+        ]
         grammar_issues = [
             issue
             for issue in result.issues
-            if issue.field_path.lstrip("$.").partition("[")[0].partition(".")[0].lower()
-            in {"grammar_annotations", "grammar"}
+            if _review_issue_scope(issue.field_path) == "grammar_annotations"
         ]
         grammar_fixes = [
             f"{issue.field_path}: {issue.required_fix}"
@@ -680,31 +757,58 @@ def decide_personalized_review(
             if issue.severity in {"critical", "high", "medium"}
         ]
         if grammar_fixes:
-            question_result = result.model_copy(
-                update={"issues": [issue for issue in result.issues if issue not in grammar_issues]}
-            )
-            decision["required_fixes"] = list(question_result.revision_feedback())
             decision["grammar_fixes"] = grammar_fixes
-        if result.scores.question_diversity < 4:
+        if result.scores.question_diversity < 4 and not any(
+            issue.field_path.lstrip("$.") == "question_diversity"
+            and issue.severity in {"critical", "high", "medium"}
+            for issue in scoped
+        ):
             decision["required_fixes"].insert(
                 0,
-                "question_diversity: Cover main idea, detail, and inference or evidence reasoning.",
+                "question_diversity: Use distinct cognitive operations supported by this article.",
             )
+            question_findings.insert(
+                0, "question_diversity: The bank did not meet the diversity score."
+            )
+        if question_findings:
+            decision["question_findings"] = question_findings
     return decision
 
 
-def _review_repair_scope(result: ContentReviewResult) -> str:
-    paths = " ".join(issue.field_path.lower() for issue in result.issues)
-    if "question" in paths:
-        return "question_bank"
-    if "grammar" in paths:
+def _article_editable(state: PersonalizedContentState) -> bool:
+    artifact = state.get("article", {}).get("artifact", {})
+    producer_version: object = artifact.get("producer_version")
+    return producer_version != "imported-reading-v1"
+
+
+def _review_issue_scope(field_path: str) -> str | None:
+    field = field_path.lstrip("$.").partition("[")[0].partition(".")[0].lower()
+    if field in {"article", "paragraph", "paragraphs", "title", "focus_points"}:
+        return "article"
+    if field in {"grammar", "grammar_annotations"}:
         return "grammar_annotations"
-    if not any(field in paths for field in ("article", "paragraph", "title")) and (
-        "answer" in paths
-        or "evidence" in paths
-        or min(
+    if field in {"question", "questions", "question_bank", "question_diversity"}:
+        return "question_bank"
+    return None
+
+
+def _review_repair_scope(result: ContentReviewResult, *, article_editable: bool = True) -> str:
+    scoped = [(_review_issue_scope(issue.field_path), issue.severity) for issue in result.issues]
+    if article_editable and any(
+        scope == "article" and severity in {"high", "critical"} for scope, severity in scoped
+    ):
+        return "article"
+    scopes = {scope for scope, _ in scoped}
+    if "question_bank" in scopes:
+        return "question_bank"
+    if "grammar_annotations" in scopes:
+        return "grammar_annotations"
+    if (
+        "article" not in scopes
+        and min(
             result.scores.answerability,
             result.scores.evidence_grounding,
+            result.scores.difficulty_alignment,
             result.scores.question_diversity,
             result.scores.hint_progression,
         )
@@ -714,8 +818,7 @@ def _review_repair_scope(result: ContentReviewResult) -> str:
     return "article"
 
 
-def _review_issue_code(result: ContentReviewResult) -> QualityIssueCode:
-    scope = _review_repair_scope(result)
+def _review_issue_code(scope: str) -> QualityIssueCode:
     return {
         "article": QualityIssueCode.ARTICLE_COHERENCE_FAILED,
         "question_bank": QualityIssueCode.QUESTION_NOT_ANSWERABLE,
@@ -765,9 +868,14 @@ async def review_personalized_material(
                     }
                 ),
                 _graph_config(claimed_row),
+                durability="sync",
             )
         if result.get("__interrupt__"):
             await _persist_review_candidate(claimed_row, dict(result))
+        elif result.get("workflow_status") == "completed":
+            await acknowledge_published_material_checkpoint(
+                material_id, str(claimed_row["graph_thread_id"])
+            )
         elif result.get("workflow_status") == "rejected":
             await _reject_reviewed_material(
                 material_id=material_id,
@@ -779,7 +887,11 @@ async def review_personalized_material(
 
     try:
         with (
-            learner_usage_scope(str(claimed_row["learner_id"]), workflow_run_id=material_id),
+            learner_usage_scope(
+                str(claimed_row["learner_id"]),
+                workflow_run_id=material_id,
+                workflow_budget_started_at=claimed_row.get("workflow_budget_started_at"),
+            ),
             model_input_guard(lambda: check_material_sources(claimed_row)),
         ):
             await run_with_material_lease(material_id, review_claim, resume_review())

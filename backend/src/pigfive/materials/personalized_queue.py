@@ -20,6 +20,8 @@ from pigfive.identity.learner_usage import learner_usage_scope
 from pigfive.materials.personalized_operations import (
     _insert_event,
     check_material_sources,
+    latest_manual_material_retry_at,
+    material_adaptation_profile,
     material_context_rows,
     material_memory_invocation_key,
     new_material_job,
@@ -28,10 +30,6 @@ from pigfive.materials.personalized_operations import (
 )
 from pigfive.persistence import tables
 from pigfive.persistence.database import get_engine
-from pigfive.progress.learner_level_service import (
-    generation_level_context_for_learner,
-    recent_material_feedback_context,
-)
 from pigfive.reading.vocabulary_import import VOCABULARY_IMPORT_SOURCE
 from pigfive.settings import get_settings
 
@@ -404,13 +402,20 @@ async def _claim_personalized_material(
         claimed["generation_attempt_count"] = int(row["generation_attempt_count"]) + 1
         claimed["claimed_by"] = lease_owner
         claimed["lease_expires_at"] = now + GENERATION_LEASE
+        claimed["workflow_budget_started_at"] = await latest_manual_material_retry_at(
+            connection, claimed_material_id
+        )
     return claimed
 
 
 async def _generate_claimed_personalized_material(row: dict[str, Any]) -> str:
     settings = get_settings()
     with (
-        learner_usage_scope(str(row["learner_id"]), workflow_run_id=str(row["material_id"])),
+        learner_usage_scope(
+            str(row["learner_id"]),
+            workflow_run_id=str(row["material_id"]),
+            workflow_budget_started_at=row.get("workflow_budget_started_at"),
+        ),
         observe(
             "personalized.material.pipeline",
             as_type="agent",
@@ -456,10 +461,10 @@ async def _generate_with_claim(row: dict[str, Any]) -> str:
         await record_material_generation_step(row, "prepare", "started")
         async with get_engine().begin() as connection:
             context_rows = await material_context_rows(connection, row, record_injection=True)
-            learner_id = str(row["learner_id"])
-            adaptation_profile = await generation_level_context_for_learner(connection, learner_id)
-            adaptation_profile["recent_material_feedback"] = await recent_material_feedback_context(
-                connection, learner_id
+            adaptation_profile = await material_adaptation_profile(
+                connection,
+                learner_id=str(row["learner_id"]),
+                objective_bundle=row["objective_bundle"],
             )
     except MaterialLeaseLostError:
         raise

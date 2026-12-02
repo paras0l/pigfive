@@ -102,7 +102,7 @@ async def _reading_answers(
         task_id=current_task.task_id,
         question_artifact_id=str(question.get("question_id", "")),
     )
-    if structured:
+    if structured and len(structured) == len(current_task.current_attempts):
         return structured, EvidenceContractLevel.STRUCTURED_V1
     return (
         legacy_text_parser_v1(current_task.current_attempts),

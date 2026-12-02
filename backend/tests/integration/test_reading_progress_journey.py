@@ -1773,6 +1773,101 @@ async def test_word_analysis_uses_selected_occurrence_and_replays_the_lookup(
 
 
 @pytest.mark.asyncio
+async def test_word_miss_repairs_model_evidence_and_replays_the_validated_answer(
+    isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = isolated_clients
+    _json(await client.post(f"{LEARNER}/auth/guest-login"), 201)
+    paragraph = "Mia ran her fastest lap. Ava was still the fastest runner at school."
+    article = "\n\n".join(
+        [
+            paragraph,
+            "Although the track was wet, the race continued until the end.",
+            "The students encouraged one another and planned to run again on Friday.",
+        ]
+    )
+    material = _json(
+        await client.post(
+            f"{LEARNER}/training-materials/imported",
+            json={"title": "A School Race", "content": article},
+        ),
+        202,
+    )
+    workspace = await _command(
+        client, f"/runs/personalized/{material['material_id']}", uuid4().hex, {}, 201
+    )
+    task = workspace["task"]
+    word = "fastest"
+    start = paragraph.rindex(word)
+    selection = analyze_word(word, paragraph, selection_start=start)
+    assert selection is not None and selection.entry is None
+    body = {
+        "expected_version": task["version"],
+        "span": {
+            "paragraph_id": workspace["material"]["paragraphs"][0]["paragraph_id"],
+            "start": start,
+            "end": start + len(word),
+            "text_quote": word,
+            "text_hash": sha256(word.encode()).hexdigest(),
+        },
+        "learner_question": "请解释这个词在原句中的含义。",
+    }
+    for key, value in {
+        "PIGFIVE_MODEL_ADAPTER": "deepseek",
+        "PIGFIVE_ENABLE_REMOTE_MODEL_CALLS": "true",
+        "PIGFIVE_DEEPSEEK_API_KEY": "test-key",
+        "PIGFIVE_DEEPSEEK_BASE_URL": "https://model.example.test",
+        "PIGFIVE_PROVIDER_RATE_LIMIT_ENABLED": "false",
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+
+    quotes = iter(["her fastest lap", "the fastest runner at school"])
+
+    async def fake_provider(_: object, request: httpx2.Request) -> httpx2.Response:
+        assert str(request.url) == "https://model.example.test/chat/completions"
+        payload = {
+            "schema_version": "1.1.0",
+            "selection_scope": "word_or_phrase",
+            "focus": "vocabulary",
+            "translation": None,
+            "vocabulary_note": "fastest 是 fast 的最高级。修饰 runner。表示跑得最快。",
+            "grammar_structure": [],
+            "diagnosis": "这个选区考查形容词最高级及其修饰对象。",
+            "breakdown": ["核对选词右侧的 runner。"],
+            "next_check": "判断原句比较的是人的速度还是比赛时长。",
+            "evidence_quote": next(quotes),
+        }
+        return httpx2.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(payload)}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20},
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", fake_provider)
+    endpoint = f"{LEARNER}/tasks/{task['task_id']}/annotations/analyze"
+    result = _json(await client.post(endpoint, json=body))
+    assert result["source"] == "model", result
+    assert "跑得最快" in result["vocabulary_note"]
+    assert result["learning_count"] is None and result["analysis_status"] == "review_required"
+    replay = _json(await client.post(endpoint, json=body))
+    assert replay["replayed"] and replay["analysis_id"] == result["analysis_id"]
+    usage = tables.learner_model_usage_events
+    async with get_engine().connect() as connection:
+        billed = (
+            await connection.scalars(
+                sa.select(usage.c.total_tokens).where(
+                    usage.c.workflow_run_id == task["workflow_run_id"]
+                )
+            )
+        ).all()
+    assert billed == [120, 120]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("include_exercises", [False, True])
 async def test_imported_article_can_be_the_first_reading_session(
     isolated_clients: tuple[httpx2.AsyncClient, httpx2.AsyncClient],

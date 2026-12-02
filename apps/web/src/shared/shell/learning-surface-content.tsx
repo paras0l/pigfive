@@ -33,6 +33,8 @@ import type { ThemeId } from "../theme/registry";
 import { CompletionPanel } from "./learning-experience-overlays";
 import { LearningAssetsPanel } from "../../features/materials/learning-assets-panel";
 import { StudyTopics } from "../../features/materials/study-topics";
+import { AssessmentProgress } from "../../features/learner-assessment/progress";
+import { AssessmentReview } from "../../features/learner-assessment/review";
 import { LearningHome } from "./learning-home";
 import { LearnerProfilePanel } from "../../features/progress/learner-profile-panel";
 import { LearningWorkspace } from "../../features/reading/learning-workspace";
@@ -98,7 +100,7 @@ interface LearningSurfaceContentProps {
   articleImportDraft: ReturnType<typeof useArticleImportDraft>;
   refreshTrainingMaterials: () => void;
   materialQueueActions: MaterialQueueActions;
-  startPersonalizedMaterial: (material: PersonalizedTrainingMaterial) => void;
+  startPersonalizedMaterial: (material: Pick<PersonalizedTrainingMaterial, "material_id">) => void;
   changeCollectorMode: (mode: ThemeCollectorMode) => void;
   savedPreferences: LearnerPreferences;
 }
@@ -224,9 +226,14 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
         }}
       />
     );
+  } else if (surface === "knowledge-review") {
+    content = (
+      <AssessmentReview onStart={startPersonalizedMaterial} onProgress={() => setSurface("progress")} />
+    );
   } else if (surface === "progress") {
     content = (
       <LearnerProfilePanel
+        knowledgeProgress={<AssessmentProgress onStart={startPersonalizedMaterial} onReview={() => setSurface("knowledge-review")} />}
         temporaryTasksCompleted={temporaryTasksCompleted}
         currentLevel={currentLevel}
         evidence={levelEvidence}
@@ -292,6 +299,7 @@ export function LearningSurfaceContent(props: LearningSurfaceContentProps) {
     content = (
       <CompletionPanel
         workspace={workspace}
+        onReview={() => setSurface("knowledge-review")}
         isPending={isPending}
         onContinue={() => startNextReading({
           workflowRunId: workspace.run.workflow_run_id,
